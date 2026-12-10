@@ -18,6 +18,7 @@ Tower defense web lấy cảm hứng làng quê Việt (phong cách tranh Đông
 | `business/` | orion | `prd.md`, `roadmap.md` (v1.0 4 tuần), `story.md`, `go-live.md` |
 | `releases/` | orion | `README.md` (quy ước version, bảng version, vòng đời, quyết định chờ), `_template.md`, `vX.Y-<tên-mã>.md` |
 | `architecture/` | andromeda | `README.md` (giai đoạn A0–A4 ↔ version), `tech-stack.md`, `scalability.md` (S0–S3), `operations.md`, `platforms/`, `adr/` |
+| `design/` | cassiopeia | `art-direction.md` (bảng màu, luật nét, danh sách cấm "mùi AI"), `image-prompts.md` (prompt tạo ảnh ngoài), `palette/` |
 | `engineering/` | orion/andromeda | `tech.md` (phần v1.0 gọn), `testing.md` |
 | `data/it/thu-thanh-lang-tre/<version>/` | pegasus/hercules/draco | `requirements.md`, `status.md`, `qa-report.md` |
 
