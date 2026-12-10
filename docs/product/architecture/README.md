@@ -52,13 +52,18 @@ Nguyên tắc chốt:
 | [operations.md](operations.md) | Chống OOM / đầy disk / quá tải DB; giám sát, cảnh báo, sao lưu, runbook; môi trường |
 | [platforms/web.md](platforms/web.md) | Riêng của web/cổng game, phát hành, cập nhật |
 | [platforms/mobile.md](platforms/mobile.md) | Riêng của iOS/Android, store, IAP/ads, buộc cập nhật |
+| [algorithms.md](algorithms.md) | **Thuật toán lõi game**: tìm đường, chặn kín, chọn mục tiêu, pool đối tượng, mô phỏng tất định, replay/hash, sinh đợt Vô tận, bot cân bằng, BXH, seed Lệnh làng, xác minh chọn lọc; số đo MVP + ngân sách hiệu năng |
 | [repository-structure.md](repository-structure.md) | Monorepo, quy tắc phụ thuộc, đặt tên, branch/tag, **lộ trình chuyển từ MVP** |
-| [adr/README.md](adr/README.md) | 11 quyết định kiến trúc (ADR-0001 … 0011) |
+| [adr/README.md](adr/README.md) | 12 quyết định kiến trúc (ADR-0001 … 0012) |
 
 ## Giai đoạn kiến trúc ↔ version business cần nó
 
 Giai đoạn A0–A3 kích hoạt **theo tính năng** (business muốn bật gì); A4 kích hoạt **theo tải đo được**.
 Cột "theo roadmap hiện tại" chỉ là gợi ý từ `business/roadmap.md`; orion lập version chính thức.
+> **Cập nhật 11/12/2026 (quyết định chủ nhân):** v1.0 chỉ làm nội dung; mọi nâng cấp hệ thống/thuật toán (A1a, A1b,
+> phần thuật toán trong `algorithms.md`) đi vào **v1.1 "Bản Rường cột"** (`releases/v1.1-ruong-cot.md`). Các version nội
+> dung dịch lên 1 số (Vô tận = v1.2, EN + cổng = v1.3, …, BXH = v1.7, mobile = v2.0) — số chính thức luôn xem ở
+> `releases/README.md`; cột "theo roadmap" dưới đây có thể đã cũ, dùng mã giai đoạn làm chuẩn.
 
 | Giai đoạn | Nội dung kiến trúc | Phải xong **trước** tính năng business | Công sức [GĐ] | Theo roadmap hiện tại |
 |---|---|---|---|---|
@@ -72,24 +77,31 @@ Cột "theo roadmap hiện tại" chỉ là gợi ý từ `business/roadmap.md`;
 Điều kiện ngoài kỹ thuật (chặn A2/A3, chủ nhân quyết): giấy phép trò chơi tại VN khi có máy chủ/BXH/thanh toán
 và khi phát hành app trong store khu vực VN **[KC — NĐ 147/2024]**; xem câu hỏi ở cuối.
 
-## Việc kiến trúc trong v1.0 (trước 7/1/2027) — chỉ việc rẻ, không đổi cấu trúc
-Tổng ≤ 1 ngày công của hercules, **không bắt buộc**; nếu tuần 2–3 căng thì dời hết sang A1b mà không mất gì.
-| # | Việc | Công | Lợi ích |
-|---|---|---|---|
-| V1 | Thêm `src/game/rng.ts` (mulberry32) và thay 3 chỗ `Math.random()` **trong logic** `game.ts` (dòng ~298 `beatT`, ~437–439 lệch vị trí quái, ~458). Giữ `Math.random` ở `fx.ts`, `audio.ts` và các dòng chỉ sinh hiệu ứng | 1–2 h | Mô phỏng cân bằng headless lặp lại được theo seed (draco/test dùng ngay) |
-| V2 | Quy ước: **không thêm DOM/`window` vào `src/game/`**; logic Gọi trâu, Rắn độc, độ khó viết trong `src/game`, chữ thoại trong `src/data/story.ts` (đã có kế hoạch) | 0 | Giữ đường tách `game-core` rẻ |
-| V3 | Save `save:v2` có trường `schemaVersion` + hàm `migrate(vN→vN+1)` thuần (đã có kế hoạch chuyển v1→v2) | trong việc sẵn có | Đồng bộ đám mây sau này dùng lại hàm migrate |
-| V4 | Mọi sự kiện analytics kèm `app_version` + `platform`; build tiêm `__APP_VERSION__` (hiện ở màn "Thông tin") | 30 phút | Phân tích theo phiên bản, chuẩn bị buộc cập nhật |
-| V5 | Commit baseline vào git trước khi phát hành (chủ nhân đang giữ quyết định chưa commit) | 10 phút | Có điểm rollback cho bản phát hành — xem câu hỏi C1 |
-Không làm trong v1.0: monorepo, tách package, i18n, event bus, backend, đổi `Math.atan2`.
+## Việc kiến trúc trong v1.0 (trước 7/1/2027)
+**Theo quyết định chủ nhân (11/12/2026): v1.0 chỉ tập trung nội dung. V1–V5 dời hết sang bản nâng cấp hệ thống sau
+v1.0, trừ một ngoại lệ: giữ tương thích save cũ (migrate) nếu v1.0 đổi cấu trúc save.**
+
+| # | Việc | Trạng thái | Làm ở | Ghi chú |
+|---|---|---|---|---|
+| V3 | **Giữ tương thích save cũ:** nếu v1.0 đổi cấu trúc save → save mới có `schemaVersion` + hàm `migrate(vN→vN+1)` thuần; save cũ không mất sao/màn đã mở; save hỏng → mặc định, không crash | **Giữ trong v1.0 (ngoại lệ)** — chỉ khi v1.0 đổi cấu trúc save | v1.0 | Hàm migrate dùng lại cho đồng bộ đám mây ở A2 |
+| V1 | `rng.ts` có seed, thay `Math.random()` trong logic `game.ts` | Dời | A1b | Thuật toán đích: `algorithms.md` §3.5 (mulberry32 + tách luồng) |
+| V2 | Quy ước không thêm DOM/`window` vào `src/game/` | Dời | A1a/A1b | Hệ quả: mỗi chỗ DOM lỡ thêm vào `src/game/` trong v1.0 làm A1b tốn thêm công tách |
+| V4 | Sự kiện analytics kèm `app_version` + `platform` | Dời | A1a | Số liệu v1.0 không tách được theo phiên bản bản vá |
+| V5 | Commit baseline git trước phát hành | **Đã xong 11/12/2026** | — | Code MVP đã commit lên `bamboo-village` (`88ec15c`), tag `mvp-demo`; v1.0 phát hành gắn tag `web-v1.0.0` |
+
+Không làm trong v1.0: monorepo, tách package, i18n, event bus, backend, đổi `Math.atan2`, mọi mục trong `algorithms.md`.
+Thứ tự ưu tiên trong bản nâng cấp hệ thống: `algorithms.md` §4 (RNG có seed → tất định/fixed-point → replay + đo
+ADR-0012 → pool đối tượng → chọn mục tiêu).
 
 ## Câu hỏi chủ nhân cần quyết
 | # | Câu hỏi | Khuyến nghị | Hạn |
 |---|---|---|---|
-| C1 | Cho phép commit + tag code trước soft launch 2/1? (hiện MVP chưa có commit nào) | Có — không có git thì không rollback được bản lỗi | 30/12 |
+| C1 | ~~Cho phép commit + tag code trước soft launch 2/1?~~ | **Đã chốt: Có (11/12/2026)** — tag `mvp-demo` | — |
 | C2 | Duyệt đổi DB chính từ **D1 → Neon Postgres + Upstash Redis** (ADR-0006/0007) | Duyệt | trước khi lập kế hoạch A2 |
 | C3 | Duyệt **Capacitor** cho mobile (ADR-0004) | Duyệt | trước A3 |
 | C4 | Trần chi phí hạ tầng/tháng cho A2 (để đặt cảnh báo + giới hạn chi) | 50 USD/tháng ở S1, xét lại khi DAU > 10k | trước A2 |
-| C5 | Có làm A1b sớm (trước Vô tận v1.1) để kỷ lục Vô tận sau này lên BXH được không? | Có nếu BXH Vô tận nằm trong 6 tháng tới; nếu không, làm ngay trước A2 | khi orion lập v1.1 |
+| C5 | ~~Có làm A1b sớm (trước Vô tận)?~~ | **Đã giải quyết 11/12/2026:** A1b nằm trong v1.1 Rường cột, trước Vô tận (v1.2) | — |
 | C6 | Pháp lý VN: có tham vấn về giấy phép (G1/thông báo) trước khi bật BXH online và trước khi phát hành app tại store khu vực VN? Phương án tạm: app phát hành ngoài khu vực VN trước | Tham vấn trước A2/A3 | trước A2 |
 | C7 | Lệnh làng: seed do server công bố lúc reset (chống tính trước; cần mạng 1 lần/ngày) hay sinh từ ngày (chơi offline hoàn toàn, dễ bị tính trước)? | Server công bố; offline vẫn chơi bản "luyện tập" không xếp hạng | trước A2 |
+| C8 | Ngưỡng port Rust/WASM: thay "~50 ms CPU/lần xác minh replay 10 phút" (không khả thi theo số đo — ADR-0012) bằng ngưỡng xanh ≤ 1.500 ms / đỏ > 5.000 ms p95 trên Worker? | Đồng ý | trước khi đo cuối A1b |
+| C9 | Chấp nhận thay đổi nhẹ cảm giác chơi khi đổi `SIM_VERSION` ở A1b (tốc bắn làm tròn theo tick, lệch vị trí quái theo seed) — bot + playtest chỉnh lại | Chấp nhận — làm trước kỷ lục xếp hạng đầu tiên | trước A1b |

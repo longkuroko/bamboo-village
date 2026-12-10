@@ -6,11 +6,11 @@ Tower defense web lấy cảm hứng làng quê Việt (phong cách tranh Đông
 ## Trạng thái (cập nhật 11/12/2026)
 | Mục | Trạng thái |
 |---|---|
-| MVP demo | Đã chốt 10/12/2026 — code `~/Projects/thu-thanh-lang-tre` (chưa commit) |
+| MVP demo | Đã chốt 10/12/2026 — code đã commit, tag `mvp-demo` (11/12/2026) |
 | v1.0 "Bản Đồng bằng" | Scoped — requirement 77 AC chờ duyệt; soft launch 2/1/2027, launch 7/1/2027 |
 | Kiến trúc dài hạn | Đề xuất (andromeda) — chờ duyệt C1–C7 |
 | Kế hoạch version v1.1 → v2.0 | Đề xuất / Ý tưởng (orion) |
-| Repo công khai | github.com/longkuroko/bamboo-village (bản sao tài liệu trong `docs/`) |
+| Repo công khai | github.com/longkuroko/bamboo-village — code ở gốc, bản sao tài liệu trong `docs/`; clone tại `~/Projects/thu-thanh-lang-tre` |
 
 ## Bản đồ tài liệu
 | Thư mục | Chủ | Nội dung |
@@ -25,4 +25,6 @@ Tower defense web lấy cảm hứng làng quê Việt (phong cách tranh Đông
 - Version business (`releases/`) và giai đoạn kiến trúc (`architecture/`) tách riêng; mỗi version ghi giai đoạn
   kiến trúc phải xong trước khi vào RC.
 - Quyết định kiến trúc lớn → ADR mới trong `architecture/adr/`, không sửa đè ADR cũ.
-- Sau khi tài liệu thay đổi, Kuroko đồng bộ sang repo GitHub (`docs/product/`, `docs/it/`).
+- Bản gốc tài liệu nằm trong Kuroko (`data/`). Sau khi tài liệu thay đổi, Kuroko đồng bộ sang
+  `~/Projects/thu-thanh-lang-tre/docs/product/` và `docs/it/` rồi commit + push.
+- Quyết định KT-C1 (commit + tag): **Có**, chốt 11/12/2026.

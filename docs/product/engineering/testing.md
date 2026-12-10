@@ -7,6 +7,9 @@ chí vào requirement từng mốc. **[GĐ]** = giả định.
 > **Cập nhật 10/12/2026: kế hoạch rút gọn 4 tuần, xem `business/roadmap.md`.** Mục 0 dưới đây **ghi đè** cho v1.0 gọn;
 > các phần đánh dấu **[Dời v1.1+]** là chiến lược đầy đủ cho các bản sau.
 
+
+> **11/12/2026:** "v1.1+" trong file này = "sau v1.0". Từ v1.1 "Rường cột" (nâng cấp hệ thống) mới có CI, lõi tất định và
+> bot mô phỏng lặp lại được — xem `releases/v1.1-ruong-cot.md`, `architecture/algorithms.md`.
 ## 0. Kiểm thử v1.0 gọn (10/12/2026 – 7/1/2027)
 | Tầng | v1.0 gọn | Khi |
 |---|---|---|

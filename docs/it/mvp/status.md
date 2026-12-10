@@ -72,3 +72,8 @@ npm run preview
   3. Tên tháp trên thanh xây dựng xuống 3 dòng.
   4. Esc mở luôn bảng tạm dừng thay vì chỉ huỷ chế độ xây.
   5. Chưa thử Safari, thiết bị cảm ứng thật, chưa nghe âm thanh thực tế.
+
+## Commit MVP — 2026-12-11 (Kuroko/PM)
+- Chủ nhân đồng ý commit (quyết định KT-C1 = Có). Code đã push lên `github.com/longkuroko/bamboo-village`
+  (nhánh `main`, commit `88ec15c`), tag `mvp-demo`. Thư mục làm việc `~/Projects/thu-thanh-lang-tre` giờ là
+  bản clone của repo này.

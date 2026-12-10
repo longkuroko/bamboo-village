@@ -7,6 +7,10 @@ thức trước khi làm. **[GĐ]** = giả định.
 > **Cập nhật 10/12/2026: kế hoạch rút gọn 4 tuần, xem `business/roadmap.md`.** Mục 0 **ghi đè** cho v1.0 gọn; phần
 > đánh dấu **[Dời v1.1+]** dùng lại khi lên cổng/kiếm tiền.
 
+
+> **11/12/2026:** sau v1.0 là v1.1 "Rường cột" (nâng cấp hệ thống); Vô tận chuyển sang v1.2 nên chiến dịch Tết gắn
+> với Vô tận **không còn kịp Tết 2027** (quyết định R11 chờ chủ nhân). "v1.1+" trong file này = "sau v1.0"; số version
+> chính thức xem `releases/README.md`.
 ## 0. Phát hành v1.0 gọn
 | Việc | v1.0 gọn |
 |---|---|
