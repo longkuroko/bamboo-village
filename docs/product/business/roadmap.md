@@ -1,8 +1,11 @@
 # Roadmap: Thủ Thành Làng Tre v1.0 "Bản Đồng bằng" (4 tuần)
 
-Ngày: 2026-12-10 · Lập bởi: orion · Trạng thái: **bản nháp, chờ chủ nhân duyệt**
+Ngày: 2026-12-10 · Lập bởi: orion · Trạng thái: **đã duyệt 10/12/2026**
 Thay thế lộ trình 9 mốc M0–M8 (launch 21/6/2027) theo yêu cầu chủ nhân ngày 10/12/2026: ra mắt công khai
 trong ≤ 4 tuần. Các hạng mục không kịp **không bị xoá** mà chuyển xuống mục "Sau ra mắt (v1.1+)" ở cuối.
+
+> **11/12/2026:** kế hoạch các version sau v1.0 (v1.1 → v2.0 mobile) nay nằm ở `releases/README.md`; mục
+> "Sau ra mắt (v1.1+)" bên dưới chỉ còn là danh sách gốc để tham chiếu.
 
 ## Tầm nhìn v1.0
 Một bản **gọn, trọn vẹn trong phạm vi nhỏ**: vùng 1 Đồng bằng gồm 4 màn (màn 4 có boss), mở đầu và kết vùng

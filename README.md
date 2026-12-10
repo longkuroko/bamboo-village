@@ -11,7 +11,7 @@ Phong cách hình ảnh tranh Đông Hồ. Định hướng: web trước, mobil
 | Thư mục | Nội dung |
 |---|---|
 | [`docs/product/business/`](docs/product/business/) | PRD, roadmap v1.0, cốt truyện, kế hoạch go-live |
-| [`docs/product/releases/`](docs/product/releases/) | Kế hoạch release theo version (đang soạn) |
+| [`docs/product/releases/`](docs/product/releases/) | Kế hoạch release theo version: v1.0 → v2.0 (mobile) |
 | [`docs/product/architecture/`](docs/product/architecture/) | Kiến trúc web + mobile + backend, kế hoạch mở rộng tải, ADR |
 | [`docs/product/engineering/`](docs/product/engineering/) | Kỹ thuật v1.0, chiến lược kiểm thử |
 | [`docs/it/`](docs/it/) | Requirement / status / QA theo từng version (`mvp/`, `v1.0/`) |
