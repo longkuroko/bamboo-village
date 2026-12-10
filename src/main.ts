@@ -1,0 +1,348 @@
+import './fonts.css';
+import './styles.css';
+import { audio } from './core/audio';
+import { SaveStore } from './core/save';
+import { LEVELS } from './data/levels';
+import { paperTexture } from './game/terrain';
+import { parseMap } from './game/grid';
+import { drawTerrain } from './game/terrain';
+import { ICON, button, h } from './ui/dom';
+import { GameScreen, iconUrl } from './ui/game-screen';
+import { villageScene } from './ui/scene';
+
+type ScreenName = 'menu' | 'levels' | 'game';
+
+class App {
+  private save = new SaveStore();
+  private root: HTMLElement;
+  private fader: HTMLElement;
+  private toastLayer: HTMLElement;
+  private screens: Record<ScreenName, HTMLElement>;
+  private current: ScreenName = 'menu';
+  private gameScreen: GameScreen;
+  private menuMuteBtn!: HTMLButtonElement;
+  private levelCards: HTMLElement;
+  private transitioning = false;
+  private debug = new URLSearchParams(location.search).get('debug') === '1';
+  private fpsEl: HTMLElement | null = null;
+  private fpsSamples: number[] = [];
+  private fpsLong: { t: number; f: number }[] = [];
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    document.documentElement.style.setProperty('--paper-tex', `url(${paperTexture().toDataURL()})`);
+    audio.muted = this.save.data.muted;
+
+    this.gameScreen = new GameScreen({
+      goLevels: () => this.show('levels'),
+      goMenu: () => this.show('menu'),
+      startLevel: (id) => this.startLevel(id),
+      toggleMute: () => this.toggleMute(),
+      isMuted: () => this.save.data.muted,
+      toast: (m) => this.toast(m),
+      recordWin: (lvl, stars) => {
+        const opened = this.save.recordWin(lvl, stars);
+        if (opened) this.toast(`Đã mở khoá Màn ${lvl + 1}`);
+      },
+      tutorialSeen: () => this.save.data.tutorialSeen,
+      markTutorialSeen: () => this.save.setTutorialSeen(),
+    });
+
+    this.levelCards = h('div', { class: 'level-cards' });
+    this.screens = {
+      menu: this.buildMenu(),
+      levels: this.buildLevels(),
+      game: this.gameScreen.root,
+    };
+    this.fader = h('div', { class: 'fader' });
+    this.toastLayer = h('div', { class: 'toast-layer', 'aria-live': 'polite' });
+    const rotate = h('div', { class: 'rotate-overlay' },
+      h('div', { class: 'rotate-icon', html: ICON.rotate }),
+      h('div', { class: 'rotate-text' }, 'Xoay ngang màn hình để chơi'));
+    root.append(this.screens.menu, this.screens.levels, this.screens.game, this.toastLayer, this.fader, rotate);
+    for (const k of Object.keys(this.screens) as ScreenName[]) this.screens[k].classList.toggle('active', k === 'menu');
+    this.syncMute();
+
+    this.bindGlobal();
+    if (this.debug) {
+      this.buildDebug();
+      (window as unknown as { __ttlt: unknown }).__ttlt = { app: this, screen: this.gameScreen, save: this.save };
+    }
+    let last = performance.now();
+    const loop = (now: number): void => {
+      const dt = Math.min(0.25, (now - last) / 1000);
+      last = now;
+      if (this.current === 'game') this.gameScreen.frame(dt);
+      if (this.fpsEl) this.trackFps(dt, now);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  // ───────────────────────── Màn hình ─────────────────────────
+
+  private show(name: ScreenName, before?: () => void): void {
+    if (this.transitioning) return;
+    this.transitioning = true;
+    audio.play('click');
+    this.fader.classList.add('on');
+    window.setTimeout(() => {
+      if (this.current === 'game' && name !== 'game') this.gameScreen.leave();
+      before?.();
+      if (name === 'levels') this.renderLevelCards();
+      if (name !== 'game') audio.setMood('menu');
+      for (const k of Object.keys(this.screens) as ScreenName[]) this.screens[k].classList.toggle('active', k === name);
+      this.current = name;
+      if (name === 'game') this.gameScreen.layout();
+      this.syncMute();
+      this.fader.classList.remove('on');
+      window.setTimeout(() => {
+        this.transitioning = false;
+      }, 180);
+    }, 180);
+  }
+
+  private startLevel(id: number): void {
+    if (id > this.save.data.unlocked) {
+      this.toast(`Hoàn thành Màn ${id - 1} để mở khoá`);
+      audio.play('deny');
+      return;
+    }
+    this.show('game', () => this.gameScreen.start(id));
+  }
+
+  private buildMenu(): HTMLElement {
+    this.menuMuteBtn = button('', 'secondary', () => this.toggleMute());
+    const title = h('div', { class: 'title-block' },
+      h('div', { class: 'seal', 'aria-hidden': 'true' }, h('span', {}, 'Làng'), h('span', {}, 'Tre')),
+      h('h1', { class: 'game-title' }, h('span', { class: 't1' }, 'Thủ Thành'), h('span', { class: 't2' }, 'Làng Tre')),
+      h('p', { class: 'tagline' }, 'Dựng tre, giăng luỹ, giữ đình làng qua một đêm trăng tròn'),
+    );
+    const actions = h('div', { class: 'menu-actions' },
+      button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
+      button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
+      this.menuMuteBtn,
+      button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
+    );
+    return h('section', { class: 'screen screen-menu', 'aria-label': 'Menu chính' },
+      h('div', { class: 'scene', html: villageScene() }),
+      h('div', { class: 'scene-paper' }),
+      h('div', { class: 'menu-wrap' }, title, actions),
+      h('div', { class: 'menu-foot' }, 'Bản demo · Tranh vẽ bằng code, âm thanh tổng hợp'),
+    );
+  }
+
+  private buildLevels(): HTMLElement {
+    return h('section', { class: 'screen screen-levels', 'aria-label': 'Chọn màn' },
+      h('div', { class: 'scene dim', html: villageScene() }),
+      h('div', { class: 'scene-paper' }),
+      h('div', { class: 'levels-wrap' },
+        h('div', { class: 'levels-head' },
+          button(`${ICON.back}<span>Menu chính</span>`, 'secondary small', () => this.show('menu')),
+          h('h2', { class: 'levels-title' }, 'Chọn màn'),
+          h('span', { class: 'levels-spacer' }),
+        ),
+        this.levelCards,
+      ),
+    );
+  }
+
+  private renderLevelCards(): void {
+    const d = this.save.data;
+    this.levelCards.innerHTML = '';
+    for (const L of LEVELS) {
+      const locked = L.id > d.unlocked;
+      const stars = h('div', { class: 'stars' });
+      for (let k = 0; k < 3; k++) stars.append(h('span', { class: `star-slot${k < d.stars[L.id - 1] ? ' on' : ''}`, html: ICON.star }));
+      const thumb = h('canvas', { class: 'level-thumb' });
+      drawThumb(thumb, L.id);
+      const card = h('button', { type: 'button', class: `level-card panel${locked ? ' locked' : ''}`, 'aria-disabled': String(locked) },
+        h('div', { class: 'level-no' }, `Màn ${L.id}`),
+        h('div', { class: 'thumb-wrap' }, thumb, locked ? h('div', { class: 'lock', html: ICON.lock }) : null),
+        h('div', { class: 'level-name' }, L.name),
+        h('div', { class: 'level-sub' }, L.subtitle),
+        stars,
+      );
+      card.addEventListener('click', () => {
+        if (locked) {
+          audio.play('deny');
+          this.toast(`Hoàn thành Màn ${L.id - 1} để mở khoá`);
+          card.classList.remove('shake');
+          void card.offsetWidth;
+          card.classList.add('shake');
+          return;
+        }
+        this.startLevel(L.id);
+      });
+      this.levelCards.append(card);
+    }
+  }
+
+  // ───────────────────────── Âm thanh / tiến trình ─────────────────────────
+
+  private toggleMute(): void {
+    const m = !this.save.data.muted;
+    this.save.setMuted(m);
+    audio.setMuted(m);
+    if (!m) audio.play('click');
+    this.syncMute();
+  }
+
+  private syncMute(): void {
+    const m = this.save.data.muted;
+    this.menuMuteBtn.innerHTML = `${m ? ICON.soundOff : ICON.soundOn}<span>Âm thanh: ${m ? 'Tắt' : 'Bật'}</span>`;
+    this.menuMuteBtn.setAttribute('aria-pressed', String(!m));
+    this.gameScreen.syncMute();
+  }
+
+  private confirmReset(): void {
+    audio.play('click');
+    const overlay = h('div', { class: 'overlay dialog-overlay' });
+    const close = (): void => {
+      overlay.classList.add('closing');
+      window.setTimeout(() => overlay.remove(), 160);
+    };
+    const yes = button(`${ICON.trash}<span>Xoá</span>`, 'danger', () => {
+      this.save.reset();
+      this.syncMute();
+      close();
+      this.toast('Đã xoá tiến trình');
+    });
+    const no = button('<span>Huỷ</span>', 'secondary', () => {
+      audio.play('click');
+      close();
+    });
+    overlay.append(h('div', { class: 'modal panel', role: 'dialog', 'aria-modal': 'true' },
+      h('h2', { class: 'modal-title' }, 'Xoá tiến trình?'),
+      h('p', { class: 'modal-sub' }, 'Mọi màn đã mở và số sao sẽ mất, hướng dẫn sẽ hiện lại từ đầu. Không thể hoàn tác.'),
+      h('div', { class: 'modal-actions' }, no, yes),
+    ));
+    overlay.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') close();
+    });
+    this.root.append(overlay);
+    no.focus();
+  }
+
+  toast(msg: string): void {
+    const existing = [...this.toastLayer.children].find((c) => c.textContent === msg);
+    existing?.remove();
+    const t = h('div', { class: 'toast' }, msg);
+    this.toastLayer.append(t);
+    while (this.toastLayer.children.length > 3) this.toastLayer.firstElementChild?.remove();
+    window.setTimeout(() => t.classList.add('out'), 1500);
+    window.setTimeout(() => t.remove(), 1900);
+  }
+
+  // ───────────────────────── Sự kiện toàn cục ─────────────────────────
+
+  private bindGlobal(): void {
+    const unlock = (): void => audio.unlock();
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+    window.addEventListener('keydown', (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (document.querySelector('.dialog-overlay')) return;
+      if (this.current === 'game' && !this.transitioning) {
+        if (this.gameScreen.key(ev)) ev.preventDefault();
+      } else if (ev.key === 'Escape' && this.current === 'levels') {
+        this.show('menu');
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (this.current === 'game') this.gameScreen.autoPause();
+        audio.suspend(true);
+      } else {
+        audio.suspend(false);
+      }
+    });
+    window.addEventListener('blur', () => {
+      if (this.current === 'game') this.gameScreen.autoPause();
+    });
+    // Chặn zoom/cuộn/menu ngữ cảnh trên cảm ứng (UI-12)
+    document.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    document.addEventListener('gesturestart', (ev) => ev.preventDefault());
+    document.addEventListener('dblclick', (ev) => ev.preventDefault());
+    document.addEventListener('touchmove', (ev) => {
+      if ((ev.target as HTMLElement).closest('.scrollable')) return;
+      ev.preventDefault();
+    }, { passive: false });
+    window.addEventListener('resize', () => this.gameScreen.layout());
+  }
+
+  // ───────────────────────── Debug (?debug=1) ─────────────────────────
+
+  private buildDebug(): void {
+    this.fpsEl = h('div', { class: 'debug-fps' }, 'FPS —');
+    const g = () => this.gameScreen.game;
+    const btn = (label: string, fn: () => void): HTMLButtonElement => button(`<span>${label}</span>`, 'debug-btn', fn);
+    const title = h('button', { type: 'button', class: 'debug-title', title: 'Thu gọn / mở rộng' }, 'Debug −');
+    const panel = h('div', { class: 'debug-panel' },
+      title,
+      this.fpsEl,
+      btn('Mở khoá mọi màn', () => {
+        this.save.unlockAll();
+        if (this.current === 'levels') this.renderLevelCards();
+        this.toast('Đã mở khoá mọi màn');
+      }),
+      btn('+500 tre', () => g()?.debugAddBamboo(500)),
+      btn('Sinh 50 Chuột đồng', () => g()?.debugSpawnRats(50)),
+      btn('Hạ toàn bộ quái', () => g()?.debugKillAll()),
+    );
+    title.addEventListener('click', () => {
+      const c = panel.classList.toggle('collapsed');
+      title.textContent = c ? 'Debug +' : 'Debug −';
+    });
+    this.root.append(panel);
+  }
+
+  private trackFps(dt: number, now: number): void {
+    if (dt <= 0) return;
+    this.fpsSamples.push(dt);
+    if (this.fpsSamples.length >= 30) {
+      const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
+      this.fpsSamples.length = 0;
+      this.fpsLong.push({ t: now, f: 1 / avg });
+      while (this.fpsLong.length && now - this.fpsLong[0].t > 30000) this.fpsLong.shift();
+      const longAvg = this.fpsLong.reduce((a, b) => a + b.f, 0) / this.fpsLong.length;
+      const game = this.gameScreen.game;
+      const info = game ? ` · quái ${game.aliveCount()} · công trình ${game.structures.length}` : '';
+      this.fpsEl!.textContent = `FPS ${Math.round(1 / avg)} · TB 30s ${longAvg.toFixed(1)}${info}`;
+    }
+  }
+}
+
+function drawThumb(c: HTMLCanvasElement, id: number): void {
+  const L = LEVELS.find((l) => l.id === id)!;
+  const W = 240;
+  const H = 144;
+  c.width = W * 2;
+  c.height = H * 2;
+  const ctx = c.getContext('2d')!;
+  ctx.scale((W * 2) / 1280, (H * 2) / 768);
+  drawTerrain(ctx, parseMap(L.map), L.id);
+  const g = parseMap(L.map);
+  const img = new Image();
+  img.onload = () => ctx.drawImage(img, g.shrine.x * 64, g.shrine.y * 64, 128, 128);
+  img.src = iconUrl('shrine', 128);
+}
+
+const rootEl = document.getElementById('app');
+if (rootEl) {
+  const fontLoads = document.fonts
+    ? Promise.all([
+      document.fonts.load('400 16px "Be Vietnam Pro"', 'Tiếng Việt'),
+      document.fonts.load('600 16px "Be Vietnam Pro"', 'Tiếng Việt'),
+      document.fonts.load('800 16px "Be Vietnam Pro"', 'Tiếng Việt'),
+      document.fonts.load('800 16px "Playfair Display"', 'Thủ Thành Làng Tre'),
+    ]).catch(() => undefined)
+    : Promise.resolve();
+  void Promise.race([
+    fontLoads,
+    new Promise((r) => window.setTimeout(r, 1200)),
+  ]).then(() => {
+    new App(rootEl);
+    document.body.classList.add('ready');
+  });
+}
