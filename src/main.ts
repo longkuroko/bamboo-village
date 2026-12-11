@@ -14,6 +14,7 @@ import { DebugPanel } from './ui/debug-panel';
 import { showDecorSheet } from './ui/decor-sheet';
 import { showConfirmReset, showInfo, showPickDifficulty } from './ui/dialogs';
 import { GameScreen } from './ui/game-screen';
+import { showHowToPlay } from './ui/how-to-play';
 import { drawLevelThumb } from './ui/level-thumb';
 import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
@@ -55,6 +56,7 @@ class App {
       effects: this.effects,
       toggleReducedEffects: () => this.toggleReducedEffects(),
       toast: (m) => this.toast(m),
+      showHowToPlay: () => showHowToPlay(this.root),
       recordWin: (lvl, diff, stars) => {
         this.lossStreak.reset();
         const res = this.save.recordWin(lvl, diff, stars);
@@ -156,6 +158,11 @@ class App {
     this.show('game', () => this.gameScreen.start(id, diff));
   }
 
+  /** Từ hộp thoại Cách chơi: vào Màn 1 và chạy lại hướng dẫn từng bước dù đã xem. */
+  private replayTutorial(): void {
+    this.show('game', () => this.gameScreen.start(1, this.difficulty(), true));
+  }
+
   // ───────────────────────── Độ khó (V1-DIFF) ─────────────────────────
 
   private nightmareOpen(): boolean {
@@ -219,6 +226,7 @@ class App {
       this.menuMuteBtn,
       this.menuReducedBtn,
       h('div', { class: 'menu-row' },
+        button('<span>Cách chơi</span>', 'ghost', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() }), { 'aria-label': 'Cách chơi' }),
         button('<span>Thông tin</span>', 'ghost', () => showInfo(this.root)),
         button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
       ),

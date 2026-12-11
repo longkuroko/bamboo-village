@@ -398,12 +398,54 @@ img {
 }
 .menu-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 .menu-row .btn {
-  padding-left: 8px;
-  padding-right: 8px;
+  min-height: 44px;
+  padding-left: 6px;
+  padding-right: 6px;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+/* ───────────── Cách chơi ───────────── */
+.modal.howto {
+  max-width: min(560px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.howto-body {
+  margin: 0 0 14px;
+  text-align: left;
+}
+.howto-section {
+  padding: 10px 0;
+  border-top: 2px solid var(--ink);
+}
+.howto-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.howto-title {
+  margin: 0 0 6px;
+  font: 400 19px/1.25 var(--font-title);
+  color: var(--red-dark);
+}
+.howto-entry {
+  margin: 0 0 6px;
+  font: 400 14.5px/1.5 var(--font-ui);
+}
+.howto-label {
+  margin-right: 6px;
+  font-weight: 800;
+}
+.howto .modal-actions .btn {
+  min-height: 44px;
 }
 
 /* ───────────── Thông tin (V1-REL-07) ───────────── */

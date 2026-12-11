@@ -40,6 +40,8 @@ export interface GameHost {
   /** đổi độ khó đã chọn sang Dễ và chơi lại màn */
   playEasy(level: number): void;
   levelStarted(level: number, difficulty: Difficulty): void;
+  /** mở hộp thoại Cách chơi (từ bảng Tạm dừng) */
+  showHowToPlay(): void;
   tutorialSeen(): boolean;
   markTutorialSeen(): void;
   enemyCardSeen(kind: EnemyCardKey): boolean;
@@ -223,6 +225,7 @@ export class GameScreen {
           button(`${ICON.play}<span>Tiếp tục</span>`, 'primary', () => this.setPaused(false)),
           button(`${ICON.replay}<span>Chơi lại</span>`, 'secondary', () => this.restart()),
           button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.host.goLevels()),
+          button('<span>Cách chơi</span>', 'secondary', () => this.host.showHowToPlay(), { 'aria-label': 'Cách chơi' }),
           this.pauseMuteBtn,
           this.pauseReducedBtn,
         ),
@@ -244,7 +247,7 @@ export class GameScreen {
 
   // ───────────────────────── Vòng đời ─────────────────────────
 
-  start(levelId: number, difficulty: Difficulty = 'normal'): void {
+  start(levelId: number, difficulty: Difficulty = 'normal', replayTutorial = false): void {
     const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
     this.tutorial?.destroy();
     this.tutorial = null;
@@ -285,7 +288,7 @@ export class GameScreen {
     audio.setMood('day');
     this.layout();
     this.syncMute();
-    if (def.id === 1 && def.tutorial && !this.host.tutorialSeen()) this.startTutorial();
+    if (def.id === 1 && def.tutorial && (replayTutorial || !this.host.tutorialSeen())) this.startTutorial();
     this.showBanner(def.name, 'Ban ngày — dựng tháp, đặt bẫy, giăng luỹ tre', 'day');
   }
 
