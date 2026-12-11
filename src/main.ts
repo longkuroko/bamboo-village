@@ -391,7 +391,28 @@ class App {
         if (this.current === 'levels') this.renderLevelCards();
         this.toast('Đã mở khoá mọi màn');
       }),
+      btn('Mở Ác mộng', () => {
+        this.save.unlockNightmare();
+        if (this.current === 'levels') this.renderLevelCards();
+        this.toast('Đã mở Ác mộng');
+      }),
+      h('div', { class: 'debug-row' }, ...DIFFICULTY_ORDER.map((d) => btn(DIFFICULTIES[d].label, () => {
+        if (d === 'nightmare') this.save.unlockNightmare();
+        this.save.setDifficulty(d);
+        if (this.current === 'levels') this.renderLevelCards();
+        this.toast(`Độ khó: ${DIFFICULTIES[d].label} (áp từ trận sau)`);
+      }))),
       btn('+500 tre', () => g()?.debugAddBamboo(500)),
+      btn('Hồi chiêu kỹ năng ngay', () => g()?.debugResetCooldowns()),
+      btn('Đặt lại cờ đã xem', () => {
+        this.save.resetSeenFlags();
+        this.toast('Đã đặt lại hướng dẫn / truyện / gợi ý');
+      }),
+      btn('Gây 1 lỗi JS thử', () => {
+        window.setTimeout(() => {
+          throw new Error('Lỗi thử từ bảng debug');
+        }, 0);
+      }),
       btn('Sinh 50 Chuột đồng', () => g()?.debugSpawnRats(50)),
       btn('Hạ toàn bộ quái', () => g()?.debugKillAll()),
     );

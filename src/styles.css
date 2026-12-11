@@ -1527,6 +1527,18 @@ img {
   text-transform: uppercase;
   color: var(--gold-light);
 }
+.debug-panel.collapsed .debug-row {
+  display: none;
+}
+.debug-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.debug-row .btn.debug-btn {
+  padding: 4px 2px;
+  font-size: 11px;
+}
 .debug-fps {
   font-variant-numeric: tabular-nums;
 }

@@ -913,6 +913,10 @@ export class Game {
     this.bamboo += n;
   }
 
+  debugResetCooldowns(): void {
+    this.moCd = 0;
+  }
+
   debugSpawnRats(n: number): void {
     for (let k = 0; k < n; k++) this.debugQueue.push({ kind: 'rat', at: k * 0.06, gate: k });
   }
