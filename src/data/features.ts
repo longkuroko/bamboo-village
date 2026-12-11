@@ -5,6 +5,10 @@
 export const FEATURES = {
   /** C3 — tắt: ẩn hẳn Ác mộng; save có sao Ác mộng vẫn đọc được (V1-DIFF-07) */
   nightmareEnabled: true,
+  /** AD2 — tắt: như chưa có ảnh ngoài, 0 request `/art/` (V1-ART-04) */
+  externalArt: true,
+  /** H10 — tắt: menu như MVP (V1-VIS-07) */
+  menuScene: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURES;
