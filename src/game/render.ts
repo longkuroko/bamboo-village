@@ -7,7 +7,9 @@ import {
   ClumpLayer, drawArcher, drawBambooClump, drawBoss, drawCatapult, drawDrum, drawForge, drawGate, drawLizard,
   drawPit, drawPitHole, drawRat, drawShrine, drawSnake, drawSpike, drawTiger, drawWisp, groundShadow, makeGlow,
 } from './sprites';
+import { drawPathLabels } from './path-label-draw';
 import { drawTerrain } from './terrain';
+import type { PathHint } from '../ui/path-feedback';
 import { VENOM_BODY_POINTS, drawVenom } from './venom-sprite';
 
 type Ctx = CanvasRenderingContext2D;
@@ -33,6 +35,8 @@ export interface ViewState {
   realTime: number;
   /** vòng chọn vùng Gọi trâu theo con trỏ (ô, bán kính ô) */
   skillTarget?: { x: number; y: number; r: number } | null;
+  /** nhãn chênh lệch đường (xem trước luỹ / sau khi đặt, bán) và đường mới nếu cần (V1-GPL) */
+  pathHint?: PathHint | null;
 }
 
 export class Renderer {
@@ -201,6 +205,15 @@ export class Renderer {
 
     // Lớp giao diện trên canvas (luôn rõ cả ban đêm)
     if (view.paths) this.drawPaths(view.paths, rt, game.night);
+    const hint = view.pathHint;
+    if (hint) {
+      if (hint.paths && !view.paths) {
+        ctx.globalAlpha = hint.alpha;
+        this.drawPaths(hint.paths, rt, game.night);
+        ctx.globalAlpha = 1;
+      }
+      drawPathLabels(ctx, hint.labels, hint.alpha, this.cssW / W);
+    }
     this.drawBars(game);
     this.drawPlacement(game, view, rt);
     if (view.skillTarget) this.drawSkillTarget(view.skillTarget, rt);

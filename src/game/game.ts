@@ -255,8 +255,8 @@ export class Game implements BattleContext {
     return this.navigator.remaining(e);
   }
 
-  previewPaths(extraWall = -1): number[][] {
-    return this.navigator.previewPaths(extraWall);
+  previewPaths(extraWall = -1, removedWall = -1): number[][] {
+    return this.navigator.previewPaths(extraWall, removedWall);
   }
 
   drumBuffAt(s: Structure): number {

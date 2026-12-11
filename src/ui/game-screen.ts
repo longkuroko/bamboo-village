@@ -9,12 +9,14 @@ import {
   BUILD_ORDER, BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isTowerKind,
 } from '../data/towers';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
+import { placeWallDeltas, sellWallDeltas } from '../game/path-delta';
 import { idx } from '../game/grid';
 import { Renderer, ViewState } from '../game/render';
 import { ICON, button, h, setText, toggleClass } from './dom';
 import { iconUrl } from './icon-url';
 import { EnemyIntroCards } from './enemy-card';
 import { escapeAction } from './keys';
+import { PathFeedback, PathHint, buildLabels } from './path-feedback';
 import { buildResultModal } from './result-overlay';
 import { Tutorial, TutorialSignal } from './tutorial';
 import { buildLevel1Steps } from './tutorial-steps';
@@ -95,6 +97,9 @@ export class GameScreen {
   private resultShown = false;
   private overT = 0;
   private pathCache: { key: string; paths: number[][] } | null = null;
+  private readonly pathFeedback = new PathFeedback();
+  private previewHintCache: { key: string; hint: PathHint } | null = null;
+  private readonly debugTiming = new URLSearchParams(location.search).get('debug') === '1';
   private wallsVersion = 0;
   private waveIconsFor = -2;
   private tutorial: Tutorial | null = null;
@@ -238,6 +243,8 @@ export class GameScreen {
     this.build = null;
     this.targeting = false;
     this.hover = null;
+    this.pathFeedback.clear();
+    this.previewHintCache = null;
     this.check = null;
     this.selected = null;
     this.speed = 1;
@@ -332,6 +339,7 @@ export class GameScreen {
       check: this.check,
       selected: this.selected,
       paths: this.currentPaths(),
+      pathHint: this.currentPathHint(),
       tutorialTile: this.tutorial?.tile ?? null,
       realTime: this.realTime,
       skillTarget: this.targeting && this.hover ? { x: this.hover.x, y: this.hover.y, r: SKILL_TRAU.radius } : null,
@@ -351,6 +359,31 @@ export class GameScreen {
     const key = `${this.wallsVersion}|${extra}`;
     if (!this.pathCache || this.pathCache.key !== key) this.pathCache = { key, paths: g.previewPaths(extra) };
     return this.pathCache.paths;
+  }
+
+  /** V1-GPL-01: đang chọn Luỹ tre và rê lên ô hợp lệ → nhãn chênh lệch; không thì phản hồi sau đặt/bán (V1-GPL-02). */
+  private currentPathHint(): PathHint | null {
+    const g = this.game!;
+    if (g.isOver) return null;
+    if (this.build === 'wall' && this.hover && this.check?.ok) {
+      const { x, y } = this.hover;
+      const key = `${this.wallsVersion}|${x},${y}`;
+      if (this.previewHintCache?.key !== key) {
+        const t0 = performance.now();
+        const labels = buildLabels(g.grid.gates, placeWallDeltas(g, x, y));
+        if (this.debugTiming) console.debug(`[GPL-01] tính đường dự kiến: ${(performance.now() - t0).toFixed(2)} ms`);
+        this.previewHintCache = { key, hint: { labels, paths: null, alpha: 1 } };
+      }
+      return this.previewHintCache.hint;
+    }
+    return this.pathFeedback.current(this.realTime);
+  }
+
+  /** Đặt/bán luỹ: chụp chênh lệch trước thao tác rồi ghi phản hồi sau khi thành công. */
+  private withWallFeedback(deltas: () => number[], op: () => boolean): void {
+    const g = this.game!;
+    const d = deltas();
+    if (op()) this.pathFeedback.record(buildLabels(g.grid.gates, d), g.previewPaths(), this.realTime);
   }
 
   // ───────────────────────── HUD ─────────────────────────
@@ -668,7 +701,13 @@ export class GameScreen {
   private tryPlace(x: number, y: number, touch: boolean): void {
     const g = this.game!;
     const kind = this.build!;
-    const res = g.place(kind, x, y);
+    let res: PlaceCheck = { ok: false };
+    const place = (): boolean => {
+      res = g.place(kind, x, y);
+      return res.ok;
+    };
+    if (kind === 'wall') this.withWallFeedback(() => placeWallDeltas(g, x, y), place);
+    else place();
     if (res.ok) {
       this.build = null;
       this.check = null;
@@ -692,6 +731,11 @@ export class GameScreen {
       return;
     }
     if (this.build) {
+      // V1-GPL-03: cảm ứng, luỹ cần 2 chạm — chạm 1 xem trước, chạm lại đúng ô đó thì đặt, chạm ô khác thì đổi ô xem trước
+      if (touch && this.build === 'wall' && !(this.hover?.x === x && this.hover?.y === y)) {
+        this.hover = { x, y };
+        return;
+      }
       this.tryPlace(x, y, touch);
       return;
     }
@@ -813,7 +857,9 @@ export class GameScreen {
       }
     }
     actions.append(button(`${ICON.coin}<span>Bán</span><span class="cost">+${sell}</span>`, 'danger small', () => {
-      const v = g.sell(s);
+      let v = 0;
+      if (s.kind === 'wall') this.withWallFeedback(() => sellWallDeltas(g, s.x, s.y), () => (v = g.sell(s)) >= 0);
+      else v = g.sell(s);
       if (v >= 0) this.float(this.bambooPill, `+${v}`, 'gold');
       this.hideInfo();
     }));

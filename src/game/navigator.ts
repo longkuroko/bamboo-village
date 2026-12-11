@@ -52,14 +52,23 @@ export class Navigator {
     this.ctx.emit({ type: 'wallsChanged' });
   }
 
-  /** Đường đi dự kiến từ mỗi cửa rừng (theo Chuột đồng — quái đất phổ biến nhất). */
-  previewPaths(extraWall = -1): number[][] {
+  /**
+   * Đường đi dự kiến từ mỗi cửa rừng (theo Chuột đồng — quái đất phổ biến nhất).
+   * @param extraWall   giả định có thêm một luỹ đầy máu ở ô này (xem trước khi đặt)
+   * @param removedWall giả định ô luỹ này đã bị bán/gỡ (xem trước khi bán)
+   */
+  previewPaths(extraWall = -1, removedWall = -1): number[][] {
     const { grid, walls } = this.ctx;
-    const useWalls: WallInfo = extraWall < 0 ? walls : {
-      hpAt: (i) => (i === extraWall ? WALL.hp : walls.hpAt(i)),
+    const hypothetical = extraWall >= 0 || removedWall >= 0;
+    const useWalls: WallInfo = !hypothetical ? walls : {
+      hpAt: (i) => {
+        if (i === extraWall) return WALL.hp;
+        if (i === removedWall) return undefined;
+        return walls.hpAt(i);
+      },
     };
     const m = ENEMIES.rat;
-    const field = extraWall < 0 ? this.fields.get('rat')! : costField(grid, useWalls, m);
+    const field = !hypothetical ? this.fields.get('rat')! : costField(grid, useWalls, m);
     return grid.gates.map((g) => tracePath(grid, useWalls, m, field, idx(g.x, g.y)));
   }
 
