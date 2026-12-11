@@ -250,7 +250,8 @@ export function runOnce(level: LevelDef, diff: Difficulty, bot: BotKind): RunRes
 
 function band(diff: Difficulty, bot: BotKind, level: number): [number, number] {
   if (diff === 'easy') return bot === 'naive' ? [85, 100] : [98, 100];
-  if (diff === 'normal') return bot === 'naive' ? [15, level === 1 ? 100 : 50] : [60, 90];
+  // Thường (nới 11/12/2026, chủ nhân: "quá khó"): người mới (bot ngây thơ) phải chơi được; bot Khá thắng gần hết.
+  if (diff === 'normal') return bot === 'naive' ? [level === 1 ? 90 : level === 2 ? 80 : 60, 100] : [90, 100];
   return bot === 'naive' ? [0, 5] : [10, 40];
 }
 
