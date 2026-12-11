@@ -33,13 +33,8 @@ export class EnemyFactory {
       dead: false, deathT: 0, spawnT: 0, broodT: GAME.bossSpawnIntervalSec, attackT: 0, trail: [], gate: 0,
       hist: [tile], slide: [], stunT: 0, slowT: 0,
     };
-    if (def.flying) {
-      const c = this.ctx.grid.shrineCenter;
-      e.angle = Math.atan2(c.y - e.y, c.x - e.x);
-    } else {
-      this.navigator.chooseNext(e);
-      if (e.to !== e.from) e.angle = Math.atan2(ty(e.to) - ty(e.from), tx(e.to) - tx(e.from));
-    }
+    this.navigator.chooseNext(e);
+    if (e.to !== e.from) e.angle = Math.atan2(ty(e.to) - ty(e.from), tx(e.to) - tx(e.from));
     for (let k = 0; k < 24; k++) e.trail.push(e.x, e.y);
     this.ctx.enemies.push(e);
     return e;

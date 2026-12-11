@@ -5,10 +5,11 @@ import { idx, tx, ty } from './grid';
 import { WallInfo, bestNext, costField, stepField, tracePath } from './path';
 import type { Enemy } from './types';
 
-const GROUND_KINDS: readonly EnemyKind[] = ['rat', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
+/** mọi loại quái đều đi theo đường (kể cả Ma trơi — chỉ khác hình dáng và luật bẫy/tháp) */
+const PATH_KINDS: readonly EnemyKind[] = ['rat', 'wisp', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
 
 /**
- * Tìm đường cho quái đất: giữ trường chi phí của từng loại quái, chọn ô kế tiếp, tính lại khi luỹ đổi,
+ * Tìm đường cho quái: giữ trường chi phí của từng loại quái, chọn ô kế tiếp, tính lại khi luỹ đổi,
  * và xem trước đường đi (dùng cho UI/bot). Không biết gì về việc vẽ hay chiến đấu.
  */
 export class Navigator {
@@ -22,14 +23,14 @@ export class Navigator {
   }
 
   private recomputeFields(): void {
-    for (const k of GROUND_KINDS) this.fields.set(k, costField(this.ctx.grid, this.ctx.walls, ENEMIES[k]));
+    for (const k of PATH_KINDS) this.fields.set(k, costField(this.ctx.grid, this.ctx.walls, ENEMIES[k]));
   }
 
   /** Luỹ vừa đặt/bán/đổ: tính lại trường chi phí và để quái đang đi cân nhắc quay đầu. */
   onWallsChanged(): void {
     this.recomputeFields();
     for (const e of this.ctx.enemies) {
-      if (e.dead || e.def.flying) continue;
+      if (e.dead) continue;
       if (e.state === 'pushed' || e.stunT > 0) continue; // tính lại đường sau khi hết choáng
       const f = this.fields.get(e.kind)!;
       if (e.state === 'break') {
@@ -72,7 +73,7 @@ export class Navigator {
     return grid.gates.map((g) => tracePath(grid, useWalls, m, field, idx(g.x, g.y)));
   }
 
-  /** Chọn ô kế tiếp cho quái đất; gặp luỹ mà phải phá thì chuyển sang trạng thái `break`. */
+  /** Chọn ô kế tiếp cho quái; gặp luỹ mà phải phá thì chuyển sang trạng thái `break`. */
   chooseNext(e: Enemy): void {
     const { grid, walls, structAt } = this.ctx;
     const f = this.fields.get(e.kind)!;
@@ -98,10 +99,6 @@ export class Navigator {
 
   /** Quãng đường còn lại tới đình — nhỏ hơn = đã đi xa hơn (TB-14). */
   remaining(e: Enemy): number {
-    if (e.def.flying) {
-      const c = this.ctx.grid.shrineCenter;
-      return Math.hypot(c.x - e.x, c.y - e.y);
-    }
     if (e.state !== 'move' || e.to === e.from) return this.steps[e.from];
     return this.steps[e.to] + (1 - e.t);
   }
