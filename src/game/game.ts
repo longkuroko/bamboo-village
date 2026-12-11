@@ -1,12 +1,15 @@
-import { GAME, SKILL_MO, SKILL_TRAU } from '../data/config';
+import { GAME, SKILL_TRAU } from '../data/config';
 import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data/difficulty';
 import { BOSS_BROOD, ENEMIES, EnemyKind } from '../data/enemies';
 import { LevelDef } from '../data/levels';
 import {
-  BuildKind, PIT, SPIKE, TOWERS, TowerDef, TowerKind, WALL, buildCost, isTowerKind,
+  BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
+import { Combat } from './combat';
 import { Fx } from './fx';
+export { turnToward } from './geometry';
+import { turnToward } from './geometry';
 import { Navigator } from './navigator';
 import { SkillSystem } from './skills';
 import { SpawnOrder, WaveSpawner } from './wave-spawner';
@@ -26,6 +29,7 @@ export class Game implements BattleContext {
   readonly fx = new Fx();
   private readonly skills = new SkillSystem(this);
   private readonly navigator: Navigator;
+  private readonly combat: Combat;
 
   phase: Phase = 'day';
   time = 0;
@@ -45,7 +49,6 @@ export class Game implements BattleContext {
   structures: Structure[] = [];
   structAt: (Structure | undefined)[];
   enemies: Enemy[] = [];
-  projectiles: Projectile[] = [];
 
   private readonly spawner = new WaveSpawner();
 
@@ -71,6 +74,7 @@ export class Game implements BattleContext {
     this.bamboo = startBambooFor(level.startBamboo, difficulty);
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.navigator = new Navigator(this);
+    this.combat = new Combat(this, this.navigator, this.skills);
   }
 
   allocId(): number {
@@ -88,6 +92,10 @@ export class Game implements BattleContext {
   /** số bước tới đình (bỏ qua luỹ) theo ô */
   get steps(): Float64Array {
     return this.navigator.steps;
+  }
+
+  get projectiles(): Projectile[] {
+    return this.combat.projectiles;
   }
 
   get totalWaves(): number {
@@ -563,144 +571,8 @@ export class Game implements BattleContext {
     return this.navigator.previewPaths(extraWall);
   }
 
-  // ───────────────────────── Tháp ─────────────────────────
-
   drumBuffAt(s: Structure): number {
-    let best = 0;
-    for (const d of this.structures) {
-      if (d.kind !== 'drum' || d === s) continue;
-      const st = TOWERS.drum.levels[d.level - 1];
-      if (Math.hypot(d.x - s.x, d.y - s.y) <= st.range + 1e-6) best = Math.max(best, st.buff ?? 0);
-    }
-    return best;
-  }
-
-  private findTarget(s: Structure, def: TowerDef, range: number): Enemy | null {
-    const cx = s.x + 0.5;
-    const cy = s.y + 0.5;
-    const r2 = range * range;
-    let best: Enemy | null = null;
-    let bestRem = Infinity;
-    for (const e of this.enemies) {
-      if (e.dead || e.spawnT < 0.05) continue;
-      if (def.targets === 'ground' && e.def.flying) continue;
-      const dx = e.x + e.ox - cx;
-      const dy = e.y + e.oy - cy;
-      if (dx * dx + dy * dy > r2) continue;
-      const rem = this.remaining(e);
-      if (rem < bestRem) {
-        bestRem = rem;
-        best = e;
-      }
-    }
-    return best;
-  }
-
-  private updateTower(s: Structure, dt: number): void {
-    const kind = s.kind as TowerKind;
-    const def = TOWERS[kind];
-    const st = def.levels[s.level - 1];
-    s.fireT += dt;
-    if (kind === 'drum') {
-      s.beatT += dt;
-      return;
-    }
-    if (kind === 'forge' && Math.random() < dt * 2.5) {
-      this.fx.smoke(s.x + 0.67, s.y + 0.5, 0.5 + (s.level > 1 ? 0.02 : 0));
-    }
-    s.drumBuff = this.drumBuffAt(s);
-    const buff = s.drumBuff + (this.moActive > 0 ? SKILL_MO.attackSpeedBonus : 0);
-    s.cd = Math.max(0, s.cd - dt * (1 + buff));
-    const target = this.findTarget(s, def, st.range);
-    if (!target) return;
-    const cx = s.x + 0.5;
-    const cy = s.y + 0.5;
-    const ang = Math.atan2(target.y + target.oy - cy, target.x + target.ox - cx);
-    s.angle = turnToward(s.angle, ang, dt * 14);
-    if (s.cd > 0) return;
-    s.cd = 1 / st.rate;
-    s.fireT = 0;
-    if (kind === 'archer') {
-      this.projectiles.push({
-        kind: 'arrow', x: cx, y: cy - 0.1, sx: cx, sy: cy - 0.1, ex: target.x, ey: target.y, t: 0, dur: 0,
-        target, damage: st.damage, splash: 0, angle: ang, level: s.level, done: false,
-      });
-      this.emit({ type: 'arrow' });
-    } else if (kind === 'catapult') {
-      const ex = target.x + target.ox;
-      const ey = target.y + target.oy;
-      this.projectiles.push({
-        kind: 'stone', x: cx, y: cy, sx: cx, sy: cy, ex, ey, t: 0, dur: def.flightSec ?? 0.6,
-        target: null, damage: st.damage, splash: st.splash ?? 1, angle: ang, level: s.level, done: false,
-      });
-      this.emit({ type: 'stoneLaunch' });
-    } else if (kind === 'forge') {
-      this.fx.flame(cx, cy, ang, st.range, s.level);
-      this.fx.ring(cx, cy, 0.3, st.range, 0.3, 'rgba(240,138,36,0.0)', 2, 'rgba(240,138,36,0.16)');
-      const r2 = st.range * st.range;
-      for (const e of this.enemies) {
-        if (e.dead || e.def.flying) continue;
-        const dx = e.x + e.ox - cx;
-        const dy = e.y + e.oy - cy;
-        if (dx * dx + dy * dy > r2) continue;
-        if (!e.def.burnImmune) {
-          const dps = st.burnDps ?? 0;
-          e.burnDps = e.burnT > 0 ? Math.max(e.burnDps, dps) : dps;
-          e.burnT = def.burnSec ?? 3;
-        }
-        this.damage(e, st.damage);
-      }
-      this.fx.embers(cx, cy - 0.1, 3);
-      this.emit({ type: 'forge' });
-    }
-  }
-
-  private updateProjectiles(dt: number): void {
-    const ps = this.projectiles;
-    for (const p of ps) {
-      if (p.kind === 'arrow') {
-        const tgt = p.target;
-        if (tgt && !tgt.dead) {
-          p.ex = tgt.x + tgt.ox;
-          p.ey = tgt.y + tgt.oy;
-        }
-        const dx = p.ex - p.x;
-        const dy = p.ey - p.y;
-        const d = Math.hypot(dx, dy);
-        const step = 11 * dt;
-        p.angle = Math.atan2(dy, dx);
-        if (d <= step + 0.05) {
-          p.done = true;
-          if (tgt && !tgt.dead) {
-            this.damage(tgt, p.damage);
-            this.fx.sparks(p.ex, p.ey, 2, '#FFF1C9');
-            this.emit({ type: 'hit' });
-          }
-        } else {
-          p.x += (dx / d) * step;
-          p.y += (dy / d) * step;
-          p.t += dt;
-        }
-      } else {
-        p.t += dt;
-        const k = Math.min(1, p.t / p.dur);
-        p.x = p.sx + (p.ex - p.sx) * k;
-        p.y = p.sy + (p.ey - p.sy) * k;
-        if (k >= 1) {
-          p.done = true;
-          this.fx.explosion(p.ex, p.ey, p.splash);
-          this.emit({ type: 'boom' });
-          const r2 = p.splash * p.splash;
-          for (const e of this.enemies) {
-            if (e.dead || e.def.flying) continue;
-            const ddx = e.x + e.ox - p.ex;
-            const ddy = e.y + e.oy - p.ey;
-            if (ddx * ddx + ddy * ddy <= r2) this.damage(e, p.damage);
-          }
-        }
-      }
-    }
-    for (let i = ps.length - 1; i >= 0; i--) if (ps[i].done) ps.splice(i, 1);
+    return this.combat.drumBuffAt(s);
   }
 
   // ───────────────────────── Vòng lặp ─────────────────────────
@@ -757,9 +629,9 @@ export class Game implements BattleContext {
     for (const s of this.structures) {
       s.bornT += dt;
       s.hitT += dt;
-      if (isTowerKind(s.kind)) this.updateTower(s, dt);
+      if (isTowerKind(s.kind)) this.combat.updateTower(s, dt);
     }
-    this.updateProjectiles(dt);
+    this.combat.updateProjectiles(dt);
 
     // Kỹ năng
     this.skills.tick(dt);
@@ -815,12 +687,4 @@ export class Game implements BattleContext {
   isWalkableTile(i: number): boolean {
     return isWalkable(this.grid, i);
   }
-}
-
-export function turnToward(cur: number, target: number, maxStep: number): number {
-  let d = target - cur;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  if (Math.abs(d) <= maxStep) return target;
-  return cur + Math.sign(d) * maxStep;
 }
