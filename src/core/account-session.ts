@@ -2,12 +2,12 @@
  * Phiên tài khoản trong game: Khách hoặc đã đăng nhập. Điều phối AccountApi + ProgressSync.
  * Không phụ thuộc DOM: giao diện chỉ gọi các hàm này và nghe `hooks`.
  */
-import { AccountApi, ApiError } from './account-api';
+import { AccountApi, AccountUser, ApiError } from './account-api';
 import { ProgressSync, SyncClock, SyncStatus } from './progress-sync';
 import { SyncStateStore } from './sync-state';
 import { SaveStore, defaultSave } from './save';
 
-export type SessionState = { kind: 'guest' } | { kind: 'user'; email: string };
+export type SessionState = { kind: 'guest' } | { kind: 'user'; email: string; username: string | null };
 
 export interface SessionHooks {
   /** trạng thái đăng nhập hoặc trạng thái đồng bộ đổi (vẽ lại nhãn tài khoản) */
@@ -58,7 +58,7 @@ export class AccountSession {
   async restore(): Promise<void> {
     try {
       const user = await this.api.me();
-      if (user) await this.enter(user.email);
+      if (user) await this.enter(user);
     } catch {
       /* chưa có api/mất mạng: chơi Khách bình thường */
     }
@@ -70,12 +70,21 @@ export class AccountSession {
   }
 
   /** Ném ApiError nếu sai; giao diện dịch mã lỗi ra tiếng Việt. */
-  async login(email: string, password: string): Promise<EnterOutcome> {
-    return this.enter((await this.api.login(email, password)).email);
+  /** `identifier`: email hoặc tên đăng nhập. */
+  async login(identifier: string, password: string): Promise<EnterOutcome> {
+    return this.enter(await this.api.login(identifier, password));
   }
 
-  async register(email: string, password: string): Promise<EnterOutcome> {
-    return this.enter((await this.api.register(email, password)).email);
+  async register(email: string, password: string, username?: string): Promise<EnterOutcome> {
+    return this.enter(await this.api.register(email, password, username));
+  }
+
+  /** Đặt/đổi tên đăng nhập của tài khoản đang dùng (tài khoản cũ chưa có tên). Ném ApiError nếu sai/trùng. */
+  async setUsername(username: string): Promise<void> {
+    if (this.current.kind !== 'user') return;
+    const user = await this.api.setUsername(username);
+    this.current = { kind: 'user', email: this.current.email, username: user.username };
+    this.hooks.changed();
   }
 
   /**
@@ -108,12 +117,13 @@ export class AccountSession {
     this.hooks.notice('Phiên đăng nhập đã hết hạn. Bạn đang chơi như Khách.');
   }
 
-  private async enter(email: string): Promise<EnterOutcome> {
-    if (!(await this.settleForeignProgress(email))) return 'cancelled';
-    this.current = { kind: 'user', email };
+  private async enter(user: AccountUser): Promise<EnterOutcome> {
+    // `email` là khoá chủ sở hữu của bản lưu trên máy (không đổi, khác tên đăng nhập có thể đặt/đổi sau).
+    if (!(await this.settleForeignProgress(user.email))) return 'cancelled';
+    this.current = { kind: 'user', email: user.email, username: user.username };
     this.hooks.changed();
     // Kéo + hợp nhất + đẩy phần thiếu. Lỗi ở đây không làm hỏng đăng nhập: ProgressSync tự thử lại.
-    await this.sync.attach(email);
+    await this.sync.attach(user.email);
     return 'entered';
   }
 

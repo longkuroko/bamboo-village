@@ -38,8 +38,34 @@ describe('AccountSession', () => {
     const { session, save, server } = makeRig();
     save.recordWin(1, 'normal', 3);
     await session.register('moi@x.vn', 'mat-khau-dai-du');
-    expect(session.state).toEqual({ kind: 'user', email: 'moi@x.vn' });
+    expect(session.state).toEqual({ kind: 'user', email: 'moi@x.vn', username: null });
     expect(server.data?.stars.normal[0]).toBe(3);
+  });
+
+  it('đăng ký có tên đăng nhập rồi đăng nhập bằng tên HOẶC email; chủ bản lưu vẫn là email', async () => {
+    const { session, save, server } = makeRig();
+    await session.register('a@x.vn', 'mat-khau-dai-du', 'Nguoi_A');
+    expect(session.state).toEqual({ kind: 'user', email: 'a@x.vn', username: 'nguoi_a' });
+    save.recordWin(1, 'normal', 3);
+    expect(await session.logout(true)).toBe('done');
+    expect(await session.login('nguoi_a', 'mat-khau-dai-du')).toBe('entered');
+    expect(session.state).toMatchObject({ email: 'a@x.vn', username: 'nguoi_a' });
+    expect(await session.logout(true)).toBe('done');
+    expect(await session.login('a@x.vn', 'mat-khau-dai-du')).toBe('entered');
+    expect(server.data?.stars.normal[0]).toBe(3);
+  });
+
+  it('tài khoản cũ chưa có tên: đặt tên sau, trạng thái cập nhật; tên trùng → ApiError, trạng thái giữ nguyên', async () => {
+    const { session, server, log } = makeRig();
+    server.usernames.set('da.co', 'khac@x.vn');
+    await session.register('cu@x.vn', 'mat-khau-dai-du');
+    expect(session.state).toMatchObject({ username: null });
+    await expect(session.setUsername('da.co')).rejects.toMatchObject({ code: 'username_taken' });
+    expect(session.state).toMatchObject({ username: null });
+    const changedBefore = log.changed;
+    await session.setUsername('Ten.Moi');
+    expect(session.state).toMatchObject({ email: 'cu@x.vn', username: 'ten.moi' });
+    expect(log.changed).toBe(changedBefore + 1);
   });
 
   it('đăng nhập sai → ném ApiError, vẫn là Khách', async () => {
@@ -108,7 +134,7 @@ describe('AccountSession', () => {
     await session.flush();
     server.failNext = 1; // api.logout lỗi
     expect(await session.logout(true)).toBe('server-unreachable');
-    expect(session.state).toEqual({ kind: 'user', email: 'a@x.vn' });
+    expect(session.state).toEqual({ kind: 'user', email: 'a@x.vn', username: null });
     expect(server.loggedIn).toBe(true);
     expect(save.data.stars.normal[0]).toBe(3);
     // có mạng lại: đăng xuất được
@@ -143,7 +169,7 @@ describe('AccountSession', () => {
     server.user = 'a@x.vn';
     server.loggedIn = true;
     await session.restore();
-    expect(session.state).toEqual({ kind: 'user', email: 'a@x.vn' });
+    expect(session.state).toEqual({ kind: 'user', email: 'a@x.vn', username: null });
 
     const r2 = makeRig();
     r2.server.failNext = 1;

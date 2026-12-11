@@ -9,11 +9,20 @@ describe('validateAuthForm', () => {
     expect(validateAuthForm('register', ' a@x.vn ', 'mat-khau-dai-du')).toEqual({});
     expect(validateAuthForm('login', 'a@x.vn', 'x')).toEqual({}); // đăng nhập không ép độ dài
   });
-  it('email thiếu/sai dạng', () => {
+  it('đăng nhập: ô đầu nhận email HOẶC tên đăng nhập; có @ thì phải đúng dạng email', () => {
     expect(validateAuthForm('login', '', 'x').email).toMatch(/chưa nhập/);
-    expect(validateAuthForm('login', 'abc', 'x').email).toBe(AUTH_MESSAGES.invalid_email);
+    expect(validateAuthForm('login', 'nguoi.choi_1', 'x')).toEqual({});
     expect(validateAuthForm('login', 'a@b', 'x').email).toBe(AUTH_MESSAGES.invalid_email);
     expect(validateAuthForm('login', `${'a'.repeat(250)}@x.vn`, 'x').email).toBe(AUTH_MESSAGES.invalid_email);
+  });
+  it('đăng ký: email bắt buộc đúng dạng; tên đăng nhập tuỳ chọn nhưng nếu nhập phải đúng luật 3–20 ký tự a-z 0-9 _ .', () => {
+    expect(validateAuthForm('register', 'abc', 'mat-khau-dai-du').email).toBe(AUTH_MESSAGES.invalid_email);
+    expect(validateAuthForm('register', 'a@x.vn', 'mat-khau-dai-du', '')).toEqual({});
+    expect(validateAuthForm('register', 'a@x.vn', 'mat-khau-dai-du', ' Nguoi.Choi_1 ')).toEqual({});
+    for (const bad of ['ab', 'a'.repeat(21), 'co@at', 'có dấu', 'a b', 'a-b-c']) {
+      expect(validateAuthForm('register', 'a@x.vn', 'mat-khau-dai-du', bad).username, bad).toBe(AUTH_MESSAGES.invalid_username);
+    }
+    expect(validateAuthForm('login', 'a@x.vn', 'x', 'ab').username).toBeUndefined(); // đăng nhập không có ô tên riêng
   });
   it('mật khẩu: đăng ký cần ≥ 8 ký tự; quá 128 thì chặn ở cả hai chế độ', () => {
     expect(validateAuthForm('register', 'a@x.vn', '1234567').password).toBe(AUTH_MESSAGES.password_too_short);
@@ -38,6 +47,8 @@ describe('thông báo lỗi tiếng Việt', () => {
     expect(fieldForError('email_taken')).toBe('email');
     expect(fieldForError('invalid_credentials')).toBe('email');
     expect(fieldForError('password_too_short')).toBe('password');
+    expect(fieldForError('username_taken')).toBe('username');
+    expect(fieldForError('invalid_username')).toBe('username');
   });
 });
 
@@ -52,10 +63,12 @@ describe('maskEmail / nhãn tài khoản', () => {
   });
   it('chip: Khách nhắc đăng nhập; đã đăng nhập hiện email che + trạng thái đồng bộ', () => {
     expect(accountChip({ kind: 'guest' }, 'idle')).toEqual({ text: expect.stringContaining('Khách'), sync: 'guest' });
-    const v = accountChip({ kind: 'user', email: 'langtre@x.vn' }, 'synced');
+    const v = accountChip({ kind: 'user', email: 'langtre@x.vn', username: null }, 'synced');
     expect(v.text).toBe('Đã đăng nhập: l***@x.vn · Đã đồng bộ');
-    expect(accountChip({ kind: 'user', email: 'langtre@x.vn' }, 'idle').text).toBe('Đã đăng nhập: l***@x.vn');
-    expect(accountChip({ kind: 'user', email: 'a@x.vn' }, 'offline').text).toContain('sẽ thử lại');
+    expect(accountChip({ kind: 'user', email: 'langtre@x.vn', username: null }, 'idle').text).toBe('Đã đăng nhập: l***@x.vn');
+    expect(accountChip({ kind: 'user', email: 'a@x.vn', username: null }, 'offline').text).toContain('sẽ thử lại');
+    // có tên đăng nhập thì hiện tên, không hiện email
+    expect(accountChip({ kind: 'user', email: 'a@x.vn', username: 'nguoi_choi' }, 'idle').text).toBe('Đã đăng nhập: nguoi_choi');
   });
 });
 

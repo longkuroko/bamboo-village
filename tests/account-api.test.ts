@@ -25,6 +25,20 @@ describe('HttpAccountApi', () => {
     expect((calls[0].init.headers as Record<string, string>)['content-type']).toBe('application/json');
   });
 
+  it('đăng nhập gửi `identifier`; đăng ký chỉ kèm username khi có; đặt tên gọi /auth/username', async () => {
+    const { api, calls } = apiWith(() => json({ user: { email: 'a@x.vn', username: 'ten' } }));
+    await api.login('ten', 'mat-khau-dai-du');
+    await api.register('a@x.vn', 'mat-khau-dai-du');
+    await api.register('a@x.vn', 'mat-khau-dai-du', 'ten');
+    await api.setUsername('ten');
+    const bodies = calls.map((c) => JSON.parse(c.init.body as string));
+    expect(bodies[0]).toEqual({ identifier: 'ten', password: 'mat-khau-dai-du' });
+    expect(bodies[1]).toEqual({ email: 'a@x.vn', password: 'mat-khau-dai-du' });
+    expect(bodies[2]).toEqual({ email: 'a@x.vn', password: 'mat-khau-dai-du', username: 'ten' });
+    expect(calls[3].url).toBe('/api/v1/auth/username');
+    expect(bodies[3]).toEqual({ username: 'ten' });
+  });
+
   it('me(): 401 → null; lỗi mạng → ApiError network', async () => {
     expect(await apiWith(() => json({ error: 'unauthenticated' }, 401)).api.me()).toBeNull();
     const { api } = apiWith(() => { throw new TypeError('fetch failed'); });

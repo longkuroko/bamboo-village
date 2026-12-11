@@ -67,6 +67,8 @@ export class FakeServer implements AccountApi {
   failNext = 0;
   loggedIn = false;
   accounts = new Map<string, string>();
+  /** tên đăng nhập (chữ thường) → email */
+  usernames = new Map<string, string>();
   /** khi đặt: phản hồi của PUT bị giữ lại tới khi gọi `releasePuts()` (server vẫn đã xử lý xong); mô phỏng mạng chậm */
   private putGate: Promise<void> | null = null;
   private openPutGate: (() => void) | null = null;
@@ -101,24 +103,40 @@ export class FakeServer implements AccountApi {
     return { epoch: this.epoch, rev: this.rev, data: this.data ? structuredClone(this.data) : null };
   }
 
+  private usernameOf(email: string): string | null {
+    for (const [name, mail] of this.usernames) if (mail === email) return name;
+    return null;
+  }
   async me(): Promise<AccountUser | null> {
     this.maybeFail();
-    return this.loggedIn && this.user ? { email: this.user } : null;
+    return this.loggedIn && this.user ? { email: this.user, username: this.usernameOf(this.user) } : null;
   }
-  async register(email: string, password: string): Promise<AccountUser> {
+  async register(email: string, password: string, username?: string): Promise<AccountUser> {
     this.maybeFail();
     if (this.accounts.has(email)) throw new ApiError('email_taken', 409);
+    if (username && this.usernames.has(username.toLowerCase())) throw new ApiError('username_taken', 409);
     this.accounts.set(email, password);
+    if (username) this.usernames.set(username.toLowerCase(), email);
     this.user = email;
     this.loggedIn = true;
-    return { email };
+    return { email, username: username?.toLowerCase() ?? null };
   }
-  async login(email: string, password: string): Promise<AccountUser> {
+  async login(identifier: string, password: string): Promise<AccountUser> {
     this.maybeFail();
-    if (this.accounts.get(email) !== password) throw new ApiError('invalid_credentials', 401);
+    const email = identifier.includes('@') ? identifier : this.usernames.get(identifier.toLowerCase());
+    if (!email || this.accounts.get(email) !== password) throw new ApiError('invalid_credentials', 401);
     this.user = email;
     this.loggedIn = true;
-    return { email };
+    return { email, username: this.usernameOf(email) };
+  }
+  async setUsername(username: string): Promise<AccountUser> {
+    this.maybeFail();
+    this.requireAuth();
+    const name = username.toLowerCase();
+    if (this.usernames.has(name) && this.usernames.get(name) !== this.user) throw new ApiError('username_taken', 409);
+    for (const [k, v] of this.usernames) if (v === this.user) this.usernames.delete(k);
+    this.usernames.set(name, this.user as string);
+    return { email: this.user as string, username: name };
   }
   async logout(): Promise<void> {
     this.maybeFail();

@@ -3,14 +3,14 @@ import { ApiError } from '../core/account-api';
 import type { EnterOutcome, ForeignProgressChoice } from '../core/account-session';
 import { AUTH_LIMITS } from '../data/account-config';
 import {
-  AuthMode, authErrorMessage, fieldForError, validateAuthForm,
+  AuthField, AuthMode, authErrorMessage, fieldForError, validateAuthForm,
 } from './auth-logic';
 import { button, h } from './dom';
 import { openModal } from './modal';
 
 export interface AuthDialogDeps {
-  /** gọi đăng nhập/đăng ký; ném ApiError khi thất bại */
-  submit(mode: AuthMode, email: string, password: string): Promise<EnterOutcome>;
+  /** gọi đăng nhập/đăng ký; ném ApiError khi thất bại. `identifier`: email hoặc tên đăng nhập (đăng nhập), email (đăng ký); `username` chỉ khi đăng ký, có thể rỗng. */
+  submit(mode: AuthMode, identifier: string, password: string, username: string): Promise<EnterOutcome>;
   /** hộp thoại đã đóng sau khi gọi xong (`cancelled`: người chơi từ chối ở câu hỏi dữ liệu của tài khoản khác) */
   done(mode: AuthMode, outcome: EnterOutcome): void;
 }
@@ -18,6 +18,7 @@ export interface AuthDialogDeps {
 const TAB_LABEL: Record<AuthMode, string> = { login: 'Đăng nhập', register: 'Đăng ký' };
 const SUBMIT_LABEL: Record<AuthMode, string> = { login: 'Đăng nhập', register: 'Tạo tài khoản' };
 const SUBMIT_PENDING = 'Đang gửi…';
+const IDENTIFIER_LABEL: Record<AuthMode, string> = { login: 'Email hoặc tên đăng nhập', register: 'Email' };
 
 /** Hộp thoại Đăng nhập / Đăng ký. Chơi Khách không cần mở hộp thoại này. */
 export function showAuthDialog(root: HTMLElement, deps: AuthDialogDeps, initial: AuthMode = 'login'): void {
@@ -29,13 +30,20 @@ export function showAuthDialog(root: HTMLElement, deps: AuthDialogDeps, initial:
       let mode: AuthMode = initial;
       let pending = false;
 
-      const field = (label: string, input: HTMLInputElement): HTMLElement =>
-        h('label', { class: 'auth-field' }, h('span', { class: 'auth-label' }, label), input);
+      const labelText = (label: string): HTMLElement => h('span', { class: 'auth-label' }, label);
+      const field = (label: HTMLElement, input: HTMLInputElement): HTMLElement => h('label', { class: 'auth-field' }, label, input);
 
+      // Ô đầu: ở "Đăng nhập" là email HOẶC tên đăng nhập (type=text), ở "Đăng ký" là email (type=email).
       const email = h('input', {
-        type: 'email', name: 'email', class: 'auth-input', autocomplete: 'username', inputmode: 'email',
+        type: 'text', name: 'email', class: 'auth-input', autocomplete: 'username',
         maxlength: AUTH_LIMITS.emailMax, autocapitalize: 'none', spellcheck: 'false', required: true,
       });
+      const emailLabel = labelText(IDENTIFIER_LABEL[initial]);
+      const username = h('input', {
+        type: 'text', name: 'username', class: 'auth-input', autocomplete: 'off',
+        maxlength: AUTH_LIMITS.usernameMax, autocapitalize: 'none', spellcheck: 'false',
+      });
+      const usernameField = field(h('span', { class: 'auth-label' }, 'Tên đăng nhập ', h('small', {}, '(không bắt buộc)')), username);
       const password = h('input', {
         type: 'password', name: 'password', class: 'auth-input', maxlength: AUTH_LIMITS.passwordMax, required: true,
       });
@@ -49,18 +57,18 @@ export function showAuthDialog(root: HTMLElement, deps: AuthDialogDeps, initial:
       const tabs = h('div', { class: 'auth-tabs', role: 'tablist', 'aria-label': 'Chọn đăng nhập hoặc đăng ký' });
       const tabButtons = new Map<AuthMode, HTMLButtonElement>();
 
-      const showError = (msg: string, which: 'email' | 'password'): void => {
+      const inputOf = (which: AuthField): HTMLInputElement => (which === 'email' ? email : which === 'username' ? username : password);
+      const showError = (msg: string, which: AuthField): void => {
         error.textContent = msg;
-        (which === 'email' ? email : password).setAttribute('aria-invalid', 'true');
+        inputOf(which).setAttribute('aria-invalid', 'true');
       };
       const clearError = (): void => {
         error.textContent = '';
-        email.removeAttribute('aria-invalid');
-        password.removeAttribute('aria-invalid');
+        for (const el of [email, username, password]) el.removeAttribute('aria-invalid');
       };
       const setPending = (on: boolean): void => {
         pending = on;
-        for (const el of [email, password, submit, cancel]) (el as HTMLButtonElement).disabled = on;
+        for (const el of [email, username, password, submit, cancel]) (el as HTMLButtonElement).disabled = on;
         submit.textContent = on ? SUBMIT_PENDING : SUBMIT_LABEL[mode];
         submit.setAttribute('aria-busy', String(on));
       };
@@ -70,11 +78,16 @@ export function showAuthDialog(root: HTMLElement, deps: AuthDialogDeps, initial:
           b.setAttribute('aria-selected', String(m === mode));
           b.tabIndex = m === mode ? 0 : -1;
         }
+        emailLabel.textContent = IDENTIFIER_LABEL[mode];
+        email.type = mode === 'login' ? 'text' : 'email';
+        email.inputMode = mode === 'login' ? 'text' : 'email';
+        email.autocomplete = mode === 'login' ? 'username' : 'email';
+        usernameField.hidden = mode === 'login';
         password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
         if (mode === 'register') password.setAttribute('aria-describedby', 'auth-hint');
         else password.removeAttribute('aria-describedby');
         hint.textContent = mode === 'register'
-          ? `Mật khẩu từ ${AUTH_LIMITS.passwordMin} ký tự trở lên. Chưa cần xác minh email.`
+          ? `Mật khẩu từ ${AUTH_LIMITS.passwordMin} ký tự trở lên. Tên đăng nhập (nếu đặt) dùng để đăng nhập thay email. Chưa cần xác minh email.`
           : 'Tiến trình các màn đã mở khoá sẽ tự nạp về máy này.';
         submit.textContent = SUBMIT_LABEL[mode];
         clearError();
@@ -98,21 +111,21 @@ export function showAuthDialog(root: HTMLElement, deps: AuthDialogDeps, initial:
       });
 
       const form = h('form', { class: 'auth-form', novalidate: true },
-        field('Email', email), field('Mật khẩu', password), hint, error,
+        field(emailLabel, email), usernameField, field(labelText('Mật khẩu'), password), hint, error,
         h('div', { class: 'modal-actions' }, cancel, submit));
       form.addEventListener('submit', (ev) => {
         ev.preventDefault();
         if (pending) return;
         clearError();
-        const problems = validateAuthForm(mode, email.value, password.value);
-        if (problems.email || problems.password) {
-          const which = problems.email ? 'email' : 'password';
-          showError((problems.email ?? problems.password) as string, which);
-          (which === 'email' ? email : password).focus();
+        const problems = validateAuthForm(mode, email.value, password.value, username.value);
+        const firstProblem = (['email', 'username', 'password'] as const).find((f) => problems[f]);
+        if (firstProblem) {
+          showError(problems[firstProblem] as string, firstProblem);
+          inputOf(firstProblem).focus();
           return;
         }
         setPending(true);
-        void deps.submit(mode, email.value.trim(), password.value).then(
+        void deps.submit(mode, email.value.trim(), password.value, mode === 'register' ? username.value.trim() : '').then(
           (outcome) => {
             close();
             deps.done(mode, outcome);
@@ -122,7 +135,7 @@ export function showAuthDialog(root: HTMLElement, deps: AuthDialogDeps, initial:
             const code = err instanceof ApiError ? err.code : 'unknown';
             const which = fieldForError(code);
             showError(authErrorMessage(code, err instanceof ApiError ? err.retryAfterSec : undefined), which);
-            (which === 'email' ? email : password).focus();
+            inputOf(which).focus();
           },
         );
       });

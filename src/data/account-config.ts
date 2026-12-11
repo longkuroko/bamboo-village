@@ -21,5 +21,5 @@ export const SYNC_TIMING = {
 /** Khoá localStorage/sessionStorage của trạng thái đồng bộ (epoch, cờ chưa đẩy). */
 export const SYNC_STATE_KEY = 'thu-thanh-lang-tre:sync:v1';
 
-/** Giới hạn độ dài ô nhập (khớp server: email ≤ 254, mật khẩu 8–128). */
-export const AUTH_LIMITS = { emailMax: 254, passwordMin: 8, passwordMax: 128 } as const;
+/** Giới hạn độ dài ô nhập (khớp server: email ≤ 254, tên đăng nhập 3–20, mật khẩu 8–128). */
+export const AUTH_LIMITS = { emailMax: 254, usernameMin: 3, usernameMax: 20, passwordMin: 8, passwordMax: 128 } as const;

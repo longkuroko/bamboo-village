@@ -381,7 +381,9 @@ class App {
       return;
     }
     showAuthDialog(this.root, {
-      submit: (mode, email, password) => (mode === 'login' ? this.account.login(email, password) : this.account.register(email, password)),
+      submit: (mode, identifier, password, username) => (mode === 'login'
+        ? this.account.login(identifier, password)
+        : this.account.register(identifier, password, username || undefined)),
       done: (mode, outcome) => {
         if (outcome === 'entered') this.toast(mode === 'login' ? 'Đã đăng nhập' : 'Đã tạo tài khoản và đăng nhập');
       },

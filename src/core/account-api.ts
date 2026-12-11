@@ -6,7 +6,7 @@ import { API_BASE } from '../data/account-config';
 import type { SaveData } from './save';
 
 export type ApiErrorCode =
-  | 'invalid_email' | 'password_too_short' | 'password_too_long' | 'invalid_password'
+  | 'invalid_email' | 'invalid_username' | 'username_taken' | 'password_too_short' | 'password_too_long' | 'invalid_password'
   | 'email_taken' | 'invalid_credentials' | 'unauthenticated' | 'rate_limited' | 'busy'
   | 'forbidden_origin' | 'schema_unsupported' | 'network' | 'unavailable' | 'unknown';
 
@@ -18,6 +18,8 @@ export class ApiError extends Error {
 
 export interface AccountUser {
   email: string;
+  /** null = chưa đặt tên đăng nhập (đăng nhập bằng email như cũ) */
+  username: string | null;
 }
 
 export interface ProgressSnapshot {
@@ -39,8 +41,12 @@ export type ProgressResult = { kind: 'ok' | 'stale_epoch'; snapshot: ProgressSna
 export interface AccountApi {
   /** Người dùng của phiên hiện tại, hoặc null nếu chưa đăng nhập/hết hạn. */
   me(): Promise<AccountUser | null>;
-  register(email: string, password: string): Promise<AccountUser>;
-  login(email: string, password: string): Promise<AccountUser>;
+  /** `username` tuỳ chọn (3–20 ký tự chữ/số/gạch dưới/chấm). */
+  register(email: string, password: string, username?: string): Promise<AccountUser>;
+  /** `identifier`: email hoặc tên đăng nhập (server phân biệt theo dấu `@`). */
+  login(identifier: string, password: string): Promise<AccountUser>;
+  /** Đặt/đổi tên đăng nhập của người đang đăng nhập. */
+  setUsername(username: string): Promise<AccountUser>;
   logout(): Promise<void>;
   getProgress(): Promise<ProgressSnapshot>;
   putProgress(req: PutProgressRequest): Promise<ProgressResult>;
@@ -50,7 +56,7 @@ export interface AccountApi {
 type FetchFn = typeof fetch;
 
 const KNOWN_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
-  'invalid_email', 'password_too_short', 'password_too_long', 'invalid_password', 'email_taken',
+  'invalid_email', 'invalid_username', 'username_taken', 'password_too_short', 'password_too_long', 'invalid_password', 'email_taken',
   'invalid_credentials', 'unauthenticated', 'rate_limited', 'busy', 'forbidden_origin', 'schema_unsupported',
 ]);
 
@@ -66,12 +72,16 @@ export class HttpAccountApi implements AccountApi {
     }
   }
 
-  async register(email: string, password: string): Promise<AccountUser> {
-    return (await this.call<{ user: AccountUser }>('POST', '/auth/register', { email, password })).user;
+  async register(email: string, password: string, username?: string): Promise<AccountUser> {
+    return (await this.call<{ user: AccountUser }>('POST', '/auth/register', { email, password, ...(username ? { username } : {}) })).user;
   }
 
-  async login(email: string, password: string): Promise<AccountUser> {
-    return (await this.call<{ user: AccountUser }>('POST', '/auth/login', { email, password })).user;
+  async login(identifier: string, password: string): Promise<AccountUser> {
+    return (await this.call<{ user: AccountUser }>('POST', '/auth/login', { identifier, password })).user;
+  }
+
+  async setUsername(username: string): Promise<AccountUser> {
+    return (await this.call<{ user: AccountUser }>('POST', '/auth/username', { username })).user;
   }
 
   async logout(): Promise<void> {
