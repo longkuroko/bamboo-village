@@ -16,6 +16,7 @@ import { NO_MOTION, enemyMotion } from './enemy-motion';
 import { drawWaterRipple } from './water-ripple';
 import { drawPathLabels } from './path-label-draw';
 import { sceneFor } from '../data/scenes';
+import { drawShrineTwoTier } from './scenery/shrine-two-tier';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
 import { VENOM_BODY_POINTS, drawVenom } from './venom-sprite';
@@ -193,7 +194,8 @@ export class Renderer {
       list.push({ y: (e.y + e.oy) * T, fn: () => this.drawEnemy(e, t) });
     }
     const sh = game.grid.shrine;
-    list.push({ y: (sh.y + 2) * T - 18, fn: () => drawShrine(ctx, sh.x * T, sh.y * T, rt, game.shrineHitT) });
+    const paintShrine = sceneFor(game.level.id)?.shrineStyle === 'twoTier' ? drawShrineTwoTier : drawShrine;
+    list.push({ y: (sh.y + 2) * T - 18, fn: () => paintShrine(ctx, sh.x * T, sh.y * T, rt, game.shrineHitT) });
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.fn();
 

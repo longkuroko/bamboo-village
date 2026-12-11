@@ -7,6 +7,7 @@ import { DECOR_REGISTRY } from '../src/game/scenery/registry';
 import { decoratedTiles, sceneDrawItems } from '../src/game/scenery/scene-painter';
 import { MAX_SPILL_PX, sceneProblems } from '../src/game/scenery/scene-rules';
 import { occupiedTiles } from '../src/game/scenery/scene-layout';
+import { drawShrineTwoTier } from '../src/game/scenery/shrine-two-tier';
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const level = (id: number) => LEVELS.find((l) => l.id === id)!;
@@ -123,5 +124,24 @@ describe('Trang trí mới (V1-SCN-02, 08)', () => {
       expect(decoratedTiles(s).size).toBe(s.decor.reduce((n, d) => n + occupiedTiles(d).length, 0));
     }
     expect(sceneDrawItems(undefined)).toEqual([]);
+  });
+});
+
+describe('Đình Màn 4 (V1-SCN-06)', () => {
+  it('chỉ Màn 4 dùng đình mái hai tầng; Màn 1–3 giữ đình MVP', () => {
+    expect(SCENES.filter((s) => s.shrineStyle === 'twoTier').map((s) => s.levelId)).toEqual([4]);
+  });
+
+  it('hàm vẽ đình hai tầng chạy được, rung và chớp đỏ khi trúng đòn, không đổi khi nghỉ', () => {
+    const fills: string[] = [];
+    const ctx = new Proxy({}, {
+      get: () => () => undefined,
+      set: (_t, name: string, v: unknown) => { if (name === 'fillStyle') fills.push(String(v)); return true; },
+    }) as unknown as CanvasRenderingContext2D;
+    drawShrineTwoTier(ctx, 0, 0, 0, 9);
+    expect(fills).not.toContain('#FF2A10');
+    fills.length = 0;
+    drawShrineTwoTier(ctx, 0, 0, 0.1, 0.1);
+    expect(fills).toContain('#FF2A10');
   });
 });

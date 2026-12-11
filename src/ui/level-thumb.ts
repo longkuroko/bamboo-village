@@ -1,6 +1,7 @@
 import { LEVELS } from '../data/levels';
 import { sceneFor } from '../data/scenes';
 import { parseMap } from '../game/grid';
+import { drawShrineTwoTier } from '../game/scenery/shrine-two-tier';
 import { drawTerrain } from '../game/terrain';
 import { iconUrl } from './icon-url';
 
@@ -20,7 +21,12 @@ export function drawLevelThumb(c: HTMLCanvasElement, levelId: number): void {
   const ctx = c.getContext('2d')!;
   ctx.scale((THUMB_W * SCALE) / MAP_W, (THUMB_H * SCALE) / MAP_H);
   const grid = parseMap(level.map);
-  drawTerrain(ctx, grid, level.terrainSeed, sceneFor(levelId));
+  const scene = sceneFor(levelId);
+  drawTerrain(ctx, grid, level.terrainSeed, scene);
+  if (scene?.shrineStyle === 'twoTier') {
+    drawShrineTwoTier(ctx, grid.shrine.x * TILE_PX, grid.shrine.y * TILE_PX, 0, 9);
+    return;
+  }
   const img = new Image();
   img.onload = () => ctx.drawImage(img, grid.shrine.x * TILE_PX, grid.shrine.y * TILE_PX, TILE_PX * 2, TILE_PX * 2);
   img.src = iconUrl('shrine', TILE_PX * 2);
