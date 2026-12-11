@@ -10,8 +10,9 @@ import {
 } from '../data/towers';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
 import { idx } from '../game/grid';
-import { Renderer, ViewState, renderIcon } from '../game/render';
+import { Renderer, ViewState } from '../game/render';
 import { ICON, button, h, setText, toggleClass } from './dom';
+import { iconUrl } from './icon-url';
 import { EnemyIntroCards } from './enemy-card';
 import { escapeAction } from './keys';
 import { Tutorial, TutorialSignal } from './tutorial';
@@ -32,17 +33,6 @@ export interface GameHost {
 }
 
 const STEP = 1 / GAME.tickRate;
-
-const iconCache = new Map<string, string>();
-export function iconUrl(kind: Parameters<typeof renderIcon>[0], size = 64): string {
-  const key = `${kind}|${size}`;
-  let u = iconCache.get(key);
-  if (!u) {
-    u = renderIcon(kind, size).toDataURL();
-    iconCache.set(key, u);
-  }
-  return u;
-}
 
 function fmt(n: number): string {
   return Number.isInteger(n) ? `${n}` : n.toFixed(n < 1 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',');

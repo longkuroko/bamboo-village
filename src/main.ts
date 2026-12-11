@@ -2,17 +2,17 @@ import './fonts.css';
 import './styles.css';
 import { audio } from './core/audio';
 import { SaveStore } from './core/save';
-import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty, NIGHTMARE_LOCK_HINT } from './data/difficulty';
-import { ART } from './data/art';
-import { CREDITS } from './data/credits';
+import { DIFFICULTY_ORDER, Difficulty } from './data/difficulty';
 import { FEATURES } from './data/features';
 import { LEVELS } from './data/levels';
 import { art } from './art';
 import { paperTexture } from './game/terrain';
-import { parseMap } from './game/grid';
-import { drawTerrain } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
-import { GameScreen, iconUrl } from './ui/game-screen';
+import { createDiffButton } from './ui/difficulty-ui';
+import { DebugPanel } from './ui/debug-panel';
+import { showConfirmReset, showInfo, showPickDifficulty } from './ui/dialogs';
+import { GameScreen } from './ui/game-screen';
+import { drawLevelThumb } from './ui/level-thumb';
 import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
 
@@ -31,9 +31,7 @@ class App {
   private diffBar: HTMLElement;
   private transitioning = false;
   private debug = new URLSearchParams(location.search).get('debug') === '1';
-  private fpsEl: HTMLElement | null = null;
-  private fpsSamples: number[] = [];
-  private fpsLong: { t: number; f: number }[] = [];
+  private debugPanel: DebugPanel | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -79,7 +77,7 @@ class App {
 
     this.bindGlobal();
     if (this.debug) {
-      this.buildDebug();
+      this.debugPanel = this.buildDebug();
       (window as unknown as { __ttlt: unknown }).__ttlt = { app: this, screen: this.gameScreen, save: this.save };
     }
     let last = performance.now();
@@ -87,7 +85,7 @@ class App {
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       if (this.current === 'game') this.gameScreen.frame(dt);
-      if (this.fpsEl) this.trackFps(dt, now);
+      this.debugPanel?.trackFps(dt, now);
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -149,27 +147,13 @@ class App {
   }
 
   private diffButton(d: Difficulty, selected: boolean, onPick: (d: Difficulty) => void): HTMLButtonElement {
-    const def = DIFFICULTIES[d];
-    const locked = d === 'nightmare' && !this.nightmareOpen();
-    const b = h('button', {
-      type: 'button',
-      class: `diff-btn diff-${d}${selected ? ' selected' : ''}${locked ? ' locked' : ''}`,
-      role: 'radio',
-      'aria-checked': String(selected),
-      'aria-disabled': String(locked),
-    },
-    h('span', { class: 'diff-name' }, locked ? h('span', { class: 'diff-lock', html: ICON.lock }) : null, def.label),
-    h('span', { class: 'diff-desc' }, locked ? NIGHTMARE_LOCK_HINT : def.desc));
-    b.addEventListener('click', () => {
-      if (locked) {
-        audio.play('deny');
-        this.toast(NIGHTMARE_LOCK_HINT);
-        return;
-      }
-      audio.play('click');
-      onPick(d);
+    return createDiffButton({
+      difficulty: d,
+      selected,
+      locked: d === 'nightmare' && !this.nightmareOpen(),
+      onPick,
+      onLockedClick: (hint) => this.toast(hint),
     });
-    return b;
   }
 
   private renderDiffBar(): void {
@@ -184,38 +168,14 @@ class App {
   }
 
   private pickDifficultyDialog(then: () => void): void {
-    audio.play('click');
-    const overlay = h('div', { class: 'overlay dialog-overlay', tabindex: '-1' });
-    const close = (): void => {
-      overlay.classList.add('closing');
-      window.setTimeout(() => overlay.remove(), 160);
-    };
-    const list = h('div', { class: 'diff-bar col' });
-    let focusEl: HTMLButtonElement | null = null;
-    for (const d of this.visibleDifficulties()) {
-      const b = this.diffButton(d, d === 'normal', (pick) => {
-        this.save.setDifficulty(pick);
-        close();
+    showPickDifficulty(this.root, {
+      visible: this.visibleDifficulties(),
+      makeButton: (d, selected, onPick) => this.diffButton(d, selected, onPick),
+      onPicked: (d) => {
+        this.save.setDifficulty(d);
         then();
-      });
-      if (d === 'normal') focusEl = b;
-      list.append(b);
-    }
-    const cancel = button('<span>Huỷ</span>', 'secondary', () => {
-      audio.play('click');
-      close();
+      },
     });
-    overlay.append(h('div', { class: 'modal panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Chọn độ khó' },
-      h('h2', { class: 'modal-title' }, 'Chọn độ khó'),
-      h('p', { class: 'modal-sub' }, 'Đổi lại được bất cứ lúc nào ở màn Chọn màn.'),
-      list,
-      h('div', { class: 'modal-actions' }, cancel),
-    ));
-    overlay.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') close();
-    });
-    this.root.append(overlay);
-    (focusEl ?? cancel).focus();
   }
 
   private buildMenu(): HTMLElement {
@@ -230,7 +190,7 @@ class App {
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
       this.menuMuteBtn,
       h('div', { class: 'menu-row' },
-        button('<span>Thông tin</span>', 'ghost', () => this.openInfo()),
+        button('<span>Thông tin</span>', 'ghost', () => showInfo(this.root)),
         button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
       ),
     );
@@ -272,7 +232,7 @@ class App {
       const stars = h('div', { class: 'stars' });
       for (let k = 0; k < 3; k++) stars.append(h('span', { class: `star-slot${k < diffStars[L.id - 1] ? ' on' : ''}`, html: ICON.star }));
       const thumb = h('canvas', { class: 'level-thumb' });
-      drawThumb(thumb, L.id);
+      drawLevelThumb(thumb, L.id);
       const card = h('button', { type: 'button', class: `level-card panel${locked ? ' locked' : ''}`, 'aria-disabled': String(locked) },
         h('div', { class: 'level-no' }, `Màn ${L.id}`),
         h('div', { class: 'thumb-wrap' }, thumb, locked ? h('div', { class: 'lock', html: ICON.lock }) : null),
@@ -313,70 +273,12 @@ class App {
   }
 
   private confirmReset(): void {
-    audio.play('click');
-    const overlay = h('div', { class: 'overlay dialog-overlay' });
-    const close = (): void => {
-      overlay.classList.add('closing');
-      window.setTimeout(() => overlay.remove(), 160);
-    };
-    const yes = button(`${ICON.trash}<span>Xoá</span>`, 'danger', () => {
+    showConfirmReset(this.root, () => {
       this.save.reset();
       this.syncMute();
       if (this.current === 'levels') this.renderLevelCards();
-      close();
       this.toast('Đã xoá tiến trình');
     });
-    const no = button('<span>Huỷ</span>', 'secondary', () => {
-      audio.play('click');
-      close();
-    });
-    overlay.append(h('div', { class: 'modal panel', role: 'dialog', 'aria-modal': 'true' },
-      h('h2', { class: 'modal-title' }, 'Xoá tiến trình?'),
-      h('p', { class: 'modal-sub' }, 'Mọi màn đã mở, số sao ở mọi độ khó và độ khó đã chọn sẽ mất; hướng dẫn, truyện sẽ hiện lại từ đầu. Không thể hoàn tác.'),
-      h('div', { class: 'modal-actions' }, no, yes),
-    ));
-    overlay.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') close();
-    });
-    this.root.append(overlay);
-    no.focus();
-  }
-
-  /** Màn "Thông tin" (V1-REL-07): phiên bản, credits, quyền riêng tư, liên hệ. */
-  private openInfo(): void {
-    audio.play('click');
-    const overlay = h('div', { class: 'overlay dialog-overlay', tabindex: '-1' });
-    const close = (): void => {
-      overlay.classList.add('closing');
-      window.setTimeout(() => overlay.remove(), 160);
-    };
-    const link = (href: string, text: string): HTMLAnchorElement =>
-      h('a', { href, target: '_blank', rel: 'noopener', class: 'info-link' }, text);
-    const email = CREDITS.contactEmail.trim();
-    const rows = h('dl', { class: 'about-list' },
-      h('dt', {}, 'Phiên bản'), h('dd', {}, __APP_VERSION__),
-      h('dt', {}, 'Font chữ'), h('dd', {}, ...CREDITS.fonts.flatMap((f, i) => [
-        i ? h('br') : null, `${f.name} — `, link(f.file, f.license)])),
-      ...(Object.keys(ART).length ? [h('dt', {}, 'Tranh minh hoạ'), h('dd', {}, CREDITS.artCredit)] : []),
-      h('dt', {}, 'Người chơi thử'), h('dd', {}, CREDITS.playtesters.length ? CREDITS.playtesters.join(', ') : 'Đang cập nhật'),
-      h('dt', {}, 'Quyền riêng tư'), h('dd', {}, link(CREDITS.privacyPath, 'Chính sách quyền riêng tư')),
-      h('dt', {}, 'Liên hệ'), h('dd', {}, email ? h('a', { href: `mailto:${email}`, class: 'info-link' }, email) : 'Đang cập nhật'),
-    );
-    const ok = button('<span>Đóng</span>', 'primary', () => {
-      audio.play('click');
-      close();
-    });
-    overlay.append(h('div', { class: 'modal panel about scrollable', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Thông tin' },
-      h('h2', { class: 'modal-title' }, 'Thông tin'),
-      h('p', { class: 'modal-sub' }, `Thủ Thành Làng Tre. ${CREDITS.madeWith}`),
-      rows,
-      h('div', { class: 'modal-actions' }, ok),
-    ));
-    overlay.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') close();
-    });
-    this.root.append(overlay);
-    ok.focus();
   }
 
   toast(msg: string): void {
@@ -428,80 +330,21 @@ class App {
 
   // ───────────────────────── Debug (?debug=1) ─────────────────────────
 
-  private buildDebug(): void {
-    this.fpsEl = h('div', { class: 'debug-fps' }, 'FPS —');
-    const g = () => this.gameScreen.game;
-    const btn = (label: string, fn: () => void): HTMLButtonElement => button(`<span>${label}</span>`, 'debug-btn', fn);
-    const title = h('button', { type: 'button', class: 'debug-title', title: 'Thu gọn / mở rộng' }, 'Debug −');
-    const panel = h('div', { class: 'debug-panel' },
-      title,
-      this.fpsEl,
-      btn('Mở khoá mọi màn', () => {
-        this.save.unlockAll();
+  private buildDebug(): DebugPanel {
+    const panel = new DebugPanel({
+      currentGame: () => this.gameScreen.game,
+      unlockAllLevels: () => this.save.unlockAll(),
+      unlockNightmare: () => this.save.unlockNightmare(),
+      setDifficulty: (d) => this.save.setDifficulty(d),
+      resetSeenFlags: () => this.save.resetSeenFlags(),
+      refreshLevels: () => {
         if (this.current === 'levels') this.renderLevelCards();
-        this.toast('Đã mở khoá mọi màn');
-      }),
-      btn('Mở Ác mộng', () => {
-        this.save.unlockNightmare();
-        if (this.current === 'levels') this.renderLevelCards();
-        this.toast('Đã mở Ác mộng');
-      }),
-      h('div', { class: 'debug-row' }, ...DIFFICULTY_ORDER.map((d) => btn(DIFFICULTIES[d].label, () => {
-        if (d === 'nightmare') this.save.unlockNightmare();
-        this.save.setDifficulty(d);
-        if (this.current === 'levels') this.renderLevelCards();
-        this.toast(`Độ khó: ${DIFFICULTIES[d].label} (áp từ trận sau)`);
-      }))),
-      btn('+500 tre', () => g()?.debugAddBamboo(500)),
-      btn('Hồi chiêu kỹ năng ngay', () => g()?.debugResetCooldowns()),
-      btn('Đặt lại cờ đã xem', () => {
-        this.save.resetSeenFlags();
-        this.toast('Đã đặt lại hướng dẫn / truyện / gợi ý');
-      }),
-      btn('Gây 1 lỗi JS thử', () => {
-        window.setTimeout(() => {
-          throw new Error('Lỗi thử từ bảng debug');
-        }, 0);
-      }),
-      btn('Sinh 50 Chuột đồng', () => g()?.debugSpawnRats(50)),
-      btn('Hạ toàn bộ quái', () => g()?.debugKillAll()),
-    );
-    title.addEventListener('click', () => {
-      const c = panel.classList.toggle('collapsed');
-      title.textContent = c ? 'Debug +' : 'Debug −';
+      },
+      toast: (m) => this.toast(m),
     });
-    this.root.append(panel);
+    this.root.append(panel.el);
+    return panel;
   }
-
-  private trackFps(dt: number, now: number): void {
-    if (dt <= 0) return;
-    this.fpsSamples.push(dt);
-    if (this.fpsSamples.length >= 30) {
-      const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
-      this.fpsSamples.length = 0;
-      this.fpsLong.push({ t: now, f: 1 / avg });
-      while (this.fpsLong.length && now - this.fpsLong[0].t > 30000) this.fpsLong.shift();
-      const longAvg = this.fpsLong.reduce((a, b) => a + b.f, 0) / this.fpsLong.length;
-      const game = this.gameScreen.game;
-      const info = game ? ` · quái ${game.aliveCount()} · công trình ${game.structures.length}` : '';
-      this.fpsEl!.textContent = `FPS ${Math.round(1 / avg)} · TB 30s ${longAvg.toFixed(1)}${info}`;
-    }
-  }
-}
-
-function drawThumb(c: HTMLCanvasElement, id: number): void {
-  const L = LEVELS.find((l) => l.id === id)!;
-  const W = 240;
-  const H = 144;
-  c.width = W * 2;
-  c.height = H * 2;
-  const ctx = c.getContext('2d')!;
-  ctx.scale((W * 2) / 1280, (H * 2) / 768);
-  drawTerrain(ctx, parseMap(L.map), L.terrainSeed);
-  const g = parseMap(L.map);
-  const img = new Image();
-  img.onload = () => ctx.drawImage(img, g.shrine.x * 64, g.shrine.y * 64, 128, 128);
-  img.src = iconUrl('shrine', 128);
 }
 
 const rootEl = document.getElementById('app');

@@ -1,0 +1,84 @@
+import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty } from '../data/difficulty';
+import type { Game } from '../game/game';
+import { button, h } from './dom';
+
+/** Những gì bảng debug cần từ ứng dụng — không phụ thuộc lớp App cụ thể. */
+export interface DebugHost {
+  currentGame(): Game | null;
+  unlockAllLevels(): void;
+  unlockNightmare(): void;
+  setDifficulty(d: Difficulty): void;
+  resetSeenFlags(): void;
+  /** vẽ lại thẻ Chọn màn nếu đang ở màn đó */
+  refreshLevels(): void;
+  toast(msg: string): void;
+}
+
+const FPS_WINDOW_FRAMES = 30;
+const FPS_LONG_WINDOW_MS = 30000;
+
+/** Bảng debug `?debug=1` (V1-TEST-04) + bộ đếm FPS. */
+export class DebugPanel {
+  readonly el: HTMLElement;
+  private fpsEl = h('div', { class: 'debug-fps' }, 'FPS —');
+  private fpsSamples: number[] = [];
+  private fpsLong: { t: number; f: number }[] = [];
+
+  constructor(private host: DebugHost) {
+    const g = (): Game | null => host.currentGame();
+    const btn = (label: string, fn: () => void): HTMLButtonElement => button(`<span>${label}</span>`, 'debug-btn', fn);
+    const title = h('button', { type: 'button', class: 'debug-title', title: 'Thu gọn / mở rộng' }, 'Debug −');
+    this.el = h('div', { class: 'debug-panel' },
+      title,
+      this.fpsEl,
+      btn('Mở khoá mọi màn', () => {
+        host.unlockAllLevels();
+        host.refreshLevels();
+        host.toast('Đã mở khoá mọi màn');
+      }),
+      btn('Mở Ác mộng', () => {
+        host.unlockNightmare();
+        host.refreshLevels();
+        host.toast('Đã mở Ác mộng');
+      }),
+      h('div', { class: 'debug-row' }, ...DIFFICULTY_ORDER.map((d) => btn(DIFFICULTIES[d].label, () => {
+        if (d === 'nightmare') host.unlockNightmare();
+        host.setDifficulty(d);
+        host.refreshLevels();
+        host.toast(`Độ khó: ${DIFFICULTIES[d].label} (áp từ trận sau)`);
+      }))),
+      btn('+500 tre', () => g()?.debugAddBamboo(500)),
+      btn('Hồi chiêu kỹ năng ngay', () => g()?.debugResetCooldowns()),
+      btn('Đặt lại cờ đã xem', () => {
+        host.resetSeenFlags();
+        host.toast('Đã đặt lại hướng dẫn / truyện / gợi ý / thẻ quái');
+      }),
+      btn('Gây 1 lỗi JS thử', () => {
+        window.setTimeout(() => {
+          throw new Error('Lỗi thử từ bảng debug');
+        }, 0);
+      }),
+      btn('Sinh 50 Chuột đồng', () => g()?.debugSpawnRats(50)),
+      btn('Hạ toàn bộ quái', () => g()?.debugKillAll()),
+    );
+    title.addEventListener('click', () => {
+      const collapsed = this.el.classList.toggle('collapsed');
+      title.textContent = collapsed ? 'Debug +' : 'Debug −';
+    });
+  }
+
+  /** Gọi mỗi khung hình: dt (giây), now (ms). */
+  trackFps(dt: number, now: number): void {
+    if (dt <= 0) return;
+    this.fpsSamples.push(dt);
+    if (this.fpsSamples.length < FPS_WINDOW_FRAMES) return;
+    const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
+    this.fpsSamples.length = 0;
+    this.fpsLong.push({ t: now, f: 1 / avg });
+    while (this.fpsLong.length && now - this.fpsLong[0].t > FPS_LONG_WINDOW_MS) this.fpsLong.shift();
+    const longAvg = this.fpsLong.reduce((a, b) => a + b.f, 0) / this.fpsLong.length;
+    const game = this.host.currentGame();
+    const info = game ? ` · quái ${game.aliveCount()} · công trình ${game.structures.length}` : '';
+    this.fpsEl.textContent = `FPS ${Math.round(1 / avg)} · TB 30s ${longAvg.toFixed(1)}${info}`;
+  }
+}
