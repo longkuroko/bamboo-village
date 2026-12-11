@@ -7,7 +7,7 @@ import type { EnemyKind } from './enemies';
  *  =  Cầu gỗ (tính là Đường)
  *  G  Cửa rừng (quái xuất hiện)
  *  D  Đình làng (2×2)
- *  T  Cây   B  Bụi tre   W  Nước/ao   R  Ruộng lúa   H  Nhà tranh   (đều là ô Cản)
+ *  T  Cây   B  Bụi tre   W  Nước/ao   R  Ruộng lúa   H  Nhà tranh   K  Ruộng khô nứt nẻ   (đều là ô Cản)
  */
 export interface WaveGroup {
   kind: EnemyKind;
@@ -16,6 +16,8 @@ export interface WaveGroup {
 
 export interface LevelDef {
   id: number;
+  /** hạt giống trang trí địa hình — giữ cố định để màn đổi số thứ tự vẫn vẽ y như cũ */
+  terrainSeed: number;
   name: string;
   subtitle: string;
   startBamboo: number;
@@ -31,6 +33,7 @@ const w = (...parts: [EnemyKind, number][]): WaveGroup[] => parts.map(([kind, co
 export const LEVELS: LevelDef[] = [
   {
     id: 1,
+    terrainSeed: 1,
     name: 'Bờ ruộng đầu làng',
     subtitle: 'Một cửa rừng · 5 đợt',
     startBamboo: 200,
@@ -60,6 +63,7 @@ export const LEVELS: LevelDef[] = [
   },
   {
     id: 2,
+    terrainSeed: 2,
     name: 'Bến sông',
     subtitle: 'Hai cửa rừng · 7 đợt',
     startBamboo: 250,
@@ -89,7 +93,42 @@ export const LEVELS: LevelDef[] = [
     ],
   },
   {
+    // V1-MAP-02: lưới 20×12, 2 cửa rừng, 6 đợt. Đường ngắn nhất: cửa trái 22 ô, cửa phải 23 ô.
+    // Luỹ trên đoạn (5..9,1) → cửa trái +8 ô (vòng qua ruộng khô); luỹ ở (7,9) → cửa phải +8 ô.
+    // Đợt: cột "C1" Bảng W (chưa có Rắn độc — xem status.md).
     id: 3,
+    terrainSeed: 5,
+    name: 'Cánh đồng khô',
+    subtitle: 'Hai cửa rừng · 6 đợt',
+    startBamboo: 300,
+    hpMul: 1.2,
+    map: [
+      'TT..T...H..T..TBBTBT',
+      'G###############..BT',
+      '....#KKKKK#....#...B',
+      '.T..#KKKKK#..T.#....',
+      '....#KKKKK#....#..T.',
+      'H...#######....#....',
+      'HH.............#...T',
+      '..T....T.......#DD..',
+      '...#############DD..',
+      'T..#KKK#........T...',
+      '...################G',
+      'TT..H..KKKK...TT..TT',
+    ],
+    waves: [
+      w(['rat', 14]),
+      w(['rat', 10], ['lizard', 4]),
+      w(['wisp', 8], ['tiger', 4]),
+      w(['rat', 15], ['lizard', 4]),
+      w(['wisp', 10], ['lizard', 5], ['tiger', 4]),
+      w(['rat', 25], ['lizard', 3], ['tiger', 5]),
+    ],
+  },
+  {
+    // Gò đình: bản đồ, đợt, số liệu Màn 3 MVP sau chỉnh (tre 350, ×1.25) — nay là Màn 4.
+    id: 4,
+    terrainSeed: 3,
     name: 'Gò đình',
     subtitle: 'Hai cửa rừng · 8 đợt · Boss',
     startBamboo: 350,

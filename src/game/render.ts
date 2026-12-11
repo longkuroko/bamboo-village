@@ -90,7 +90,7 @@ export class Renderer {
     this.bg.height = this.canvas.height;
     const b = this.bg.getContext('2d')!;
     b.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    drawTerrain(b, game.grid, game.level.id);
+    drawTerrain(b, game.grid, game.level.terrainSeed);
     this.bgFor = game;
   }
 

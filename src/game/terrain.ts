@@ -87,6 +87,7 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
       const py = y * T;
       if (d === 'water' || d === 'bridge') ctx.fillStyle = PAL.water;
       else if (d === 'paddy') ctx.fillStyle = '#A9B968';
+      else if (d === 'dryfield') ctx.fillStyle = '#CDB07A';
       else if (ROADLIKE.has(d)) ctx.fillStyle = d === 'shrine' ? '#D9C79E' : PAL.road;
       else ctx.fillStyle = GRASS;
       ctx.fillRect(px, py, T + 0.5, T + 0.5);
@@ -135,10 +136,23 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
     }
   }
 
-  // Ruộng lúa
+  // Ruộng lúa (ruộng khô: chỉ vết nứt tạm — hình hoàn chỉnh thuộc V1-SCN-05)
   for (let y = 0; y < g.rows; y++) {
     for (let x = 0; x < g.cols; x++) {
-      if (g.deco[idx(x, y)] !== 'paddy') continue;
+      const dd = g.deco[idx(x, y)];
+      if (dd === 'dryfield') {
+        const px = x * T;
+        const py = y * T;
+        for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          wobble(ctx, px + 8 + r() * 20, py + 8 + r() * 48, px + 36 + r() * 20, py + 8 + r() * 48, r, 3);
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = 'rgba(42,31,23,0.45)';
+          ctx.stroke();
+        }
+        continue;
+      }
+      if (dd !== 'paddy') continue;
       const px = x * T;
       const py = y * T;
       ctx.fillStyle = 'rgba(95,134,166,0.25)';
@@ -292,8 +306,8 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
           ctx.lineWidth = 2.4;
           ctx.strokeStyle = PAL.ink;
           ctx.stroke();
-        } else if (d === 'paddy') {
-          if (n === 'paddy') continue;
+        } else if (d === 'paddy' || d === 'dryfield') {
+          if (n === d) continue;
           ctx.beginPath();
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
