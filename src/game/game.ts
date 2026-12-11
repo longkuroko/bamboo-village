@@ -1,4 +1,5 @@
 import { GAME, SKILL_MO, SPAWN_GAP } from '../data/config';
+import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data/difficulty';
 import { BOSS_BROOD, ENEMIES, EnemyDef, EnemyKind } from '../data/enemies';
 import { LevelDef } from '../data/levels';
 import {
@@ -39,6 +40,8 @@ export interface Enemy {
   def: EnemyDef;
   hp: number;
   maxHp: number;
+  /** tốc độ di chuyển (ô/giây) sau hệ số độ khó */
+  speed: number;
   x: number;
   y: number;
   ox: number;
@@ -114,6 +117,8 @@ const DT_EPS = 1e-9;
 
 export class Game {
   readonly level: LevelDef;
+  readonly difficulty: Difficulty;
+  readonly diff: DifficultyDef;
   readonly grid: Grid;
   readonly fx = new Fx();
   readonly steps: Float64Array;
@@ -155,10 +160,12 @@ export class Game {
     },
   };
 
-  constructor(level: LevelDef) {
+  constructor(level: LevelDef, difficulty: Difficulty = 'normal') {
     this.level = level;
+    this.difficulty = difficulty;
+    this.diff = DIFFICULTIES[difficulty];
     this.grid = parseMap(level.map);
-    this.bamboo = level.startBamboo;
+    this.bamboo = startBambooFor(level.startBamboo, difficulty);
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.steps = stepField(this.grid);
     this.recomputeFields();
@@ -429,10 +436,11 @@ export class Game {
 
   private makeEnemy(kind: EnemyKind, tile: number): Enemy {
     const def = ENEMIES[kind];
-    const hp = Math.round(def.hp * (def.scaleHp ? this.level.hpMul : 1));
+    // máu = gốc × hệ số màn (trừ boss, Rắn con) × hệ số độ khó (mọi quái) — V1-DIFF-01
+    const hp = Math.round(def.hp * (def.scaleHp ? this.level.hpMul : 1) * this.diff.hpMul);
     const jitter = kind === 'boss' ? 0 : 0.15;
     const e: Enemy = {
-      id: this.nextId++, kind, def, hp, maxHp: hp,
+      id: this.nextId++, kind, def, hp, maxHp: hp, speed: def.speed * this.diff.speedMul,
       x: tx(tile) + 0.5, y: ty(tile) + 0.5,
       ox: (Math.random() * 2 - 1) * jitter, oy: (Math.random() * 2 - 1) * jitter,
       from: tile, to: tile, t: 0, entered: true, state: 'move', wall: -1,
@@ -568,7 +576,7 @@ export class Game {
       const dx = c.x - e.x;
       const dy = c.y - e.y;
       const d = Math.hypot(dx, dy);
-      const step = e.def.speed * dt;
+      const step = e.speed * dt;
       if (d <= Math.max(0.35, step)) {
         this.reachShrine(e);
         return;
@@ -598,7 +606,7 @@ export class Game {
       this.chooseNext(e);
       if (e.to === e.from) return;
     }
-    let move = e.def.speed * dt;
+    let move = e.speed * dt;
     let guard = 0;
     while (move > DT_EPS && !e.dead && guard++ < 4) {
       const remain = 1 - e.t;

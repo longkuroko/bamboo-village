@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { GAME } from '../src/data/config';
+import { DIFFICULTIES, startBambooFor } from '../src/data/difficulty';
+import { ENEMIES, EnemyKind } from '../src/data/enemies';
+import { FEATURES } from '../src/data/features';
+import { LEVELS } from '../src/data/levels';
+import { SAVE_KEY, SaveStore, defaultSave } from '../src/core/save';
+import { Game } from '../src/game/game';
+
+const L = (id: number) => LEVELS.find((l) => l.id === id)!;
+
+/** Sinh 1 quái qua hàng đợi debug rồi chạy 1 bước để lấy ra. */
+function spawnOne(g: Game, kind: EnemyKind) {
+  (g as unknown as { debugQueue: { kind: EnemyKind; at: number; gate: number }[] }).debugQueue.push({ kind, at: 0, gate: 0 });
+  g.step(1 / 60);
+  return g.enemies[g.enemies.length - 1];
+}
+
+describe('Hệ số độ khó (V1-DIFF-01, Bảng D)', () => {
+  it('tre đầu = floor(tre màn × hệ số / 5) × 5', () => {
+    expect(startBambooFor(200, 'easy')).toBe(250);
+    expect(startBambooFor(350, 'easy')).toBe(435);
+    expect(startBambooFor(200, 'normal')).toBe(200);
+    expect(startBambooFor(350, 'normal')).toBe(350);
+    expect(startBambooFor(200, 'nightmare')).toBe(170);
+    expect(startBambooFor(350, 'nightmare')).toBe(295);
+    expect(new Game(L(4), 'easy').bamboo).toBe(435);
+    expect(new Game(L(1), 'nightmare').bamboo).toBe(170);
+  });
+
+  it('máu quái = gốc × hệ số màn × hệ số độ khó; boss/Rắn con chỉ nhân độ khó', () => {
+    for (const d of ['easy', 'normal', 'nightmare'] as const) {
+      const g = new Game(L(4), d);
+      const rat = spawnOne(g, 'rat');
+      expect(rat.maxHp).toBe(Math.round(ENEMIES.rat.hp * L(4).hpMul * DIFFICULTIES[d].hpMul));
+      const boss = spawnOne(g, 'boss');
+      expect(boss.maxHp).toBe(Math.round(ENEMIES.boss.hp * DIFFICULTIES[d].hpMul));
+      const snake = spawnOne(g, 'snake');
+      expect(snake.maxHp).toBe(Math.round(ENEMIES.snake.hp * DIFFICULTIES[d].hpMul));
+    }
+  });
+
+  it('tốc quái × hệ số tốc (Ác mộng ×1.1)', () => {
+    expect(spawnOne(new Game(L(1), 'nightmare'), 'rat').speed).toBeCloseTo(ENEMIES.rat.speed * 1.1);
+    expect(spawnOne(new Game(L(1), 'easy'), 'tiger').speed).toBeCloseTo(ENEMIES.tiger.speed);
+  });
+
+  it('máu đình và mốc sao không đổi theo độ khó', () => {
+    for (const d of ['easy', 'normal', 'nightmare'] as const) expect(new Game(L(2), d).shrineHp).toBe(GAME.shrineHp);
+  });
+});
+
+describe('Cắt C3 bằng cờ (V1-DIFF-07)', () => {
+  it('tắt nightmareEnabled: save đã có sao Ác mộng vẫn đọc được', () => {
+    const prev = FEATURES.nightmareEnabled;
+    FEATURES.nightmareEnabled = false;
+    try {
+      const raw = defaultSave();
+      raw.stars.nightmare = [3, 2, 1, 0];
+      raw.nightmareUnlocked = true;
+      raw.difficulty = 'nightmare';
+      const mem = new Map<string, string>([[SAVE_KEY, JSON.stringify(raw)]]);
+      const st = new SaveStore({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) });
+      expect(st.source).toBe('v2');
+      expect(st.data.stars.nightmare).toEqual([3, 2, 1, 0]);
+    } finally {
+      FEATURES.nightmareEnabled = prev;
+    }
+  });
+});
+
+describe('Vùng Đồng bằng 4 màn (V1-MAP-01)', () => {
+  it('đúng Bảng M', () => {
+    expect(LEVELS.map((l) => [l.id, l.waves.length, l.startBamboo, l.hpMul])).toEqual([
+      [1, 5, 200, 1.0],
+      [2, 7, 250, 1.2],
+      [3, 6, 300, 1.2],
+      [4, 8, 350, 1.25],
+    ]);
+    expect(L(4).name).toBe('Gò đình');
+    expect(L(4).waves[7].some((g) => g.kind === 'boss')).toBe(true);
+  });
+});

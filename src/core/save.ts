@@ -1,70 +1,255 @@
-/** Lưu tiến trình vào localStorage (MP-07, MP-08). */
-export const SAVE_KEY = 'thu-thanh-lang-tre:save:v1';
-export const LEVEL_COUNT = 3;
+/**
+ * Lưu tiến trình (MP-07, MP-08 · V1-SAVE-01..03).
+ * v2 = 4 màn × 3 độ khó. Chuyển một chiều v1 → v2, không xoá key v1 (để quay lui được).
+ * Không phụ thuộc DOM: kho lưu được truyền vào (localStorage trên trình duyệt, kho giả trong Vitest).
+ */
+import { DIFFICULTY_ORDER, Difficulty, isDifficulty } from '../data/difficulty';
+
+export const SAVE_KEY = 'thu-thanh-lang-tre:save:v2';
+export const SAVE_KEY_V1 = 'thu-thanh-lang-tre:save:v1';
+export const LEVEL_COUNT = 4;
+const V1_LEVEL_COUNT = 3;
+
+/** Các đoạn truyện có cờ "đã xem" (V1-SAVE-01). */
+export const STORY_KEYS = ['intro', 'level1', 'level2', 'level3', 'level4', 'ending'] as const;
+export type StoryKey = (typeof STORY_KEYS)[number];
+export const HINT_KEYS = ['trau', 'boss'] as const;
+export type HintKey = (typeof HINT_KEYS)[number];
+
+export type PerDifficulty<T> = Record<Difficulty, T>;
 
 export interface SaveData {
-  /** số màn đã mở (1..3) */
+  version: 2;
+  /** số màn đã mở (1..4), tính chung mọi độ khó */
   unlocked: number;
-  /** sao tốt nhất mỗi màn */
+  /** sao tốt nhất [độ khó][màn-1], 0..3 */
+  stars: PerDifficulty<number[]>;
+  /** độ khó đã chọn; null = chưa từng chọn (V1-DIFF-03) */
+  difficulty: Difficulty | null;
+  /** Ác mộng đã mở (thắng Màn 4 ở Thường) */
+  nightmareUnlocked: boolean;
+  muted: boolean;
+  tutorialSeen: boolean;
+  storySeen: Record<StoryKey, boolean>;
+  hintsSeen: Record<HintKey, boolean>;
+  /** số lần bắt đầu mỗi màn [độ khó][màn-1] (tham số `attempt` analytics) */
+  attempts: PerDifficulty<number[]>;
+}
+
+export interface SaveDataV1 {
+  unlocked: number;
   stars: number[];
   muted: boolean;
   tutorialSeen: boolean;
 }
 
+/** Tập con của Web Storage mà SaveStore cần. */
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const zeros = (): number[] => new Array<number>(LEVEL_COUNT).fill(0);
+const perDiff = <T>(make: () => T): PerDifficulty<T> => ({ easy: make(), normal: make(), nightmare: make() });
+const flags = <K extends string>(keys: readonly K[]): Record<K, boolean> =>
+  Object.fromEntries(keys.map((k) => [k, false])) as Record<K, boolean>;
+
 export function defaultSave(): SaveData {
-  return { unlocked: 1, stars: [0, 0, 0], muted: false, tutorialSeen: false };
+  return {
+    version: 2,
+    unlocked: 1,
+    stars: perDiff(zeros),
+    difficulty: null,
+    nightmareUnlocked: false,
+    muted: false,
+    tutorialSeen: false,
+    storySeen: flags(STORY_KEYS),
+    hintsSeen: flags(HINT_KEYS),
+    attempts: perDiff(zeros),
+  };
 }
 
 function isInt(v: unknown, min: number, max: number): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 }
 
-function validate(raw: unknown): SaveData | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const o = raw as Record<string, unknown>;
-  if (!isInt(o.unlocked, 1, LEVEL_COUNT)) return null;
-  if (!Array.isArray(o.stars) || o.stars.length !== LEVEL_COUNT || !o.stars.every((s) => isInt(s, 0, 3))) return null;
+function isObj(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Save v1 hợp lệ (đúng luật kiểm của MVP) hoặc null. */
+export function validateV1(raw: unknown): SaveDataV1 | null {
+  if (!isObj(raw)) return null;
+  const o = raw;
+  if (!isInt(o.unlocked, 1, V1_LEVEL_COUNT)) return null;
+  if (!Array.isArray(o.stars) || o.stars.length !== V1_LEVEL_COUNT || !o.stars.every((s) => isInt(s, 0, 3))) return null;
   if (typeof o.muted !== 'boolean' || typeof o.tutorialSeen !== 'boolean') return null;
   return { unlocked: o.unlocked, stars: [...(o.stars as number[])], muted: o.muted, tutorialSeen: o.tutorialSeen };
 }
 
+/** v1 → v2 (V1-SAVE-02): sao v1 [a,b,c] → Thường [a,b,0,c]; Gò đình (c ≥ 1) → mở Màn 4. */
+export function migrateV1(v1: SaveDataV1): SaveData {
+  const d = defaultSave();
+  const [a, b, c] = v1.stars;
+  d.stars.normal = [a, b, 0, c];
+  d.unlocked = c >= 1 ? 4 : v1.unlocked;
+  d.muted = v1.muted;
+  d.tutorialSeen = v1.tutorialSeen;
+  return d;
+}
+
+class Invalid extends Error {}
+
+/**
+ * Đọc v2 (V1-SAVE-03): sai cấu trúc hoặc giá trị ngoài miền → null (dùng mặc định);
+ * thiếu trường → trường đó nhận mặc định; trường lạ → bỏ qua.
+ */
+export function validateV2(raw: unknown): SaveData | null {
+  if (!isObj(raw) || raw.version !== 2) return null;
+  const d = defaultSave();
+  try {
+    const intArr = (v: unknown, max: number): number[] => {
+      if (!Array.isArray(v) || v.length !== LEVEL_COUNT || !v.every((s) => isInt(s, 0, max))) throw new Invalid();
+      return [...(v as number[])];
+    };
+    const perDiffArr = (v: unknown, max: number, into: PerDifficulty<number[]>): void => {
+      if (v === undefined) return;
+      if (!isObj(v)) throw new Invalid();
+      for (const k of DIFFICULTY_ORDER) if (v[k] !== undefined) into[k] = intArr(v[k], max);
+    };
+    const bool = (v: unknown, fallback: boolean): boolean => {
+      if (v === undefined) return fallback;
+      if (typeof v !== 'boolean') throw new Invalid();
+      return v;
+    };
+    const flagSet = <K extends string>(v: unknown, into: Record<K, boolean>): void => {
+      if (v === undefined) return;
+      if (!isObj(v)) throw new Invalid();
+      for (const k of Object.keys(into) as K[]) into[k] = bool(v[k], into[k]);
+    };
+
+    if (raw.unlocked !== undefined) {
+      if (!isInt(raw.unlocked, 1, LEVEL_COUNT)) throw new Invalid();
+      d.unlocked = raw.unlocked;
+    }
+    perDiffArr(raw.stars, 3, d.stars);
+    perDiffArr(raw.attempts, Number.MAX_SAFE_INTEGER, d.attempts);
+    if (raw.difficulty !== undefined && raw.difficulty !== null) {
+      if (!isDifficulty(raw.difficulty)) throw new Invalid();
+      d.difficulty = raw.difficulty;
+    }
+    d.nightmareUnlocked = bool(raw.nightmareUnlocked, d.nightmareUnlocked);
+    d.muted = bool(raw.muted, d.muted);
+    d.tutorialSeen = bool(raw.tutorialSeen, d.tutorialSeen);
+    flagSet(raw.storySeen, d.storySeen);
+    flagSet(raw.hintsSeen, d.hintsSeen);
+  } catch (e) {
+    if (e instanceof Invalid) return null;
+    throw e;
+  }
+  // Nhất quán: màn đã có sao ở bất kỳ độ khó thì màn kế phải mở.
+  for (const k of DIFFICULTY_ORDER) {
+    d.stars[k].forEach((s, i) => {
+      if (s > 0) d.unlocked = Math.max(d.unlocked, Math.min(LEVEL_COUNT, i + 2));
+    });
+  }
+  return d;
+}
+
+function parse(s: string | null): unknown {
+  if (s === null) return undefined;
+  try {
+    return JSON.parse(s);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Kho lưu mặc định: localStorage nếu truy cập được (iframe bị chặn có thể ném lỗi ngay khi đọc thuộc tính). */
+export function browserStorage(): StorageLike | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export interface WinResult {
+  /** màn vừa được mở (nếu có) */
+  unlockedLevel: number | null;
+  /** vừa mở Ác mộng */
+  unlockedNightmare: boolean;
+}
+
 export class SaveStore {
   data: SaveData;
+  /** nguồn của save lúc nạp (để debug/Vitest kiểm) */
+  readonly source: 'v2' | 'v1' | 'default';
 
-  constructor() {
-    this.data = this.load();
+  constructor(private storage: StorageLike | null = browserStorage()) {
+    const [data, source] = this.load();
+    this.data = data;
+    this.source = source;
+    if (source === 'v1') this.persist();
   }
 
-  private load(): SaveData {
+  private read(key: string): string | null {
     try {
-      const s = window.localStorage.getItem(SAVE_KEY);
-      if (s === null) return defaultSave();
-      const v = validate(JSON.parse(s));
-      return v ?? defaultSave();
+      return this.storage?.getItem(key) ?? null;
     } catch {
-      return defaultSave();
+      return null;
     }
+  }
+
+  private load(): [SaveData, SaveStore['source']] {
+    const v2raw = this.read(SAVE_KEY);
+    if (v2raw !== null) {
+      const v2 = validateV2(parse(v2raw));
+      // có v2 mà hỏng → mặc định, không quay về v1 (V1-SAVE-03)
+      return v2 ? [v2, 'v2'] : [defaultSave(), 'default'];
+    }
+    const v1 = validateV1(parse(this.read(SAVE_KEY_V1)));
+    if (v1) return [migrateV1(v1), 'v1'];
+    return [defaultSave(), 'default'];
   }
 
   persist(): void {
     try {
-      window.localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data));
     } catch {
-      /* chế độ riêng tư / hết dung lượng: bỏ qua */
+      /* chế độ riêng tư / bị chặn / hết dung lượng: game vẫn chạy (V1-FIX-07) */
     }
   }
 
-  /** Ghi nhận thắng màn (1-based). Trả về true nếu vừa mở màn mới. */
-  recordWin(level: number, stars: number): boolean {
-    const d = this.data;
-    d.stars[level - 1] = Math.max(d.stars[level - 1], stars);
-    let unlockedNew = false;
-    if (level < LEVEL_COUNT && d.unlocked < level + 1) {
-      d.unlocked = level + 1;
-      unlockedNew = true;
+  /** Ghi nhận thắng màn (1-based) ở độ khó d. */
+  recordWin(level: number, d: Difficulty, stars: number): WinResult {
+    const s = this.data;
+    const arr = s.stars[d];
+    arr[level - 1] = Math.max(arr[level - 1], stars);
+    const res: WinResult = { unlockedLevel: null, unlockedNightmare: false };
+    if (level < LEVEL_COUNT && s.unlocked < level + 1) {
+      s.unlocked = level + 1;
+      res.unlockedLevel = level + 1;
+    }
+    if (level === LEVEL_COUNT && d === 'normal' && !s.nightmareUnlocked) {
+      s.nightmareUnlocked = true;
+      res.unlockedNightmare = true;
     }
     this.persist();
-    return unlockedNew;
+    return res;
+  }
+
+  /** Đếm một lần bắt đầu màn; trả về số lần (1-based). */
+  recordAttempt(level: number, d: Difficulty): number {
+    const arr = this.data.attempts[d];
+    arr[level - 1] = Math.min(Number.MAX_SAFE_INTEGER, arr[level - 1] + 1);
+    this.persist();
+    return arr[level - 1];
+  }
+
+  setDifficulty(d: Difficulty): void {
+    this.data.difficulty = d;
+    this.persist();
   }
 
   setMuted(m: boolean): void {
@@ -77,12 +262,36 @@ export class SaveStore {
     this.persist();
   }
 
+  setStorySeen(k: StoryKey): void {
+    this.data.storySeen[k] = true;
+    this.persist();
+  }
+
+  setHintSeen(k: HintKey): void {
+    this.data.hintsSeen[k] = true;
+    this.persist();
+  }
+
+  /** Debug: đặt lại mọi cờ "đã xem" (hướng dẫn, truyện, gợi ý). */
+  resetSeenFlags(): void {
+    const d = defaultSave();
+    this.data.tutorialSeen = false;
+    this.data.storySeen = d.storySeen;
+    this.data.hintsSeen = d.hintsSeen;
+    this.persist();
+  }
+
   unlockAll(): void {
     this.data.unlocked = LEVEL_COUNT;
     this.persist();
   }
 
-  /** Xoá tiến trình (giữ lựa chọn tắt tiếng vì đó là thiết lập, không phải tiến trình). */
+  unlockNightmare(): void {
+    this.data.nightmareUnlocked = true;
+    this.persist();
+  }
+
+  /** Xoá tiến trình (MP-09): giữ tắt tiếng vì đó là thiết lập, không phải tiến trình. */
   reset(): void {
     this.data = { ...defaultSave(), muted: this.data.muted };
     this.persist();

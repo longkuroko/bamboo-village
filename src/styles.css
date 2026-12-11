@@ -396,8 +396,8 @@ img {
 .level-cards {
   width: min(1100px, 94vw, 170vh);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: clamp(12px, 2.2vw, 26px);
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(10px, 1.8vw, 22px);
 }
 .level-card {
   display: flex;
@@ -413,6 +413,95 @@ img {
 }
 .level-card:nth-child(2) { animation-delay: 0.07s; }
 .level-card:nth-child(3) { animation-delay: 0.14s; }
+.level-card:nth-child(4) { animation-delay: 0.21s; }
+
+/* ───────────── Độ khó (V1-DIFF-02, 03) ───────────── */
+.diff-bar {
+  width: min(1100px, 94vw, 170vh);
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+.diff-bar.col {
+  width: min(420px, 80vw);
+  grid-auto-flow: row;
+  margin-bottom: 14px;
+}
+.diff-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 44px;
+  padding: 7px 12px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background-color: var(--paper-2);
+  background-image: var(--paper-tex);
+  border: 2.5px solid var(--ink);
+  border-radius: 11px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  opacity: 0.86;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s, opacity 0.15s;
+}
+.diff-btn.selected {
+  opacity: 1;
+  background-color: var(--gold-light);
+  box-shadow: 0 0 0 3px var(--gold), 0 3px 0 var(--ink);
+}
+.diff-btn.selected .diff-name::after {
+  content: ' ✓';
+  color: var(--red-dark);
+}
+.diff-btn:focus-visible {
+  outline: 3px solid var(--gold-light);
+  outline-offset: 2px;
+}
+.diff-btn.locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+  filter: grayscale(0.8);
+}
+@media (hover: hover) {
+  .diff-btn:not(.locked):hover {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+.diff-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 800 16px/1.2 var(--font-ui);
+}
+.diff-lock svg {
+  width: 15px;
+  height: 15px;
+}
+.diff-desc {
+  font: 500 12.5px/1.3 var(--font-ui);
+  color: var(--ink-soft);
+}
+.pill-diff {
+  margin-left: 2px;
+  padding: 1px 6px;
+  font: 800 10.5px/1.4 var(--font-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--paper);
+  background: var(--green-dark);
+  border-radius: 6px;
+}
+.pill-diff.diff-normal {
+  background: var(--indigo);
+}
+.pill-diff.diff-nightmare {
+  background: var(--red-dark);
+}
 @media (hover: hover) {
   .level-card:not(.locked):hover {
     transform: translateY(-5px) rotate(-0.4deg);
@@ -1492,6 +1581,17 @@ img {
   }
   .level-sub {
     font-size: 12px;
+  }
+  .diff-bar:not(.col) .diff-desc {
+    display: none;
+  }
+  .diff-btn {
+    min-height: 40px;
+    padding: 5px 10px;
+  }
+  .diff-bar.col {
+    margin-bottom: 8px;
+    gap: 6px;
   }
   .star-slot svg {
     width: 22px;

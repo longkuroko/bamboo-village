@@ -1,5 +1,6 @@
 import { audio } from '../core/audio';
 import { GAME, SKILL_MO } from '../data/config';
+import { DIFFICULTIES, Difficulty } from '../data/difficulty';
 import { ENEMIES, EnemyKind } from '../data/enemies';
 import { LEVELS } from '../data/levels';
 import {
@@ -18,7 +19,8 @@ export interface GameHost {
   toggleMute(): void;
   isMuted(): boolean;
   toast(msg: string): void;
-  recordWin(level: number, stars: number): void;
+  recordWin(level: number, difficulty: Difficulty, stars: number): void;
+  levelStarted(level: number, difficulty: Difficulty): void;
   tutorialSeen(): boolean;
   markTutorialSeen(): void;
 }
@@ -54,6 +56,7 @@ export class GameScreen {
   private bambooPill: HTMLElement;
   private bambooText: HTMLElement;
   private waveText: HTMLElement;
+  private diffTag: HTMLElement;
   private levelName: HTMLElement;
   private waveBtn: HTMLButtonElement;
   private waveLabel: HTMLElement;
@@ -107,7 +110,8 @@ export class GameScreen {
     this.bambooPill = h('div', { class: 'pill pill-bamboo', title: 'Tre' },
       h('img', { class: 'pill-icon', src: iconUrl('bamboo'), alt: '' }), this.bambooText);
     this.waveText = h('span', { class: 'pill-value' }, 'Đợt 0/5');
-    const wavePill = h('div', { class: 'pill pill-wave' }, this.waveText);
+    this.diffTag = h('span', { class: 'pill-diff' });
+    const wavePill = h('div', { class: 'pill pill-wave' }, this.waveText, this.diffTag);
     this.levelName = h('div', { class: 'hud-level' });
 
     this.moFan = h('span', { class: 'mo-fan' });
@@ -198,11 +202,15 @@ export class GameScreen {
 
   // ───────────────────────── Vòng đời ─────────────────────────
 
-  start(levelId: number): void {
+  start(levelId: number, difficulty: Difficulty = 'normal'): void {
     const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
     this.tutorial?.destroy();
     this.tutorial = null;
-    this.game = new Game(def);
+    this.game = new Game(def, difficulty);
+    this.host.levelStarted(def.id, difficulty);
+    // V1-DIFF-04: nhãn độ khó trên HUD; không đổi được giữa trận
+    this.diffTag.textContent = DIFFICULTIES[difficulty].label;
+    this.diffTag.className = `pill-diff diff-${difficulty}`;
     this.game.on((e) => this.onGameEvent(e));
     this.build = null;
     this.hover = null;
@@ -232,7 +240,7 @@ export class GameScreen {
   }
 
   restart(): void {
-    if (this.game) this.start(this.game.level.id);
+    if (this.game) this.start(this.game.level.id, this.game.difficulty);
   }
 
   /** Rời màn hình trận đấu. */
@@ -504,7 +512,7 @@ export class GameScreen {
         break;
       case 'win':
         audio.play('win');
-        this.host.recordWin(g.level.id, e.stars);
+        this.host.recordWin(g.level.id, g.difficulty, e.stars);
         break;
       case 'lose':
         audio.play('lose');

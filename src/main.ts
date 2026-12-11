@@ -2,6 +2,8 @@ import './fonts.css';
 import './styles.css';
 import { audio } from './core/audio';
 import { SaveStore } from './core/save';
+import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty, NIGHTMARE_LOCK_HINT } from './data/difficulty';
+import { FEATURES } from './data/features';
 import { LEVELS } from './data/levels';
 import { paperTexture } from './game/terrain';
 import { parseMap } from './game/grid';
@@ -22,6 +24,7 @@ class App {
   private gameScreen: GameScreen;
   private menuMuteBtn!: HTMLButtonElement;
   private levelCards: HTMLElement;
+  private diffBar: HTMLElement;
   private transitioning = false;
   private debug = new URLSearchParams(location.search).get('debug') === '1';
   private fpsEl: HTMLElement | null = null;
@@ -40,15 +43,20 @@ class App {
       toggleMute: () => this.toggleMute(),
       isMuted: () => this.save.data.muted,
       toast: (m) => this.toast(m),
-      recordWin: (lvl, stars) => {
-        const opened = this.save.recordWin(lvl, stars);
-        if (opened) this.toast(`Đã mở khoá Màn ${lvl + 1}`);
+      recordWin: (lvl, diff, stars) => {
+        const res = this.save.recordWin(lvl, diff, stars);
+        if (res.unlockedLevel) this.toast(`Đã mở khoá Màn ${res.unlockedLevel}`);
+        if (res.unlockedNightmare && FEATURES.nightmareEnabled) this.toast('Đã mở độ khó Ác mộng');
+      },
+      levelStarted: (lvl, diff) => {
+        this.save.recordAttempt(lvl, diff);
       },
       tutorialSeen: () => this.save.data.tutorialSeen,
       markTutorialSeen: () => this.save.setTutorialSeen(),
     });
 
     this.levelCards = h('div', { class: 'level-cards' });
+    this.diffBar = h('div', { class: 'diff-bar', role: 'radiogroup', 'aria-label': 'Độ khó' });
     this.screens = {
       menu: this.buildMenu(),
       levels: this.buildLevels(),
@@ -108,7 +116,100 @@ class App {
       audio.play('deny');
       return;
     }
-    this.show('game', () => this.gameScreen.start(id));
+    // V1-DIFF-03: lần đầu chưa từng chọn độ khó → hỏi trước khi vào trận
+    if (this.save.data.difficulty === null) {
+      this.pickDifficultyDialog(() => this.startLevel(id));
+      return;
+    }
+    const diff = this.difficulty();
+    this.show('game', () => this.gameScreen.start(id, diff));
+  }
+
+  // ───────────────────────── Độ khó (V1-DIFF) ─────────────────────────
+
+  private nightmareOpen(): boolean {
+    return FEATURES.nightmareEnabled && this.save.data.nightmareUnlocked;
+  }
+
+  /** Độ khó đang dùng: đã chọn (Ác mộng chỉ khi còn mở), mặc định Thường. */
+  private difficulty(): Difficulty {
+    const d = this.save.data.difficulty ?? 'normal';
+    return d === 'nightmare' && !this.nightmareOpen() ? 'normal' : d;
+  }
+
+  /** Các độ khó hiển thị (cờ C3 tắt → ẩn Ác mộng). */
+  private visibleDifficulties(): Difficulty[] {
+    return DIFFICULTY_ORDER.filter((d) => d !== 'nightmare' || FEATURES.nightmareEnabled);
+  }
+
+  private diffButton(d: Difficulty, selected: boolean, onPick: (d: Difficulty) => void): HTMLButtonElement {
+    const def = DIFFICULTIES[d];
+    const locked = d === 'nightmare' && !this.nightmareOpen();
+    const b = h('button', {
+      type: 'button',
+      class: `diff-btn diff-${d}${selected ? ' selected' : ''}${locked ? ' locked' : ''}`,
+      role: 'radio',
+      'aria-checked': String(selected),
+      'aria-disabled': String(locked),
+    },
+    h('span', { class: 'diff-name' }, locked ? h('span', { class: 'diff-lock', html: ICON.lock }) : null, def.label),
+    h('span', { class: 'diff-desc' }, locked ? NIGHTMARE_LOCK_HINT : def.desc));
+    b.addEventListener('click', () => {
+      if (locked) {
+        audio.play('deny');
+        this.toast(NIGHTMARE_LOCK_HINT);
+        return;
+      }
+      audio.play('click');
+      onPick(d);
+    });
+    return b;
+  }
+
+  private renderDiffBar(): void {
+    const cur = this.difficulty();
+    this.diffBar.innerHTML = '';
+    for (const d of this.visibleDifficulties()) {
+      this.diffBar.append(this.diffButton(d, d === cur, (pick) => {
+        this.save.setDifficulty(pick);
+        this.renderLevelCards();
+      }));
+    }
+  }
+
+  private pickDifficultyDialog(then: () => void): void {
+    audio.play('click');
+    const overlay = h('div', { class: 'overlay dialog-overlay', tabindex: '-1' });
+    const close = (): void => {
+      overlay.classList.add('closing');
+      window.setTimeout(() => overlay.remove(), 160);
+    };
+    const list = h('div', { class: 'diff-bar col' });
+    let focusEl: HTMLButtonElement | null = null;
+    for (const d of this.visibleDifficulties()) {
+      const b = this.diffButton(d, d === 'normal', (pick) => {
+        this.save.setDifficulty(pick);
+        close();
+        then();
+      });
+      if (d === 'normal') focusEl = b;
+      list.append(b);
+    }
+    const cancel = button('<span>Huỷ</span>', 'secondary', () => {
+      audio.play('click');
+      close();
+    });
+    overlay.append(h('div', { class: 'modal panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Chọn độ khó' },
+      h('h2', { class: 'modal-title' }, 'Chọn độ khó'),
+      h('p', { class: 'modal-sub' }, 'Đổi lại được bất cứ lúc nào ở màn Chọn màn.'),
+      list,
+      h('div', { class: 'modal-actions' }, cancel),
+    ));
+    overlay.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') close();
+    });
+    this.root.append(overlay);
+    (focusEl ?? cancel).focus();
   }
 
   private buildMenu(): HTMLElement {
@@ -142,6 +243,7 @@ class App {
           h('h2', { class: 'levels-title' }, 'Chọn màn'),
           h('span', { class: 'levels-spacer' }),
         ),
+        this.diffBar,
         this.levelCards,
       ),
     );
@@ -149,11 +251,13 @@ class App {
 
   private renderLevelCards(): void {
     const d = this.save.data;
+    const diffStars = d.stars[this.difficulty()];
+    this.renderDiffBar();
     this.levelCards.innerHTML = '';
     for (const L of LEVELS) {
       const locked = L.id > d.unlocked;
       const stars = h('div', { class: 'stars' });
-      for (let k = 0; k < 3; k++) stars.append(h('span', { class: `star-slot${k < d.stars[L.id - 1] ? ' on' : ''}`, html: ICON.star }));
+      for (let k = 0; k < 3; k++) stars.append(h('span', { class: `star-slot${k < diffStars[L.id - 1] ? ' on' : ''}`, html: ICON.star }));
       const thumb = h('canvas', { class: 'level-thumb' });
       drawThumb(thumb, L.id);
       const card = h('button', { type: 'button', class: `level-card panel${locked ? ' locked' : ''}`, 'aria-disabled': String(locked) },
@@ -205,6 +309,7 @@ class App {
     const yes = button(`${ICON.trash}<span>Xoá</span>`, 'danger', () => {
       this.save.reset();
       this.syncMute();
+      if (this.current === 'levels') this.renderLevelCards();
       close();
       this.toast('Đã xoá tiến trình');
     });
@@ -214,7 +319,7 @@ class App {
     });
     overlay.append(h('div', { class: 'modal panel', role: 'dialog', 'aria-modal': 'true' },
       h('h2', { class: 'modal-title' }, 'Xoá tiến trình?'),
-      h('p', { class: 'modal-sub' }, 'Mọi màn đã mở và số sao sẽ mất, hướng dẫn sẽ hiện lại từ đầu. Không thể hoàn tác.'),
+      h('p', { class: 'modal-sub' }, 'Mọi màn đã mở, số sao ở mọi độ khó và độ khó đã chọn sẽ mất; hướng dẫn, truyện sẽ hiện lại từ đầu. Không thể hoàn tác.'),
       h('div', { class: 'modal-actions' }, no, yes),
     ));
     overlay.addEventListener('keydown', (ev) => {
@@ -321,7 +426,7 @@ function drawThumb(c: HTMLCanvasElement, id: number): void {
   c.height = H * 2;
   const ctx = c.getContext('2d')!;
   ctx.scale((W * 2) / 1280, (H * 2) / 768);
-  drawTerrain(ctx, parseMap(L.map), L.id);
+  drawTerrain(ctx, parseMap(L.map), L.terrainSeed);
   const g = parseMap(L.map);
   const img = new Image();
   img.onload = () => ctx.drawImage(img, g.shrine.x * 64, g.shrine.y * 64, 128, 128);

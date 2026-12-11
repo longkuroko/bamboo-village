@@ -1,0 +1,10 @@
+/**
+ * Cờ dữ liệu (Bảng F trong requirement v1.0). Tắt một cờ = bỏ hạng mục/điểm cắt tương ứng
+ * mà không sửa logic. Chỉ khai báo cờ của hạng mục đã có trong code.
+ */
+export const FEATURES = {
+  /** C3 — tắt: ẩn hẳn Ác mộng; save có sao Ác mộng vẫn đọc được (V1-DIFF-07) */
+  nightmareEnabled: true,
+};
+
+export type FeatureFlag = keyof typeof FEATURES;
