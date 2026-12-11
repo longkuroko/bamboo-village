@@ -11,6 +11,7 @@ import { paperTexture } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
 import { createDiffButton } from './ui/difficulty-ui';
 import { DebugPanel } from './ui/debug-panel';
+import { showDecorSheet } from './ui/decor-sheet';
 import { showConfirmReset, showInfo, showPickDifficulty } from './ui/dialogs';
 import { GameScreen } from './ui/game-screen';
 import { drawLevelThumb } from './ui/level-thumb';
@@ -96,6 +97,7 @@ class App {
     if (this.debug) {
       this.debugPanel = this.buildDebug();
       (window as unknown as { __ttlt: unknown }).__ttlt = { app: this, screen: this.gameScreen, save: this.save };
+      if (new URLSearchParams(location.search).get('shot') === 'decor') showDecorSheet(document.body);
     }
     let last = performance.now();
     const loop = (now: number): void => {
