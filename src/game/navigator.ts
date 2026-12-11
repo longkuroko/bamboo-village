@@ -1,0 +1,99 @@
+import { ENEMIES, EnemyKind } from '../data/enemies';
+import { WALL } from '../data/towers';
+import type { BattleContext } from './battle-context';
+import { idx, tx, ty } from './grid';
+import { WallInfo, bestNext, costField, stepField, tracePath } from './path';
+import type { Enemy } from './types';
+
+const GROUND_KINDS: readonly EnemyKind[] = ['rat', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
+
+/**
+ * Tìm đường cho quái đất: giữ trường chi phí của từng loại quái, chọn ô kế tiếp, tính lại khi luỹ đổi,
+ * và xem trước đường đi (dùng cho UI/bot). Không biết gì về việc vẽ hay chiến đấu.
+ */
+export class Navigator {
+  /** số bước tới đình, bỏ qua luỹ — dùng xếp ưu tiên mục tiêu */
+  readonly steps: Float64Array;
+  private readonly fields = new Map<EnemyKind, Float64Array>();
+
+  constructor(private readonly ctx: BattleContext) {
+    this.steps = stepField(ctx.grid);
+    this.recomputeFields();
+  }
+
+  private recomputeFields(): void {
+    for (const k of GROUND_KINDS) this.fields.set(k, costField(this.ctx.grid, this.ctx.walls, ENEMIES[k]));
+  }
+
+  /** Luỹ vừa đặt/bán/đổ: tính lại trường chi phí và để quái đang đi cân nhắc quay đầu. */
+  onWallsChanged(): void {
+    this.recomputeFields();
+    for (const e of this.ctx.enemies) {
+      if (e.dead || e.def.flying) continue;
+      if (e.state === 'pushed' || e.stunT > 0) continue; // tính lại đường sau khi hết choáng
+      const f = this.fields.get(e.kind)!;
+      if (e.state === 'break') {
+        e.state = 'move';
+        e.to = e.from;
+        e.t = 0;
+        this.chooseNext(e);
+      } else if (e.to !== e.from && e.t > 0) {
+        const cont = 1 - e.t + f[e.to];
+        const back = e.t + f[e.from];
+        if (back < cont - 1e-6) {
+          const a = e.from;
+          e.from = e.to;
+          e.to = a;
+          e.t = 1 - e.t;
+          e.entered = e.t >= 0.5;
+        }
+      }
+    }
+    this.ctx.emit({ type: 'wallsChanged' });
+  }
+
+  /** Đường đi dự kiến từ mỗi cửa rừng (theo Chuột đồng — quái đất phổ biến nhất). */
+  previewPaths(extraWall = -1): number[][] {
+    const { grid, walls } = this.ctx;
+    const useWalls: WallInfo = extraWall < 0 ? walls : {
+      hpAt: (i) => (i === extraWall ? WALL.hp : walls.hpAt(i)),
+    };
+    const m = ENEMIES.rat;
+    const field = extraWall < 0 ? this.fields.get('rat')! : costField(grid, useWalls, m);
+    return grid.gates.map((g) => tracePath(grid, useWalls, m, field, idx(g.x, g.y)));
+  }
+
+  /** Chọn ô kế tiếp cho quái đất; gặp luỹ mà phải phá thì chuyển sang trạng thái `break`. */
+  chooseNext(e: Enemy): void {
+    const { grid, walls, structAt } = this.ctx;
+    const f = this.fields.get(e.kind)!;
+    const n = bestNext(grid, walls, e.def, f, e.from);
+    e.t = 0;
+    e.entered = true;
+    if (n < 0) {
+      e.to = e.from;
+      return;
+    }
+    const s = structAt[n];
+    if (s && s.kind === 'wall' && e.def.wallCost === undefined) {
+      e.state = 'break';
+      e.wall = n;
+      e.to = e.from;
+      e.angle = Math.atan2(ty(n) - ty(e.from), tx(n) - tx(e.from));
+      return;
+    }
+    e.state = 'move';
+    e.to = n;
+    e.entered = false;
+  }
+
+  /** Quãng đường còn lại tới đình — nhỏ hơn = đã đi xa hơn (TB-14). */
+  remaining(e: Enemy): number {
+    if (e.def.flying) {
+      const c = this.ctx.grid.shrineCenter;
+      return Math.hypot(c.x - e.x, c.y - e.y);
+    }
+    if (e.state !== 'move' || e.to === e.from) return this.steps[e.from];
+    return this.steps[e.to] + (1 - e.t);
+  }
+}

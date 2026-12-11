@@ -7,15 +7,15 @@ import {
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { Fx } from './fx';
+import { Navigator } from './navigator';
 import { SkillSystem } from './skills';
 import { SpawnOrder, WaveSpawner } from './wave-spawner';
 import type { Enemy, GameEvent, Phase, PlaceCheck, Projectile, Structure } from './types';
 import { Grid, idx, isWalkable, parseMap, tx, ty } from './grid';
-import { WallInfo, allGatesConnected, bestNext, costField, stepField, tracePath } from './path';
+import { WallInfo, allGatesConnected } from './path';
 
 export type { Enemy, GameEvent, PlaceCheck, Phase, Projectile, Structure } from './types';
 
-const GROUND_KINDS: EnemyKind[] = ['rat', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
 const DT_EPS = 1e-9;
 
 export class Game implements BattleContext {
@@ -25,7 +25,7 @@ export class Game implements BattleContext {
   readonly grid: Grid;
   readonly fx = new Fx();
   private readonly skills = new SkillSystem(this);
-  readonly steps: Float64Array;
+  private readonly navigator: Navigator;
 
   phase: Phase = 'day';
   time = 0;
@@ -54,7 +54,6 @@ export class Game implements BattleContext {
     return this.spawner.debugQueue;
   }
   private nextId = 1;
-  private fields = new Map<EnemyKind, Float64Array>();
   private listeners: ((e: GameEvent) => void)[] = [];
 
   readonly walls: WallInfo = {
@@ -71,8 +70,7 @@ export class Game implements BattleContext {
     this.grid = parseMap(level.map);
     this.bamboo = startBambooFor(level.startBamboo, difficulty);
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
-    this.steps = stepField(this.grid);
-    this.recomputeFields();
+    this.navigator = new Navigator(this);
   }
 
   allocId(): number {
@@ -85,6 +83,11 @@ export class Game implements BattleContext {
 
   emit(e: GameEvent): void {
     for (const l of this.listeners) l(e);
+  }
+
+  /** số bước tới đình (bỏ qua luỹ) theo ô */
+  get steps(): Float64Array {
+    return this.navigator.steps;
   }
 
   get totalWaves(): number {
@@ -217,7 +220,7 @@ export class Game implements BattleContext {
     this.fx.dust(x + 0.5, y + 0.6, 8, '#C9A877', 0.5);
     if (kind === 'wall') {
       this.fx.leaves(x + 0.5, y + 0.4, 6);
-      this.onWallsChanged();
+      this.navigator.onWallsChanged();
     }
     this.emit({ type: 'build', kind });
     return { ok: true };
@@ -262,71 +265,7 @@ export class Game implements BattleContext {
     const k = this.structures.indexOf(s);
     if (k >= 0) this.structures.splice(k, 1);
     if (this.structAt[s.i] === s) this.structAt[s.i] = undefined;
-    if (s.kind === 'wall') this.onWallsChanged();
-  }
-
-  // ───────────────────────── Tìm đường ─────────────────────────
-
-  private recomputeFields(): void {
-    for (const k of GROUND_KINDS) this.fields.set(k, costField(this.grid, this.walls, ENEMIES[k]));
-  }
-
-  private onWallsChanged(): void {
-    this.recomputeFields();
-    for (const e of this.enemies) {
-      if (e.dead || e.def.flying) continue;
-      if (e.state === 'pushed' || e.stunT > 0) continue; // tính lại đường sau khi hết choáng
-      const f = this.fields.get(e.kind)!;
-      if (e.state === 'break') {
-        e.state = 'move';
-        e.to = e.from;
-        e.t = 0;
-        this.chooseNext(e);
-      } else if (e.to !== e.from && e.t > 0) {
-        const cont = 1 - e.t + f[e.to];
-        const back = e.t + f[e.from];
-        if (back < cont - 1e-6) {
-          const a = e.from;
-          e.from = e.to;
-          e.to = a;
-          e.t = 1 - e.t;
-          e.entered = e.t >= 0.5;
-        }
-      }
-    }
-    this.emit({ type: 'wallsChanged' });
-  }
-
-  /** Đường đi dự kiến từ mỗi cửa rừng (theo Chuột đồng — quái đất phổ biến nhất). */
-  previewPaths(extraWall = -1): number[][] {
-    const walls: WallInfo = extraWall < 0 ? this.walls : {
-      hpAt: (i) => (i === extraWall ? WALL.hp : this.walls.hpAt(i)),
-    };
-    const m = ENEMIES.rat;
-    const field = extraWall < 0 ? this.fields.get('rat')! : costField(this.grid, walls, m);
-    return this.grid.gates.map((g) => tracePath(this.grid, walls, m, field, idx(g.x, g.y)));
-  }
-
-  private chooseNext(e: Enemy): void {
-    const f = this.fields.get(e.kind)!;
-    const n = bestNext(this.grid, this.walls, e.def, f, e.from);
-    e.t = 0;
-    e.entered = true;
-    if (n < 0) {
-      e.to = e.from;
-      return;
-    }
-    const s = this.structAt[n];
-    if (s && s.kind === 'wall' && e.def.wallCost === undefined) {
-      e.state = 'break';
-      e.wall = n;
-      e.to = e.from;
-      e.angle = Math.atan2(ty(n) - ty(e.from), tx(n) - tx(e.from));
-      return;
-    }
-    e.state = 'move';
-    e.to = n;
-    e.entered = false;
+    if (s.kind === 'wall') this.navigator.onWallsChanged();
   }
 
   // ───────────────────────── Quái ─────────────────────────
@@ -356,7 +295,7 @@ export class Game implements BattleContext {
       const c = this.grid.shrineCenter;
       e.angle = Math.atan2(c.y - e.y, c.x - e.x);
     } else {
-      this.chooseNext(e);
+      this.navigator.chooseNext(e);
       if (e.to !== e.from) e.angle = Math.atan2(ty(e.to) - ty(e.from), tx(e.to) - tx(e.from));
     }
     for (let k = 0; k < 24; k++) e.trail.push(e.x, e.y);
@@ -503,7 +442,7 @@ export class Game implements BattleContext {
         e.stunT = 0;
         e.state = 'move';
         // hết choáng: tính lại đường từ vị trí mới (bị choáng giữa hai ô thì đi tiếp đoạn đang dở)
-        if (e.to === e.from) this.chooseNext(e);
+        if (e.to === e.from) this.navigator.chooseNext(e);
       }
       return;
     }
@@ -512,7 +451,7 @@ export class Game implements BattleContext {
       const w = this.structAt[e.wall];
       if (!w || w.kind !== 'wall') {
         e.state = 'move';
-        this.chooseNext(e);
+        this.navigator.chooseNext(e);
         return;
       }
       e.attackT += dt;
@@ -523,7 +462,7 @@ export class Game implements BattleContext {
       return;
     }
     if (e.to === e.from) {
-      this.chooseNext(e);
+      this.navigator.chooseNext(e);
       if (e.to === e.from) return;
     }
     const base = e.speed * (e.slowT > 0 ? SKILL_TRAU.bossSlowMul : 1);
@@ -550,7 +489,7 @@ export class Game implements BattleContext {
         e.from = e.to;
         e.hist.push(e.from);
         if (e.hist.length > 64) e.hist.splice(0, e.hist.length - 64);
-        this.chooseNext(e);
+        this.navigator.chooseNext(e);
         if ((e.state as Enemy['state']) === 'break' || e.to === e.from) break;
       }
     }
@@ -616,14 +555,12 @@ export class Game implements BattleContext {
     this.emit({ type: 'wallBreak' });
   }
 
-  /** Quãng đường còn lại tới đình — nhỏ hơn = đã đi xa hơn (TB-14). */
   remaining(e: Enemy): number {
-    if (e.def.flying) {
-      const c = this.grid.shrineCenter;
-      return Math.hypot(c.x - e.x, c.y - e.y);
-    }
-    if (e.state !== 'move' || e.to === e.from) return this.steps[e.from];
-    return this.steps[e.to] + (1 - e.t);
+    return this.navigator.remaining(e);
+  }
+
+  previewPaths(extraWall = -1): number[][] {
+    return this.navigator.previewPaths(extraWall);
   }
 
   // ───────────────────────── Tháp ─────────────────────────
