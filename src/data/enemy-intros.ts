@@ -18,8 +18,8 @@ export const ENEMY_INTROS: Record<EnemyCardKey, EnemyIntro> = {
   },
   wisp: {
     name: 'Ma trơi',
-    story: 'Đốm lửa xanh lạc đường, bay qua luỹ như không; trúng tên thì tan thành đom đóm.',
-    tip: 'Bay qua luỹ và bẫy — chỉ Chòi cung nỏ bắn trúng được.',
+    story: 'Đốm lửa xanh lạc đường, lơ lửng theo lối mòn về đình; trúng tên thì tan thành đom đóm.',
+    tip: 'Bay qua bẫy, đi theo đường — chỉ Chòi cung nỏ bắn trúng được.',
   },
   tiger: {
     name: 'Cọp rừng',
