@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   base: './',
@@ -6,5 +6,9 @@ export default defineConfig({
     target: 'es2020',
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 600,
+  },
+  test: {
+    include: ['tests/**/*.test.ts'],
+    environment: 'node',
   },
 });
