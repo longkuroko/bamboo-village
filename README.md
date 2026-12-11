@@ -46,6 +46,49 @@ npm run check:art  # bảng dung lượng ảnh minh hoạ, báo lỗi khi vư�
 ART_SRC=<thư mục PNG gốc> npm run make-art   # PNG gốc → WebP/JPG đúng cỡ, xoá dấu sao ✦, đặt vào public/
 ```
 
+### Chạy bằng Docker
+
+Cần Docker Desktop (hoặc Docker Engine + Compose v2) và `make`. Gồm: `web` (game, nginx không root), `db` (PostgreSQL 16), `web-dev` (Vite, profile `dev`).
+
+> **Game v1.0 chưa dùng database.** Postgres được chuẩn bị sẵn cho tài khoản/đồng bộ tiến trình ở bản sau; `db/init/01-schema.sql` chỉ tạo schema rỗng `app`, chưa có bảng nghiệp vụ nào (chưa có thiết kế). Tiến trình vẫn lưu trong `localStorage` của trình duyệt.
+
+Lần đầu:
+
+```bash
+make env              # tạo .env từ .env.example (không ghi đè nếu đã có)
+# mở .env, ĐỔI POSTGRES_PASSWORD (và tên DB/user nếu muốn). Không commit .env.
+make up               # build + chạy web và db ở nền
+```
+
+| Lệnh | Tác dụng |
+|---|---|
+| `make up` | Build và chạy `web` + `db` (từ lần sau chỉ cần lệnh này) |
+| `make down` | Dừng và gỡ container, **giữ** dữ liệu Postgres |
+| `make logs` | Xem log (Ctrl+C để thoát) |
+| `make dev` | Máy chủ Vite có mount mã nguồn, sửa code thấy ngay |
+| `make psql` | Mở `psql` trong container `db` |
+| `make reset-db` | **Xoá sạch** dữ liệu Postgres rồi tạo lại (hỏi xác nhận) |
+
+Cổng (đổi trong `.env`):
+
+| Dịch vụ | Địa chỉ | Biến |
+|---|---|---|
+| Game (bản build, nginx) | http://localhost:8080 | `WEB_PORT` |
+| Game (dev, `make dev`) | http://localhost:5173 | `DEV_PORT` |
+| PostgreSQL | `127.0.0.1:5432` (chỉ máy này, không lộ ra mạng) | `POSTGRES_PORT` |
+
+Mặc định `web` cũng chỉ nghe `127.0.0.1`; muốn thử bằng điện thoại cùng mạng LAN, đặt `WEB_BIND_ADDR=0.0.0.0`.
+
+Nối Postgres bằng công cụ trên máy (DBeaver, TablePlus, `psql`…): host `127.0.0.1`, cổng `POSTGRES_PORT`, DB/user/mật khẩu theo `.env`. Chuỗi nối: `postgresql://<user>:<mật khẩu>@127.0.0.1:5432/<db>`. Từ container khác trong cùng compose dùng host `db`, cổng 5432.
+
+Ghi chú:
+
+- Script trong `db/init/` chỉ chạy **một lần**, khi volume dữ liệu còn trống. Sửa script xong muốn áp dụng lại: `make reset-db`.
+- Dữ liệu nằm trong volume Docker tên `ttlt-pgdata`, còn nguyên sau `make down`. Xoá hẳn: `make reset-db`, hoặc `docker compose down` rồi `docker volume rm ttlt-pgdata`. **Không khôi phục được.**
+- Đổi `package.json`/`package-lock.json` khi đang dùng `make dev`: `docker compose --profile dev down` rồi `docker volume rm ttlt-dev-node-modules` và chạy lại `make dev` để cài lại thư viện.
+- `SITE_URL` (canonical/og:url) có thể truyền khi build: `docker compose build --build-arg SITE_URL=https://… web`.
+- Đổi `POSTGRES_PASSWORD` sau khi volume đã tạo **không** đổi mật khẩu đã lưu trong DB; dùng `make reset-db` (mất dữ liệu) hoặc `ALTER USER` trong `psql`.
+
 ### Ảnh minh hoạ ngoài (V1-ART)
 
 - Ảnh nằm ở `public/art/<nhóm>/` (`menu`, `story`, `enemies`, `towers`, `map`) và `public/og/`; chỉ hiện bằng `<img>`/CSS ở lớp HTML, không vẽ vào canvas trận.
