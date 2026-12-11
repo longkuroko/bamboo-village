@@ -42,6 +42,9 @@ RUN echo '{"type":"module"}' > /srv/package.json
 COPY --from=api-deps /srv/server/node_modules ./server/node_modules
 COPY server/package.json ./server/package.json
 COPY server/src ./server/src
+# Mã dùng chung với client (hợp nhất/validate tiến trình): chỉ chép đúng các file cần, không chép cả src/.
+COPY src/core/save.ts src/core/progress-merge.ts ./src/core/
+COPY src/data/difficulty.ts ./src/data/difficulty.ts
 COPY db/migrations ./db/migrations
 USER node
 WORKDIR /srv/server
