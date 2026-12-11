@@ -1,7 +1,12 @@
 import './fonts.css';
 import './styles.css';
 import { audio } from './core/audio';
+import { HttpAccountApi } from './core/account-api';
+import { AccountSession, createAccountSession } from './core/account-session';
+import { guestStorage } from './core/guest-storage';
+import { browserClock } from './core/progress-sync';
 import { SaveStore } from './core/save';
+import { SyncStateStore } from './core/sync-state';
 import { DIFFICULTY_ORDER, Difficulty } from './data/difficulty';
 import { FEATURES } from './data/features';
 import { LEVELS } from './data/levels';
@@ -9,6 +14,8 @@ import { art } from './art';
 import { EffectsGovernor } from './game/effects';
 import { paperTexture } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
+import { showAuthDialog, showLogoutDialog } from './ui/auth-dialog';
+import { accountChip } from './ui/auth-logic';
 import { createDiffButton } from './ui/difficulty-ui';
 import { DebugPanel } from './ui/debug-panel';
 import { showDecorSheet } from './ui/decor-sheet';
@@ -22,7 +29,12 @@ import { INITIAL_SCREEN, ScreenName, activateScreen } from './ui/screen-switch';
 import { LossStreak } from './game/loss-streak';
 
 class App {
-  private save = new SaveStore();
+  /** Kho lưu của Khách + trạng thái đồng bộ; đổi local ↔ session ở src/data/account-config.ts */
+  private readonly storage = guestStorage();
+  private save = new SaveStore(this.storage);
+  private account!: AccountSession;
+  private menuAccountBtn: HTMLButtonElement | null = null;
+  private accountChipEl: HTMLElement | null = null;
   private root: HTMLElement;
   private fader: HTMLElement;
   private toastLayer: HTMLElement;
@@ -93,6 +105,7 @@ class App {
     activateScreen(this.screens, INITIAL_SCREEN);
     this.syncMute();
     this.syncReducedEffects();
+    this.setupAccount();
 
     this.bindGlobal();
     if (this.debug) {
@@ -215,19 +228,23 @@ class App {
   private buildMenu(): HTMLElement {
     this.menuMuteBtn = button('', 'secondary', () => this.toggleMute());
     this.menuReducedBtn = button('', 'secondary', () => this.toggleReducedEffects());
+    this.accountChipEl = FEATURES.accounts ? h('div', { class: 'account-chip', role: 'status' }) : null;
+    this.menuAccountBtn = FEATURES.accounts ? button('', 'ghost', () => this.onAccountButton()) : null;
     const title = h('div', { class: 'title-block' },
       h('div', { class: 'seal', 'aria-hidden': 'true' }, h('span', {}, 'Làng'), h('span', {}, 'Tre')),
       h('h1', { class: 'game-title' }, h('span', { class: 't1' }, 'Thủ Thành'), h('span', { class: 't2' }, 'Làng Tre')),
       h('p', { class: 'tagline' }, 'Dựng tre, giăng luỹ, giữ đình làng qua một đêm trăng tròn'),
+      this.accountChipEl,
     );
     const actions = h('div', { class: 'menu-actions' },
       button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
       this.menuMuteBtn,
       this.menuReducedBtn,
-      h('div', { class: 'menu-row' },
+      h('div', { class: `menu-row${this.menuAccountBtn ? ' four' : ''}` },
         button('<span>Cách chơi</span>', 'ghost', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() }), { 'aria-label': 'Cách chơi' }),
         button('<span>Thông tin</span>', 'ghost', () => showInfo(this.root)),
+        this.menuAccountBtn,
         button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
       ),
     );
@@ -329,7 +346,64 @@ class App {
       this.syncMute();
       if (this.current === 'levels') this.renderLevelCards();
       this.toast('Đã xoá tiến trình');
+    }, this.account.state.kind === 'user');
+  }
+
+  // ───────────────────────── Tài khoản + đồng bộ ─────────────────────────
+
+  private setupAccount(): void {
+    const { session } = createAccountSession({
+      api: new HttpAccountApi(),
+      save: this.save,
+      stateStore: new SyncStateStore(this.storage),
+      clock: browserClock,
+      hooks: {
+        changed: () => this.syncAccountUi(),
+        progressReplaced: () => this.onProgressReplaced(),
+        notice: (m) => this.toast(m),
+      },
     });
+    this.account = session;
+    this.syncAccountUi();
+    if (FEATURES.accounts) void session.restore();
+  }
+
+  private onAccountButton(): void {
+    if (this.account.state.kind === 'user') {
+      showLogoutDialog(this.root, {
+        choose: (keepLocal) => {
+          void this.account.logout(keepLocal).then(() => {
+            this.toast(keepLocal ? 'Đã đăng xuất. Tiến trình vẫn giữ trên máy này.' : 'Đã đăng xuất và xoá bản trên máy này.');
+          });
+        },
+      });
+      return;
+    }
+    showAuthDialog(this.root, {
+      submit: (mode, email, password) => (mode === 'login' ? this.account.login(email, password) : this.account.register(email, password)),
+      done: (mode) => this.toast(mode === 'login' ? 'Đã đăng nhập' : 'Đã tạo tài khoản và đăng nhập'),
+    });
+  }
+
+  /** Vẽ lại nhãn tài khoản + nút Đăng nhập/Đăng xuất trên menu. */
+  private syncAccountUi(): void {
+    const btn = this.menuAccountBtn;
+    const chip = this.accountChipEl;
+    if (!btn || !chip) return;
+    const loggedIn = this.account.state.kind === 'user';
+    btn.innerHTML = `<span>${loggedIn ? 'Đăng xuất' : 'Đăng nhập'}</span>`;
+    btn.setAttribute('aria-label', loggedIn ? 'Đăng xuất' : 'Đăng nhập hoặc đăng ký');
+    const view = accountChip(this.account.state, this.account.syncStatus);
+    chip.textContent = view.text;
+    chip.dataset.sync = view.sync;
+  }
+
+  /** Tiến trình trên máy vừa bị thay (hợp nhất với server / xoá ở máy khác): vẽ lại những gì phụ thuộc save. */
+  private onProgressReplaced(): void {
+    audio.setMuted(this.save.data.muted);
+    this.syncMute();
+    this.syncReducedEffects();
+    if (this.current === 'levels') this.renderLevelCards();
   }
 
   toast(msg: string): void {
@@ -361,10 +435,13 @@ class App {
       if (document.hidden) {
         if (this.current === 'game') this.gameScreen.autoPause();
         audio.suspend(true);
+        void this.account.flush();
       } else {
         audio.suspend(false);
       }
     });
+    window.addEventListener('online', () => void this.account.flush());
+    window.addEventListener('pagehide', () => void this.account.flush());
     window.addEventListener('blur', () => {
       if (this.current === 'game') this.gameScreen.autoPause();
     });

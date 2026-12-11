@@ -1,0 +1,89 @@
+/**
+ * Phần thuần (không DOM) của giao diện tài khoản: kiểm form, dịch mã lỗi ra tiếng Việt, nhãn trạng thái.
+ * Tách riêng để test được trong môi trường node.
+ */
+import type { ApiErrorCode } from '../core/account-api';
+import type { SessionState } from '../core/account-session';
+import type { SyncStatus } from '../core/progress-sync';
+import { AUTH_LIMITS } from '../data/account-config';
+
+export type AuthMode = 'login' | 'register';
+
+export interface FormErrors {
+  email?: string;
+  password?: string;
+}
+
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export const AUTH_MESSAGES: Record<ApiErrorCode, string> = {
+  invalid_email: 'Email chưa đúng dạng, bạn kiểm tra lại giúp nhé.',
+  password_too_short: `Mật khẩu cần ít nhất ${AUTH_LIMITS.passwordMin} ký tự.`,
+  password_too_long: `Mật khẩu dài quá ${AUTH_LIMITS.passwordMax} ký tự.`,
+  invalid_password: 'Mật khẩu chưa hợp lệ.',
+  email_taken: 'Email này đã có người dùng. Bạn thử đăng nhập nhé.',
+  invalid_credentials: 'Email hoặc mật khẩu chưa đúng.',
+  unauthenticated: 'Phiên đăng nhập đã hết hạn, bạn đăng nhập lại nhé.',
+  rate_limited: 'Bạn thử nhiều lần quá rồi. Chờ một lát rồi thử lại nhé.',
+  busy: 'Máy chủ đang bận. Thử lại sau ít phút nhé.',
+  forbidden_origin: 'Yêu cầu bị từ chối. Hãy tải lại trang rồi thử lại.',
+  schema_unsupported: 'Bản game này cũ hơn máy chủ. Hãy tải lại trang.',
+  network: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại, bạn vẫn chơi Khách được.',
+  unavailable: 'Máy chủ tài khoản chưa chạy. Bạn vẫn chơi Khách được.',
+  unknown: 'Có lỗi không rõ. Bạn thử lại sau nhé.',
+};
+
+/** Kiểm nhanh phía máy trước khi gửi (server vẫn kiểm lại). Trả {} nếu hợp lệ. */
+export function validateAuthForm(mode: AuthMode, rawEmail: string, password: string): FormErrors {
+  const errors: FormErrors = {};
+  const email = rawEmail.trim();
+  if (!email) errors.email = 'Bạn chưa nhập email.';
+  else if (email.length > AUTH_LIMITS.emailMax || !EMAIL_SHAPE.test(email)) errors.email = AUTH_MESSAGES.invalid_email;
+  const len = [...password].length;
+  if (!password) errors.password = 'Bạn chưa nhập mật khẩu.';
+  else if (mode === 'register' && len < AUTH_LIMITS.passwordMin) errors.password = AUTH_MESSAGES.password_too_short;
+  else if (len > AUTH_LIMITS.passwordMax) errors.password = AUTH_MESSAGES.password_too_long;
+  return errors;
+}
+
+/** Thông báo lỗi cho người chơi; thêm thời gian chờ khi bị giới hạn tốc độ. */
+export function authErrorMessage(code: ApiErrorCode, retryAfterSec?: number): string {
+  const base = AUTH_MESSAGES[code] ?? AUTH_MESSAGES.unknown;
+  if (code === 'rate_limited' && retryAfterSec && retryAfterSec > 0) {
+    const mins = Math.ceil(retryAfterSec / 60);
+    return `${base} (khoảng ${mins} phút)`;
+  }
+  return base;
+}
+
+/** Ô nhập nào nên nhận focus khi lỗi. */
+export function fieldForError(code: ApiErrorCode): 'email' | 'password' {
+  return code === 'invalid_email' || code === 'email_taken' || code === 'invalid_credentials' ? 'email' : 'password';
+}
+
+/** n***@gmail.com — đủ để nhận ra mình, không lộ cả email trên màn hình. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return '***';
+  const local = email.slice(0, at);
+  return `${[...local][0]}***${email.slice(at)}`;
+}
+
+export const SYNC_LABEL: Record<SyncStatus, string> = {
+  idle: '',
+  syncing: 'Đang đồng bộ…',
+  synced: 'Đã đồng bộ',
+  offline: 'Chưa đồng bộ được, sẽ thử lại',
+};
+
+export interface AccountChipView {
+  text: string;
+  /** trạng thái đồng bộ để tô chấm màu (chỉ khi đã đăng nhập) */
+  sync: SyncStatus | 'guest';
+}
+
+export function accountChip(state: SessionState, sync: SyncStatus): AccountChipView {
+  if (state.kind === 'guest') return { text: 'Đang chơi Khách · đăng nhập để lưu các màn đã mở', sync: 'guest' };
+  const label = SYNC_LABEL[sync];
+  return { text: `Đã đăng nhập: ${maskEmail(state.email)}${label ? ` · ${label}` : ''}`, sync };
+}
