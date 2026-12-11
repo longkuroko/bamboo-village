@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PAL } from '../src/data/palette';
+import { SCENES } from '../src/data/scenes';
 import {
   MIN_RIM_CONTRAST, NIGHT_HALO_COLOR, NIGHT_RIM_COLOR, contrastRatio, hexToRgb, nightGround, relativeLuminance,
 } from '../src/game/night-contrast';
 
 const rim = hexToRgb(NIGHT_RIM_COLOR);
 /** Màu nền ô Đường, Cản (cỏ, ruộng), nước/cầu, sân đình trong `terrain.ts`. */
+/** Màu nền ô Đất xây/Đường/Cản/ruộng/sân đình của cả 4 bảng màu cảnh (V1-SCN-01). */
+function sceneGrounds(): string[] {
+  return SCENES.flatMap((s) => [s.palette.buildTile, s.palette.roadTile, s.palette.blockGround, s.palette.paddy, s.palette.dryfield, s.palette.plaza]);
+}
 const GROUND = [PAL.road, '#D8D29A', '#A9B968', '#CDB07A', '#D9C79E', PAL.water];
 
 describe('Tương phản quái ban đêm (V1-ENM-03)', () => {
@@ -22,7 +27,7 @@ describe('Tương phản quái ban đêm (V1-ENM-03)', () => {
   });
 
   it('nền ban đêm không có đèn: viền sáng vẫn ≥ 3:1 trên mọi loại ô', () => {
-    for (const c of GROUND) {
+    for (const c of [...GROUND, ...sceneGrounds()]) {
       expect(contrastRatio(rim, nightGround(hexToRgb(c)))).toBeGreaterThanOrEqual(MIN_RIM_CONTRAST);
     }
   });

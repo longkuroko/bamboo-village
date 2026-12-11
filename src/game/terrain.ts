@@ -1,6 +1,9 @@
 import { GAME } from '../data/config';
 import { PAL } from '../data/palette';
+import { MVP_PALETTE, SceneDef, ScenePalette } from '../data/scenes';
 import { Deco, Grid, idx, inBounds } from './grid';
+import { drawDryFieldTile } from './scenery/dry-decor';
+import { decoratedTiles, sceneDrawItems } from './scenery/scene-painter';
 import { drawBambooClump, groundShadow } from './sprites';
 
 type Ctx = CanvasRenderingContext2D;
@@ -69,10 +72,24 @@ function wobble(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, r: () 
   }
 }
 
-const GRASS = '#D8D29A';
+const FLOATING_DECO = new Set<Deco>(['tree', 'bamboo', 'house']);
 
-/** Vẽ toàn bộ địa hình tĩnh của bản đồ (gọi một lần, lưu vào canvas phụ). */
-export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
+/** Màu nền một ô theo bảng màu của màn (V1-SCN-01). */
+function tileFill(d: Deco, pal: ScenePalette): string {
+  if (d === 'water' || d === 'bridge') return PAL.water;
+  if (d === 'paddy') return pal.paddy;
+  if (d === 'dryfield') return pal.dryfield;
+  if (d === 'shrine') return pal.plaza;
+  if (ROADLIKE.has(d)) return pal.roadTile;
+  return FLOATING_DECO.has(d) ? pal.blockGround : pal.buildTile;
+}
+
+/**
+ * Vẽ toàn bộ địa hình tĩnh của bản đồ (gọi một lần, lưu vào canvas phụ).
+ * `scene` = bảng màu + vật trang trí của màn (V1-SCN); không có thì vẽ như MVP.
+ */
+export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): void {
+  const pal = scene?.palette ?? MVP_PALETTE;
   const W = g.cols * T;
   const H = g.rows * T;
   const r = rng(seed * 7919 + 13);
@@ -82,15 +99,8 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
   // Lớp nền từng ô
   for (let y = 0; y < g.rows; y++) {
     for (let x = 0; x < g.cols; x++) {
-      const d = g.deco[idx(x, y)];
-      const px = x * T;
-      const py = y * T;
-      if (d === 'water' || d === 'bridge') ctx.fillStyle = PAL.water;
-      else if (d === 'paddy') ctx.fillStyle = '#A9B968';
-      else if (d === 'dryfield') ctx.fillStyle = '#CDB07A';
-      else if (ROADLIKE.has(d)) ctx.fillStyle = d === 'shrine' ? '#D9C79E' : PAL.road;
-      else ctx.fillStyle = GRASS;
-      ctx.fillRect(px, py, T + 0.5, T + 0.5);
+      ctx.fillStyle = tileFill(g.deco[idx(x, y)], pal);
+      ctx.fillRect(x * T, y * T, T + 0.5, T + 0.5);
     }
   }
 
@@ -136,20 +146,12 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
     }
   }
 
-  // Ruộng lúa (ruộng khô: chỉ vết nứt tạm — hình hoàn chỉnh thuộc V1-SCN-05)
+  // Ruộng lúa; ruộng khô nứt nẻ (V1-SCN-05) không có cây lúa
   for (let y = 0; y < g.rows; y++) {
     for (let x = 0; x < g.cols; x++) {
       const dd = g.deco[idx(x, y)];
       if (dd === 'dryfield') {
-        const px = x * T;
-        const py = y * T;
-        for (let k = 0; k < 3; k++) {
-          ctx.beginPath();
-          wobble(ctx, px + 8 + r() * 20, py + 8 + r() * 48, px + 36 + r() * 20, py + 8 + r() * 48, r, 3);
-          ctx.lineWidth = 1.4;
-          ctx.strokeStyle = 'rgba(42,31,23,0.45)';
-          ctx.stroke();
-        }
+        drawDryFieldTile(ctx, x * T, y * T, r, pal.crack);
         continue;
       }
       if (dd !== 'paddy') continue;
@@ -362,17 +364,23 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
     }
   }
 
-  // Vật cản nổi (cây, tre, nhà) — vẽ theo thứ tự y
+  // Vật cản nổi (cây, tre, nhà mặc định + trang trí của màn) — vẽ theo thứ tự y
+  const decorated = decoratedTiles(scene);
+  const floating: { y: number; draw: () => void }[] = [];
   for (let y = 0; y < g.rows; y++) {
     for (let x = 0; x < g.cols; x++) {
+      if (decorated.has(idx(x, y))) continue;
       const d = g.deco[idx(x, y)];
       const cx = x * T + T / 2;
       const cy = y * T + T / 2;
-      if (d === 'tree') drawTree(ctx, cx, cy, r);
-      else if (d === 'bamboo') drawBambooClump(ctx, cx, cy + 4, 0, x * 31 + y * 17, { dark: true, count: 7 });
-      else if (d === 'house') drawHouse(ctx, cx, cy, r);
+      if (d === 'tree') floating.push({ y: (y + 1) * T, draw: () => drawTree(ctx, cx, cy, r, pal) });
+      else if (d === 'bamboo') floating.push({ y: (y + 1) * T, draw: () => drawBambooClump(ctx, cx, cy + 4, 0, x * 31 + y * 17, { dark: true, count: 7 }) });
+      else if (d === 'house') floating.push({ y: (y + 1) * T, draw: () => drawHouse(ctx, cx, cy, r) });
     }
   }
+  for (const item of sceneDrawItems(scene)) floating.push({ y: item.y, draw: () => item.draw(ctx) });
+  floating.sort((a, b) => a.y - b.y);
+  for (const f of floating) f.draw();
 
   // Vân giấy + viền tối nhẹ
   const tex = paperTexture();
@@ -390,7 +398,7 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number): void {
   ctx.fillRect(0, 0, W, H);
 }
 
-function drawTree(ctx: Ctx, x: number, y: number, r: () => number): void {
+function drawTree(ctx: Ctx, x: number, y: number, r: () => number, pal: ScenePalette): void {
   groundShadow(ctx, x + 2, y + 18, 24, 8);
   ctx.beginPath();
   ctx.rect(x - 4, y + 2, 8, 16);
@@ -404,7 +412,7 @@ function drawTree(ctx: Ctx, x: number, y: number, r: () => number): void {
   for (const [bx, by, rr] of blobs) {
     ctx.beginPath();
     ctx.arc(x + bx, y + by, rr, 0, Math.PI * 2);
-    ctx.fillStyle = dark ? '#5E7A33' : PAL.green;
+    ctx.fillStyle = dark ? pal.foliageDark : pal.foliage;
     ctx.fill();
     ctx.lineWidth = 2.4;
     ctx.strokeStyle = PAL.ink;
