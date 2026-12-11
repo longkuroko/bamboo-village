@@ -14,8 +14,8 @@ import { art } from './art';
 import { EffectsGovernor } from './game/effects';
 import { paperTexture } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
-import { showAuthDialog, showLogoutDialog } from './ui/auth-dialog';
-import { accountChip } from './ui/auth-logic';
+import { showAuthDialog, showForeignProgressDialog, showLogoutDialog } from './ui/auth-dialog';
+import { accountChip, logoutNotice, maskEmail } from './ui/auth-logic';
 import { createDiffButton } from './ui/difficulty-ui';
 import { DebugPanel } from './ui/debug-panel';
 import { showDecorSheet } from './ui/decor-sheet';
@@ -361,6 +361,9 @@ class App {
         changed: () => this.syncAccountUi(),
         progressReplaced: () => this.onProgressReplaced(),
         notice: (m) => this.toast(m),
+        askForeignProgress: (previousOwner) => new Promise((resolve) => {
+          showForeignProgressDialog(this.root, { previousOwnerLabel: maskEmail(previousOwner), choose: resolve });
+        }),
       },
     });
     this.account = session;
@@ -372,16 +375,16 @@ class App {
     if (this.account.state.kind === 'user') {
       showLogoutDialog(this.root, {
         choose: (keepLocal) => {
-          void this.account.logout(keepLocal).then(() => {
-            this.toast(keepLocal ? 'Đã đăng xuất. Tiến trình vẫn giữ trên máy này.' : 'Đã đăng xuất và xoá bản trên máy này.');
-          });
+          void this.account.logout(keepLocal).then((outcome) => this.toast(logoutNotice(outcome, keepLocal)));
         },
       });
       return;
     }
     showAuthDialog(this.root, {
       submit: (mode, email, password) => (mode === 'login' ? this.account.login(email, password) : this.account.register(email, password)),
-      done: (mode) => this.toast(mode === 'login' ? 'Đã đăng nhập' : 'Đã tạo tài khoản và đăng nhập'),
+      done: (mode, outcome) => {
+        if (outcome === 'entered') this.toast(mode === 'login' ? 'Đã đăng nhập' : 'Đã tạo tài khoản và đăng nhập');
+      },
     });
   }
 

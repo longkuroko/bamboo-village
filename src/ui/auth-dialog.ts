@@ -1,5 +1,6 @@
 import { audio } from '../core/audio';
 import { ApiError } from '../core/account-api';
+import type { EnterOutcome, ForeignProgressChoice } from '../core/account-session';
 import { AUTH_LIMITS } from '../data/account-config';
 import {
   AuthMode, authErrorMessage, fieldForError, validateAuthForm,
@@ -9,9 +10,9 @@ import { openModal } from './modal';
 
 export interface AuthDialogDeps {
   /** gọi đăng nhập/đăng ký; ném ApiError khi thất bại */
-  submit(mode: AuthMode, email: string, password: string): Promise<void>;
-  /** đã thành công (hộp thoại đã đóng) */
-  done(mode: AuthMode): void;
+  submit(mode: AuthMode, email: string, password: string): Promise<EnterOutcome>;
+  /** hộp thoại đã đóng sau khi gọi xong (`cancelled`: người chơi từ chối ở câu hỏi dữ liệu của tài khoản khác) */
+  done(mode: AuthMode, outcome: EnterOutcome): void;
 }
 
 const TAB_LABEL: Record<AuthMode, string> = { login: 'Đăng nhập', register: 'Đăng ký' };
@@ -112,9 +113,9 @@ export function showAuthDialog(root: HTMLElement, deps: AuthDialogDeps, initial:
         }
         setPending(true);
         void deps.submit(mode, email.value.trim(), password.value).then(
-          () => {
+          (outcome) => {
             close();
-            deps.done(mode);
+            deps.done(mode, outcome);
           },
           (err: unknown) => {
             setPending(false);
@@ -166,9 +167,51 @@ export function showLogoutDialog(root: HTMLElement, deps: LogoutDialogDeps): voi
         body: [
           h('h2', { class: 'modal-title' }, 'Đăng xuất?'),
           h('p', { class: 'modal-sub' }, 'Tiến trình của bạn vẫn được giữ trên máy chủ, đăng nhập lại là có ngay. Còn bản trên máy này thì sao?'),
+          h('p', { class: 'modal-sub' }, 'Nếu giữ lại, người khác đăng nhập trên máy này sẽ được hỏi có gộp bản đó vào tài khoản của họ không.'),
           h('div', { class: 'modal-actions col' }, keep, wipe, cancel),
         ],
         focus: keep,
+      };
+    },
+  });
+}
+
+export interface ForeignProgressDialogDeps {
+  /** email đã che của tài khoản đang sở hữu dữ liệu trên máy */
+  previousOwnerLabel: string;
+  choose(choice: ForeignProgressChoice): void;
+}
+
+/** Máy còn dữ liệu của tài khoản khác: gộp vào tài khoản đang đăng nhập, bỏ đi, hay không đăng nhập. Esc = huỷ đăng nhập. */
+export function showForeignProgressDialog(root: HTMLElement, deps: ForeignProgressDialogDeps): void {
+  audio.play('click');
+  let chosen = false;
+  const decide = (choice: ForeignProgressChoice): void => {
+    if (chosen) return;
+    chosen = true;
+    deps.choose(choice);
+  };
+  openModal(root, {
+    label: 'Dữ liệu của tài khoản khác',
+    modalClass: 'scrollable',
+    onEscape: () => decide('cancel'),
+    build: (close) => {
+      const pick = (choice: ForeignProgressChoice) => (): void => {
+        audio.play('click');
+        close();
+        decide(choice);
+      };
+      const discard = button('<span>Bỏ dữ liệu cũ, dùng của tài khoản này</span>', 'primary', pick('discard'));
+      const merge = button('<span>Gộp vào tài khoản này</span>', 'secondary', pick('merge'));
+      const cancel = button('<span>Không đăng nhập</span>', 'secondary', pick('cancel'));
+      return {
+        body: [
+          h('h2', { class: 'modal-title' }, 'Máy này còn dữ liệu của người khác'),
+          h('p', { class: 'modal-sub' }, `Trên máy này đang có tiến trình của tài khoản ${deps.previousOwnerLabel}. Bạn muốn làm gì với nó?`),
+          h('p', { class: 'modal-sub' }, 'Gộp nghĩa là các màn và sao đó sẽ được cộng vào tài khoản bạn vừa đăng nhập. Bỏ đi thì máy này dùng đúng bản đã lưu của tài khoản bạn.'),
+          h('div', { class: 'modal-actions col' }, discard, merge, cancel),
+        ],
+        focus: discard,
       };
     },
   });

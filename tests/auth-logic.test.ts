@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiErrorCode } from '../src/core/account-api';
 import {
-  AUTH_MESSAGES, accountChip, authErrorMessage, fieldForError, maskEmail, validateAuthForm,
+  AUTH_MESSAGES, accountChip, authErrorMessage, fieldForError, logoutNotice, maskEmail, validateAuthForm,
 } from '../src/ui/auth-logic';
 
 describe('validateAuthForm', () => {
@@ -56,5 +56,15 @@ describe('maskEmail / nhãn tài khoản', () => {
     expect(v.text).toBe('Đã đăng nhập: l***@x.vn · Đã đồng bộ');
     expect(accountChip({ kind: 'user', email: 'langtre@x.vn' }, 'idle').text).toBe('Đã đăng nhập: l***@x.vn');
     expect(accountChip({ kind: 'user', email: 'a@x.vn' }, 'offline').text).toContain('sẽ thử lại');
+  });
+});
+
+describe('logoutNotice', () => {
+  it('chỉ "done" mới nói đã đăng xuất; hai kết quả còn lại nói rõ vẫn đang đăng nhập/chưa xoá', () => {
+    expect(logoutNotice('done', true)).toContain('Đã đăng xuất');
+    expect(logoutNotice('done', false)).toContain('xoá bản trên máy');
+    expect(logoutNotice('server-unreachable', true)).toContain('vẫn đang đăng nhập');
+    expect(logoutNotice('server-unreachable', true)).not.toContain('Đã đăng xuất');
+    expect(logoutNotice('blocked-unsynced', false)).toContain('chưa lưu lên máy chủ');
   });
 });

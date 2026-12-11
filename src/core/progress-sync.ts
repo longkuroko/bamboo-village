@@ -60,7 +60,9 @@ export class ProgressSync {
   private status: SyncStatus = 'idle';
   private attached = false;
   private timer: unknown = null;
-  private inFlight = false;
+  /** lượt đồng bộ đang chạy (kể cả các lượt chạy lại xếp hàng sau nó) */
+  private running: Promise<void> | null = null;
+  private rerunRequested = false;
   private needsPull = false;
   private failures = 0;
   private lastPushAt = Number.NEGATIVE_INFINITY;
@@ -83,14 +85,39 @@ export class ProgressSync {
     if (this.state.owner !== owner) this.state = { ...this.state, owner, epoch: null };
     this.persist();
     this.needsPull = true;
-    await this.run();
+    await this.requestRun();
   }
 
-  /** Dừng đồng bộ (đăng xuất/hết phiên). Bản lưu trên máy giờ là của Khách: không còn cờ "chưa đẩy". */
-  detach(): void {
+  /** Tài khoản đang sở hữu bản lưu trên máy (null = của Khách, chưa thuộc ai). */
+  get localOwner(): string | null {
+    return this.state.owner;
+  }
+
+  /** Bản lưu trên máy thuộc một tài khoản KHÁC `owner`? (trả tài khoản đó, null nếu không) */
+  foreignOwner(owner: string): string | null {
+    return this.state.owner !== null && this.state.owner !== owner ? this.state.owner : null;
+  }
+
+  /** Còn thay đổi chưa lên server (kể cả lệnh "Xoá tiến trình" chưa thực hiện). */
+  get hasUnsynced(): boolean {
+    return this.state.dirty || this.state.pendingReset;
+  }
+
+  /** Coi bản lưu trên máy là của Khách (đã bỏ/đã thay bằng dữ liệu mặc định): quên chủ cũ và epoch. */
+  forgetLocalOwner(): void {
+    this.state = emptySyncState();
+    this.persist();
+  }
+
+  /**
+   * Dừng đồng bộ (đăng xuất/hết phiên). Không còn cờ "chưa đẩy". Mặc định bản trên máy VẪN thuộc chủ cũ
+   * (giữ `owner` + `epoch`): người khác đăng nhập sẽ bị hỏi, và tài khoản cũ đăng nhập lại không làm tiến trình đã xoá ở nơi khác hồi sinh.
+   * `localDataKept=false` (máy vừa bị xoá sạch): bản trên máy là của Khách.
+   */
+  detach(localDataKept = true): void {
     this.attached = false;
     this.cancelTimer();
-    this.state = emptySyncState();
+    this.state = localDataKept ? { ...emptySyncState(), owner: this.state.owner, epoch: this.state.epoch } : emptySyncState();
     this.needsPull = false;
     this.failures = 0;
     this.persist();
@@ -120,19 +147,45 @@ export class ProgressSync {
     }
   }
 
-  /** Đẩy ngay nếu có việc (ẩn tab, có mạng lại, đóng trang). */
+  /**
+   * Đẩy ngay nếu có việc (ẩn tab, có mạng lại, đóng trang, trước khi đăng xuất). Nếu đang có lượt chạy dở thì
+   * CHỜ lượt đó xong và chạy thêm một lượt nữa (thay đổi/lệnh xoá đến giữa chừng không bị bỏ sót).
+   */
   async flush(): Promise<void> {
     if (!this.attached) return;
     this.cancelTimer();
-    await this.run();
+    await this.requestRun();
   }
 
   // ───────────────────────── nội bộ ─────────────────────────
 
-  private async run(): Promise<void> {
+  private requestRun(): Promise<void> {
+    if (this.running) {
+      this.rerunRequested = true;
+      return this.running;
+    }
+    const loop = this.runUntilIdle().finally(() => {
+      this.running = null;
+    });
+    this.running = loop;
+    return loop;
+  }
+
+  private async runUntilIdle(): Promise<void> {
+    do {
+      this.rerunRequested = false;
+      await this.runOnce();
+    } while (this.rerunRequested && this.attached);
+  }
+
+  /** Hẹn giờ tới hạn: nếu đã có lượt đang chạy thì không chen thêm (lượt đó tự hẹn lại khi cần). */
+  private onTimer(): void {
     this.timer = null;
-    if (!this.attached || this.inFlight) return;
-    this.inFlight = true;
+    if (this.attached && !this.running) void this.requestRun();
+  }
+
+  private async runOnce(): Promise<void> {
+    if (!this.attached) return;
     this.setStatus('syncing');
     try {
       if (this.state.pendingReset) await this.performReset();
@@ -142,8 +195,6 @@ export class ProgressSync {
       this.setStatus('synced');
     } catch (err) {
       this.handleFailure(err);
-    } finally {
-      this.inFlight = false;
     }
   }
 
@@ -166,6 +217,13 @@ export class ProgressSync {
   private async pull(): Promise<void> {
     const snap = await this.deps.api.getProgress();
     this.needsPull = false;
+    if (this.state.pendingReset) {
+      // Người chơi bấm "Xoá tiến trình" lúc đang kéo: bản server là dữ liệu cũ, không được trộn lại vào máy.
+      this.state.epoch ??= snap.epoch;
+      this.persist();
+      this.rerunRequested = true;
+      return;
+    }
     const local = this.deps.save.data;
 
     if (snap.data === null) {
@@ -206,6 +264,13 @@ export class ProgressSync {
       return;
     }
     this.state.epoch = res.snapshot.epoch;
+    if (this.state.pendingReset) {
+      // "Xoá tiến trình" đến lúc PUT đang bay: phản hồi chứa tiến trình CŨ, không được trộn lại vào máy (sẽ hồi sinh).
+      // Lượt chạy lại ngay sau đây sẽ thực hiện lệnh xoá trên server.
+      this.persist();
+      this.rerunRequested = true;
+      return;
+    }
     const serverData = res.snapshot.data ?? this.deps.save.data;
     if (this.seq === sentSeq) {
       this.state.dirty = false;
@@ -250,7 +315,7 @@ export class ProgressSync {
     if (this.timer !== null || !this.attached) return;
     const sinceLast = this.deps.clock.now() - this.lastPushAt;
     const delay = delayMs ?? Math.max(this.timing.debounceMs, this.timing.minIntervalMs - sinceLast);
-    this.timer = this.deps.clock.setTimer(() => void this.run(), delay);
+    this.timer = this.deps.clock.setTimer(() => this.onTimer(), delay);
   }
 
   private cancelTimer(): void {

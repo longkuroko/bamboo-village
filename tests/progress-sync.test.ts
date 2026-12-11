@@ -281,3 +281,57 @@ describe('Khách và tách tài khoản', () => {
     expect(r.sync.currentStatus).toBe('idle');
   });
 });
+
+describe('reset/đăng xuất khi đang có lượt đồng bộ chạy dở (M3)', () => {
+  it('bấm "Xoá tiến trình" lúc PUT đang bay: phản hồi PUT cũ KHÔNG làm tiến trình cũ hồi sinh; server và máy cùng về trống', async () => {
+    await r.sync.attach('a@x.vn');
+    r.save.recordWin(1, 'normal', 3);
+    r.save.recordWin(2, 'normal', 3);
+    const putsBefore = r.server.puts;
+    r.server.holdPuts(); // mạng chậm: PUT đã tới server nhưng phản hồi chưa về
+    const flushing = r.sync.flush();
+    await settle();
+    expect(r.server.puts).toBe(putsBefore + 1);
+
+    r.save.reset(); // người chơi bấm Xoá tiến trình ngay lúc đó
+    r.server.releasePuts();
+    await flushing;
+    await settle();
+
+    expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.save.data.unlocked).toBe(1);
+    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.server.epoch).toBe(1);
+    // lần đẩy kế tiếp cũng không gộp ngược tiến trình cũ lên server
+    await r.clock.advance(T.minIntervalMs * 3);
+    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+  });
+
+  it('bấm "Xoá tiến trình" lúc đang kéo (GET): bản server cũ không được trộn vào máy', async () => {
+    r.server.data = { ...defaultSave(), unlocked: 3 };
+    r.server.data.stars.normal = [3, 2, 0, 0];
+    const attaching = r.sync.attach('a@x.vn');
+    r.save.reset(); // trước khi GET kịp trả về
+    await attaching;
+    await settle();
+    expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+  });
+
+  it('flush chờ lượt đang chạy xong rồi chạy tiếp phần phát sinh, không thoát sớm', async () => {
+    await r.sync.attach('a@x.vn');
+    r.save.recordWin(1, 'normal', 1);
+    r.server.holdPuts();
+    const first = r.sync.flush();
+    await settle();
+    r.save.recordWin(2, 'normal', 2); // đổi thêm lúc PUT đầu còn bay
+    let secondDone = false;
+    const second = r.sync.flush().then(() => { secondDone = true; });
+    await settle();
+    expect(secondDone).toBe(false); // phải chờ lượt đang chạy
+    r.server.releasePuts();
+    await Promise.all([first, second]);
+    expect(r.server.data?.stars.normal.slice(0, 2)).toEqual([1, 2]);
+    expect(r.sync.hasUnsynced).toBe(false);
+  });
+});

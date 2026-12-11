@@ -16,7 +16,25 @@ export interface SessionHooks {
   progressReplaced(reason: 'merged' | 'remote-reset'): void;
   /** thông báo ngắn cho người chơi (toast) */
   notice(message: string): void;
+  /**
+   * Bản lưu trên máy còn dữ liệu của tài khoản KHÁC (`previousOwner`) mà tài khoản mới vừa đăng nhập.
+   * Phải hỏi người chơi, không tự gộp: 'merge' = gộp vào tài khoản này; 'discard' = bỏ dữ liệu cũ, dùng bản trên server;
+   * 'cancel' = không đăng nhập (đăng xuất lại).
+   */
+  askForeignProgress(previousOwner: string): Promise<ForeignProgressChoice>;
 }
+
+export type ForeignProgressChoice = 'merge' | 'discard' | 'cancel';
+
+/** Kết quả đăng nhập/đăng ký: 'cancelled' khi người chơi từ chối ở câu hỏi dữ liệu của tài khoản khác. */
+export type EnterOutcome = 'entered' | 'cancelled';
+
+/**
+ * Kết quả đăng xuất. Chỉ `done` là đã thoát thật; hai kết quả kia KHÔNG đổi gì (vẫn đăng nhập):
+ * - `blocked-unsynced`: chọn xoá bản trên máy nhưng còn thay đổi chưa lên server (sẽ mất);
+ * - `server-unreachable`: chưa thu hồi được phiên phía server (mất mạng/lỗi): không giả vờ đã thoát.
+ */
+export type LogoutOutcome = 'done' | 'blocked-unsynced' | 'server-unreachable';
 
 export class AccountSession {
   private current: SessionState = { kind: 'guest' };
@@ -52,51 +70,68 @@ export class AccountSession {
   }
 
   /** Ném ApiError nếu sai; giao diện dịch mã lỗi ra tiếng Việt. */
-  async login(email: string, password: string): Promise<void> {
-    await this.enter((await this.api.login(email, password)).email);
+  async login(email: string, password: string): Promise<EnterOutcome> {
+    return this.enter((await this.api.login(email, password)).email);
   }
 
-  async register(email: string, password: string): Promise<void> {
-    await this.enter((await this.api.register(email, password)).email);
+  async register(email: string, password: string): Promise<EnterOutcome> {
+    return this.enter((await this.api.register(email, password)).email);
   }
 
   /**
-   * Đăng xuất. Tiến trình trên server KHÔNG bị xoá. `keepLocal=false`: xoá bản trên máy này
-   * (không đụng server). Cố đẩy nốt thay đổi chưa gửi trước khi rời phiên, lỗi thì bỏ qua.
+   * Đăng xuất. Tiến trình trên server KHÔNG bị xoá. `keepLocal=false`: xoá bản trên máy này (không đụng server).
+   * Chỉ đăng xuất phía máy khi server đã xác nhận thu hồi phiên (cookie không được sống sót trong khi giao diện báo "đã thoát").
    */
-  async logout(keepLocal: boolean): Promise<void> {
-    try {
-      await this.sync.flush();
-    } catch {
-      /* mất mạng: bản trên máy vẫn còn, lần sau đăng nhập sẽ hợp nhất */
-    }
+  async logout(keepLocal: boolean): Promise<LogoutOutcome> {
+    await this.sync.flush().catch(() => undefined); // chờ cả lượt đang chạy dở; lỗi mạng chỉ để lại cờ "chưa đẩy"
+    if (!keepLocal && this.sync.hasUnsynced) return 'blocked-unsynced';
     try {
       await this.api.logout();
     } catch (err) {
-      // Không thu hồi được phiên phía server (mất mạng) vẫn đăng xuất phía máy này; cookie sẽ tự hết hạn.
       if (!(err instanceof ApiError)) throw err;
+      if (err.code !== 'unauthenticated') return 'server-unreachable'; // phiên đã hết hạn thì coi như đã thoát
     }
-    this.sync.detach();
+    this.sync.detach(keepLocal);
     if (!keepLocal) this.save.replace(defaultSave());
     this.current = { kind: 'guest' };
     this.hooks.changed();
     if (!keepLocal) this.hooks.progressReplaced('merged');
+    return 'done';
   }
 
   /** Phiên hết hạn/bị thu hồi khi đang đồng bộ: về Khách, giữ nguyên bản trên máy. */
   expire(): void {
     if (this.current.kind !== 'user') return;
-    this.sync.detach();
+    this.sync.detach(true);
     this.current = { kind: 'guest' };
     this.hooks.changed();
     this.hooks.notice('Phiên đăng nhập đã hết hạn. Bạn đang chơi như Khách.');
   }
 
-  private async enter(email: string): Promise<void> {
+  private async enter(email: string): Promise<EnterOutcome> {
+    if (!(await this.settleForeignProgress(email))) return 'cancelled';
     this.current = { kind: 'user', email };
     this.hooks.changed();
     // Kéo + hợp nhất + đẩy phần thiếu. Lỗi ở đây không làm hỏng đăng nhập: ProgressSync tự thử lại.
     await this.sync.attach(email);
+    return 'entered';
+  }
+
+  /** Dữ liệu cũ trên máy của người khác: hỏi người chơi trước khi đụng vào. false = người chơi huỷ đăng nhập. */
+  private async settleForeignProgress(email: string): Promise<boolean> {
+    const previous = this.sync.foreignOwner(email);
+    if (previous === null) return true;
+    const choice = await this.hooks.askForeignProgress(previous);
+    if (choice === 'cancel') {
+      await this.api.logout().catch(() => undefined); // cố huỷ phiên vừa mở; không được thì lần mở game sau sẽ hỏi lại
+      return false;
+    }
+    if (choice === 'discard') {
+      this.save.replace(defaultSave());
+      this.sync.forgetLocalOwner();
+      this.hooks.progressReplaced('merged');
+    }
+    return true;
   }
 }
 

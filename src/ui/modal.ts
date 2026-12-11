@@ -7,6 +7,8 @@ export interface ModalSpec {
   modalClass?: string;
   /** dựng nội dung; trả phần tử nhận focus đầu tiên */
   build(close: () => void): { body: Node[]; focus: HTMLElement };
+  /** gọi khi người chơi đóng bằng phím Esc (không qua nút nào của hộp thoại) */
+  onEscape?: () => void;
 }
 
 const CLOSE_MS = 160;
@@ -27,7 +29,9 @@ export function openModal(root: HTMLElement, spec: ModalSpec): void {
   }, ...body);
   overlay.append(modal);
   overlay.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') close();
+    if (ev.key !== 'Escape') return;
+    close();
+    spec.onEscape?.();
   });
   root.append(overlay);
   // Focus nút ở cuối không được kéo hộp thoại cuộn xuống: luôn mở ở đầu nội dung.

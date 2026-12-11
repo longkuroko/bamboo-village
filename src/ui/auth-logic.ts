@@ -3,7 +3,7 @@
  * Tách riêng để test được trong môi trường node.
  */
 import type { ApiErrorCode } from '../core/account-api';
-import type { SessionState } from '../core/account-session';
+import type { LogoutOutcome, SessionState } from '../core/account-session';
 import type { SyncStatus } from '../core/progress-sync';
 import { AUTH_LIMITS } from '../data/account-config';
 
@@ -86,4 +86,16 @@ export function accountChip(state: SessionState, sync: SyncStatus): AccountChipV
   if (state.kind === 'guest') return { text: 'Đang chơi Khách · đăng nhập để lưu các màn đã mở', sync: 'guest' };
   const label = SYNC_LABEL[sync];
   return { text: `Đã đăng nhập: ${maskEmail(state.email)}${label ? ` · ${label}` : ''}`, sync };
+}
+
+/** Toast sau khi bấm Đăng xuất; hai kết quả không thoát được nói rõ vì sao và cách xử lý. */
+export function logoutNotice(outcome: LogoutOutcome, keepLocal: boolean): string {
+  switch (outcome) {
+    case 'done':
+      return keepLocal ? 'Đã đăng xuất. Tiến trình vẫn giữ trên máy này.' : 'Đã đăng xuất và xoá bản trên máy này.';
+    case 'blocked-unsynced':
+      return 'Còn thay đổi chưa lưu lên máy chủ nên chưa xoá bản trên máy được. Thử lại khi có mạng, hoặc chọn "Giữ trên máy này".';
+    case 'server-unreachable':
+      return 'Chưa đăng xuất được vì không liên lạc được máy chủ. Bạn vẫn đang đăng nhập, thử lại sau nhé.';
+  }
 }

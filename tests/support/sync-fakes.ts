@@ -67,6 +67,26 @@ export class FakeServer implements AccountApi {
   failNext = 0;
   loggedIn = false;
   accounts = new Map<string, string>();
+  /** khi đặt: phản hồi của PUT bị giữ lại tới khi gọi `releasePuts()` (server vẫn đã xử lý xong); mô phỏng mạng chậm */
+  private putGate: Promise<void> | null = null;
+  private openPutGate: (() => void) | null = null;
+
+  holdPuts(): void {
+    this.putGate = new Promise<void>((resolve) => {
+      this.openPutGate = resolve;
+    });
+  }
+  releasePuts(): void {
+    this.openPutGate?.();
+    this.putGate = null;
+    this.openPutGate = null;
+  }
+  /** mô phỏng đăng nhập sang một tài khoản khác trên server (dữ liệu/epoch của tài khoản đó) */
+  switchAccount(data: SaveData | null, epoch = 0): void {
+    this.data = data;
+    this.epoch = epoch;
+    this.rev = 0;
+  }
 
   private maybeFail(): void {
     if (this.failNext > 0) {
@@ -117,7 +137,9 @@ export class FakeServer implements AccountApi {
     if (req.epoch !== this.epoch) return { kind: 'stale_epoch', snapshot: this.snap() };
     this.data = mergeSaves(this.data ?? defaultSave(), req.data, { settingsFromIncoming: req.settingsDirty });
     this.rev += 1;
-    return { kind: 'ok', snapshot: this.snap() };
+    const result: ProgressResult = { kind: 'ok', snapshot: this.snap() };
+    if (this.putGate) await this.putGate;
+    return result;
   }
   async resetProgress(epoch: number): Promise<ProgressResult> {
     this.maybeFail();
