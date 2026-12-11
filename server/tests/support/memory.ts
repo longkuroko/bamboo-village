@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from '../../src/app';
 import { AuthService } from '../../src/auth/auth-service';
 import type { PasswordHasher } from '../../src/auth/password-hasher';
-import { EmailTakenError, SessionRecord, SessionRepository, UserRecord, UserRepository } from '../../src/auth/repositories';
+import { EmailTakenError, SessionRecord, SessionRepository, UserRecord, UserRepository, UsernameTakenError } from '../../src/auth/repositories';
 import { HmacTokenService } from '../../src/auth/token-service';
 import { MemoryRateLimiter, RateLimiter } from '../../src/http/rate-limit';
 import type { ProgressMutation, ProgressRepository, ProgressRow } from '../../src/progress/progress-repository';
@@ -26,27 +26,36 @@ export class MemoryUsers implements UserRepository {
   async findByEmail(email: string): Promise<UserRecord | null> {
     return this.rows.find((u) => u.email === email) ?? null;
   }
-  async create(email: string, passwordHash: string): Promise<UserRecord> {
+  async findByUsername(username: string): Promise<UserRecord | null> {
+    return this.rows.find((u) => u.username === username) ?? null;
+  }
+  async create(email: string, username: string | null, passwordHash: string): Promise<UserRecord> {
     if (this.rows.some((u) => u.email === email)) throw new EmailTakenError();
-    const u = { id: randomUUID(), email, passwordHash };
+    if (username !== null && this.rows.some((u) => u.username === username)) throw new UsernameTakenError();
+    const u = { id: randomUUID(), email, username, passwordHash };
     this.rows.push(u);
     return u;
+  }
+  async setUsername(userId: string, username: string): Promise<void> {
+    if (this.rows.some((u) => u.username === username && u.id !== userId)) throw new UsernameTakenError();
+    const u = this.rows.find((x) => x.id === userId);
+    if (u) u.username = username;
   }
 }
 
 export class MemorySessions implements SessionRepository {
-  readonly rows: { userId: string; email: string; hash: string; expiresAt: Date; seq: number }[] = [];
+  readonly rows: { userId: string; hash: string; expiresAt: Date; seq: number }[] = [];
   private seq = 0;
   constructor(private readonly users: MemoryUsers) {}
   async create(userId: string, tokenHash: Buffer, expiresAt: Date, maxPerUser: number): Promise<void> {
-    const email = this.users.rows.find((u) => u.id === userId)?.email ?? '';
-    this.rows.push({ userId, email, hash: tokenHash.toString('hex'), expiresAt, seq: this.seq++ });
+    this.rows.push({ userId, hash: tokenHash.toString('hex'), expiresAt, seq: this.seq++ });
     const mine = this.rows.filter((r) => r.userId === userId).sort((a, b) => b.seq - a.seq);
     for (const old of mine.slice(maxPerUser)) this.rows.splice(this.rows.indexOf(old), 1);
   }
   async findValid(tokenHash: Buffer, now: Date): Promise<SessionRecord | null> {
     const r = this.rows.find((s) => s.hash === tokenHash.toString('hex') && s.expiresAt > now);
-    return r ? { userId: r.userId, email: r.email } : null;
+    const user = r ? this.users.rows.find((u) => u.id === r.userId) : undefined;
+    return r && user ? { userId: r.userId, email: user.email, username: user.username } : null;
   }
   async deleteByTokenHash(tokenHash: Buffer): Promise<void> {
     const i = this.rows.findIndex((s) => s.hash === tokenHash.toString('hex'));

@@ -8,6 +8,7 @@ export const SESSION_COOKIE = 'ttlt_session';
 export interface SessionUser {
   userId: string;
   email: string;
+  username: string | null;
 }
 
 export type AppEnv = { Variables: { user: SessionUser } };

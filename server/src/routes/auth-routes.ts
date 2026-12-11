@@ -17,10 +17,12 @@ export interface AuthRouteDeps {
 
 const AUTH_STATUS: Record<AuthError['code'], 422 | 409 | 401> = {
   invalid_email: 422,
+  invalid_username: 422,
   password_too_short: 422,
   password_too_long: 422,
   invalid_password: 422,
   email_taken: 409,
+  username_taken: 409,
   invalid_credentials: 401,
 };
 
@@ -48,31 +50,34 @@ function loginThrottleKey(raw: unknown, ip: string): string {
   return id ? `id:${id.value}` : `invalid:${ip}`;
 }
 
-function credentials(raw: unknown): { email: unknown; password: unknown } {
+function bodyObject(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(422, 'invalid_body');
-  const o = raw as Record<string, unknown>;
-  return { email: o.email, password: o.password };
+  return raw as Record<string, unknown>;
 }
+
+/** Thông tin người dùng trả cho client: không có id/băm. `username` null = chưa đặt. */
+const publicUser = (u: { email: string; username: string | null }): { email: string; username: string | null } => ({ email: u.email, username: u.username });
 
 export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {
   const r = new Hono<AppEnv>();
 
   r.post('/register', async (c) => {
     throttle(deps.limits.register, clientIp(c, deps.trustProxy));
-    const { email, password } = credentials(await readJsonBody(c, AUTH_BODY_MAX_BYTES));
-    const session = await asHttpError(deps.auth.register(email, password));
+    const body = bodyObject(await readJsonBody(c, AUTH_BODY_MAX_BYTES));
+    const session = await asHttpError(deps.auth.register(body.email, body.password, body.username));
     writeSessionCookie(c, session, deps.cookie);
-    return c.json({ user: { email: session.user.email } }, 201);
+    return c.json({ user: publicUser(session.user) }, 201);
   });
 
   r.post('/login', async (c) => {
     const ip = clientIp(c, deps.trustProxy);
     throttle(deps.limits.loginByIp, ip);
-    const { email, password } = credentials(await readJsonBody(c, AUTH_BODY_MAX_BYTES));
-    throttle(deps.limits.loginByEmail, loginThrottleKey(email, ip));
-    const session = await asHttpError(deps.auth.login(email, password));
+    const body = bodyObject(await readJsonBody(c, AUTH_BODY_MAX_BYTES));
+    const identifier = body.identifier ?? body.email; // `email` giữ lại cho client cũ
+    throttle(deps.limits.loginByEmail, loginThrottleKey(identifier, ip));
+    const session = await asHttpError(deps.auth.login(identifier, body.password));
     writeSessionCookie(c, session, deps.cookie);
-    return c.json({ user: { email: session.user.email } });
+    return c.json({ user: publicUser(session.user) });
   });
 
   r.post('/logout', async (c) => {
@@ -82,7 +87,15 @@ export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {
     return c.body(null, 204);
   });
 
-  r.get('/me', requireUser(deps.auth), (c) => c.json({ user: { email: c.get('user').email } }));
+  r.get('/me', requireUser(deps.auth), (c) => c.json({ user: publicUser(c.get('user')) }));
+
+  r.post('/username', requireUser(deps.auth), async (c) => {
+    throttle(deps.limits.register, clientIp(c, deps.trustProxy));
+    const body = bodyObject(await readJsonBody(c, AUTH_BODY_MAX_BYTES));
+    const user = c.get('user');
+    const username = await asHttpError(deps.auth.setUsername(user.userId, body.username));
+    return c.json({ user: publicUser({ email: user.email, username }) });
+  });
 
   return r;
 }

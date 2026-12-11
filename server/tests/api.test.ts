@@ -44,7 +44,7 @@ describe('đăng ký / đăng nhập / đăng xuất', () => {
     expect(sc).not.toMatch(/Secure/i);
     expect(res.headers.get('cache-control')).toBe('no-store');
     const me = await rig.app.request('/api/v1/auth/me', { headers: { cookie: cookieOf(res) } });
-    expect(await me.json()).toEqual({ user: { email: 'nguoi@choi.vn' } });
+    expect(await me.json()).toEqual({ user: { email: 'nguoi@choi.vn', username: null } });
   });
 
   it('không lưu mật khẩu thô; email lưu chữ thường', async () => {
@@ -159,6 +159,116 @@ describe('đăng ký / đăng nhập / đăng xuất', () => {
     expect(all).not.toContain('bi-mat@x.com');
     expect(all).not.toContain('mat-khau');
     expect(all).not.toContain(cookie.split('=')[1]);
+  });
+});
+
+describe('đăng nhập bằng email HOẶC tên đăng nhập', () => {
+  const PW = 'mat-khau-dai-du';
+  const withUser = async (rig: TestRig, email = 'an@x.vn', username = 'An.Nguyen_9'): Promise<void> => {
+    const res = await post(rig, '/api/v1/auth/register', { email, username, password: PW });
+    expect(res.status).toBe(201);
+  };
+
+  it('đăng ký có tên đăng nhập: lưu dạng chuẩn hoá, /me trả về; không có tên thì null', async () => {
+    const rig = makeRig();
+    const res = await post(rig, '/api/v1/auth/register', { email: 'an@x.vn', username: ' An.Nguyen_9 ', password: PW });
+    expect(await res.json()).toEqual({ user: { email: 'an@x.vn', username: 'an.nguyen_9' } });
+    expect(rig.users.rows[0].username).toBe('an.nguyen_9');
+    const me = await rig.app.request('/api/v1/auth/me', { headers: { cookie: cookieOf(res) } });
+    expect(await me.json()).toEqual({ user: { email: 'an@x.vn', username: 'an.nguyen_9' } });
+    for (const empty of [undefined, null, '']) {
+      const r2 = await post(rig, '/api/v1/auth/register', { email: `k${String(empty)}@x.vn`, username: empty, password: PW });
+      expect(r2.status).toBe(201);
+    }
+  });
+
+  it('đăng nhập bằng tên (không phân biệt hoa thường/Unicode) và bằng email đều vào được cùng một tài khoản', async () => {
+    const rig = makeRig();
+    await withUser(rig);
+    for (const identifier of ['an.nguyen_9', 'AN.NGUYEN_9', ' An.Nguyen_9 ', '\uFF21n.nguyen_9', 'an@x.vn', 'AN@X.VN']) {
+      const res = await post(rig, '/api/v1/auth/login', { identifier, password: PW });
+      expect(res.status, identifier).toBe(200);
+      expect((await res.json() as { user: { email: string } }).user.email).toBe('an@x.vn');
+    }
+    // trường `email` cũ vẫn dùng được
+    expect((await post(rig, '/api/v1/auth/login', { email: 'an@x.vn', password: PW })).status).toBe(200);
+  });
+
+  it('không lộ định danh có tồn tại hay không: phản hồi y hệt và đều băm đúng một lần', async () => {
+    const rig = makeRig();
+    await withUser(rig);
+    const wrongPw = await post(rig, '/api/v1/auth/login', { identifier: 'an.nguyen_9', password: 'sai-mat-khau-1' });
+    const wrongPwEmail = await post(rig, '/api/v1/auth/login', { identifier: 'an@x.vn', password: 'sai-mat-khau-1' });
+    await post(rig, '/api/v1/auth/login', { identifier: 'khoi.dong', password: 'sai-mat-khau-1' }); // lần đầu còn tính băm giả
+    const before = rig.hasher.calls;
+    const noUser = await post(rig, '/api/v1/auth/login', { identifier: 'khong.ai_co', password: 'sai-mat-khau-1' });
+    expect(rig.hasher.calls - before).toBe(1);
+    const noEmail = await post(rig, '/api/v1/auth/login', { identifier: 'khong@ai.co', password: 'sai-mat-khau-1' });
+    const garbage = await post(rig, '/api/v1/auth/login', { identifier: 'a', password: 'sai-mat-khau-1' });
+    const bodies = await Promise.all([wrongPw, wrongPwEmail, noUser, noEmail, garbage].map(async (r) => [r.status, await r.text()]));
+    for (const b of bodies) expect(b).toEqual([401, bodies[0][1]]);
+  });
+
+  it('giới hạn tốc độ tính theo định danh ĐÃ chuẩn hoá: tên và biến thể của nó dùng chung một bộ đếm', async () => {
+    const rig = makeRig({ limits: { loginByEmail: new MemoryRateLimiter({ limit: 2, windowMs: 60_000 }) } });
+    await withUser(rig);
+    const st: number[] = [];
+    for (const identifier of ['an.nguyen_9', 'AN.nguyen_9', '\uFF41n.nguyen_9', 'An.Nguyen_9']) {
+      st.push((await post(rig, '/api/v1/auth/login', { identifier, password: 'sai-mat-khau-1' })).status);
+    }
+    expect(st).toEqual([401, 401, 429, 429]);
+  });
+
+  it('đăng ký trùng tên (khác hoa thường) → 409 username_taken; trùng email vẫn 409 email_taken; tên sai dạng → 422', async () => {
+    const rig = makeRig();
+    await withUser(rig);
+    const dupName = await post(rig, '/api/v1/auth/register', { email: 'khac@x.vn', username: 'AN.NGUYEN_9', password: PW });
+    expect(dupName.status).toBe(409);
+    expect(await dupName.json()).toEqual({ error: 'username_taken' });
+    const dupMail = await post(rig, '/api/v1/auth/register', { email: 'AN@x.vn', username: 'ten.moi', password: PW });
+    expect(dupMail.status).toBe(409);
+    expect(await dupMail.json()).toEqual({ error: 'email_taken' });
+    for (const bad of ['ab', 'a'.repeat(21), 'co@at', 'có dấu', 'a b c', 7, {}]) {
+      const res = await post(rig, '/api/v1/auth/register', { email: 'z@x.vn', username: bad, password: PW });
+      expect(res.status, JSON.stringify(bad)).toBe(422);
+      expect(await res.json()).toEqual({ error: 'invalid_username' });
+    }
+    expect(rig.users.rows).toHaveLength(1);
+  });
+
+  it('tên đăng nhập không thể trùng khoá với email: có @ luôn là email', async () => {
+    const rig = makeRig();
+    await withUser(rig, 'an@x.vn', 'bob');
+    // đặt username trông giống email của người khác bị từ chối ngay ở bước kiểm dạng
+    const res = await post(rig, '/api/v1/auth/register', { email: 'bob@x.vn', username: 'an@x.vn', password: PW });
+    expect(res.status).toBe(422);
+    // 'bob' là tên đăng nhập, không phải email: không đăng nhập được bằng "bob@..." của người khác
+    expect((await post(rig, '/api/v1/auth/login', { identifier: 'bob@x.vn', password: PW })).status).toBe(401);
+  });
+
+  it('tài khoản cũ (chưa có tên) đăng nhập bằng email, rồi đặt tên đăng nhập sau', async () => {
+    const rig = makeRig();
+    const cookie = await signUp(rig, 'cu@x.vn');
+    expect(rig.users.rows[0].username).toBeNull();
+    const unauth = await post(rig, '/api/v1/auth/username', { username: 'ten.moi' });
+    expect(unauth.status).toBe(401);
+    const set = await post(rig, '/api/v1/auth/username', { username: ' Ten.Moi ' }, cookie);
+    expect(set.status).toBe(200);
+    expect(await set.json()).toEqual({ user: { email: 'cu@x.vn', username: 'ten.moi' } });
+    const login = await post(rig, '/api/v1/auth/login', { identifier: 'TEN.MOI', password: 'mat-khau-dai-du' });
+    expect(login.status).toBe(200);
+  });
+
+  it('đặt tên: sai dạng → 422, trùng người khác → 409, giữ nguyên tên của chính mình → 200', async () => {
+    const rig = makeRig();
+    await withUser(rig, 'an@x.vn', 'an_1');
+    const cookie = await signUp(rig, 'be@x.vn');
+    expect((await post(rig, '/api/v1/auth/username', { username: 'x' }, cookie)).status).toBe(422);
+    const taken = await post(rig, '/api/v1/auth/username', { username: 'AN_1' }, cookie);
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toEqual({ error: 'username_taken' });
+    expect((await post(rig, '/api/v1/auth/username', { username: 'be_1' }, cookie)).status).toBe(200);
+    expect((await post(rig, '/api/v1/auth/username', { username: 'be_1' }, cookie)).status).toBe(200);
   });
 });
 

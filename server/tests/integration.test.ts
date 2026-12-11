@@ -45,9 +45,14 @@ run('api thật qua nginx + Postgres', () => {
 
   it('đăng ký → /me → đăng xuất → đăng nhập lại; trùng email 409; sai mật khẩu 401', async () => {
     const email = newEmail();
-    const reg = await call('POST', '/api/v1/auth/register', { email, password: PASSWORD });
+    const username = `kt_${randomUUID().slice(0, 8)}`;
+    const reg = await call('POST', '/api/v1/auth/register', { email, username, password: PASSWORD });
     expect(reg.status).toBe(201);
     expect(reg.cookie).toMatch(/^ttlt_session=/);
+    // tên đăng nhập: duy nhất không phân biệt hoa thường (ràng buộc UNIQUE thật trong Postgres), đăng nhập bằng tên được
+    const dup = await call('POST', '/api/v1/auth/register', { email: newEmail(), username: username.toUpperCase(), password: PASSWORD });
+    expect(dup).toMatchObject({ status: 409, body: { error: 'username_taken' } });
+    expect((await call('POST', '/api/v1/auth/login', { identifier: username.toUpperCase(), password: PASSWORD })).status).toBe(200);
     expect((await call('GET', '/api/v1/auth/me', undefined, reg.cookie)).body.user.email).toBe(email);
     expect((await call('POST', '/api/v1/auth/register', { email: email.toUpperCase(), password: PASSWORD })).status).toBe(409);
     expect((await call('POST', '/api/v1/auth/logout', {}, reg.cookie)).status).toBe(204);
