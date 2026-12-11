@@ -52,6 +52,29 @@ function coverage(i: number, path: number[], range: number): number {
   return n;
 }
 
+/** Các điểm trên đường bay thẳng của Ma trơi (cửa rừng → tâm đình), cách nhau 0.5 ô. */
+function flightPoints(g: Game): [number, number][] {
+  const c = g.grid.shrineCenter;
+  const out: [number, number][] = [];
+  for (const gt of g.grid.gates) {
+    const sx = gt.x + 0.5;
+    const sy = gt.y + 0.5;
+    const n = Math.ceil(Math.hypot(c.x - sx, c.y - sy) / 0.5);
+    for (let k = 0; k <= n; k++) out.push([sx + ((c.x - sx) * k) / n - 0.5, sy + ((c.y - sy) * k) / n - 0.5]);
+  }
+  return out;
+}
+
+function airCoverage(i: number, pts: [number, number][], range: number): number {
+  let n = 0;
+  for (const [px, py] of pts) if (Math.hypot(px - tx(i), py - ty(i)) <= range) n++;
+  return n;
+}
+
+function hasWisps(g: Game): boolean {
+  return g.level.waves.some((w) => w.some((grp) => grp.kind === 'wisp'));
+}
+
 function distToPath(i: number, path: number[]): number {
   let best = Infinity;
   for (const p of path) best = Math.min(best, Math.abs(tx(p) - tx(i)) + Math.abs(ty(p) - ty(i)));
@@ -154,6 +177,7 @@ function goodBuild(g: Game, st: GoodState): void {
     const kind = GOOD_PLAN[Math.min(count, GOOD_PLAN.length - 1)];
     if (count >= GOOD_PLAN.length * 2 || g.bamboo < buildCost(kind)) return;
     const path = pathTiles(g);
+    const air = kind === 'archer' && hasWisps(g) ? flightPoints(g) : [];
     const range = kind === 'drum' ? 2.5 : TOWERS[kind].levels[0].range;
     let best = -1;
     let bestScore = 0;
@@ -162,7 +186,7 @@ function goodBuild(g: Game, st: GoodState): void {
       if (kind === 'drum') {
         score = towers(g).filter((s) => Math.hypot(s.x - tx(i), s.y - ty(i)) <= range).length * 10;
       } else {
-        score = coverage(i, path, range) + Math.random() * 0.3;
+        score = coverage(i, path, range) + airCoverage(i, air, range) * 0.6 + Math.random() * 0.3;
       }
       if (score > bestScore) {
         bestScore = score;
