@@ -60,6 +60,10 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit: 0,
       chunkSizeWarningLimit: 600,
     },
+    // Dev: /api cùng origin với trang (cookie phiên dùng được); trong docker compose đặt API_PROXY_TARGET=http://api:8787.
+    server: {
+      proxy: { '/api': { target: env.API_PROXY_TARGET || 'http://127.0.0.1:8787' } },
+    },
     test,
   };
 });

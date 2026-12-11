@@ -46,48 +46,58 @@ npm run check:art  # bảng dung lượng ảnh minh hoạ, báo lỗi khi vư�
 ART_SRC=<thư mục PNG gốc> npm run make-art   # PNG gốc → WebP/JPG đúng cỡ, xoá dấu sao ✦, đặt vào public/
 ```
 
-### Chạy bằng Docker
+### Chạy bằng Docker (game + API + PostgreSQL)
 
-Cần Docker Desktop (hoặc Docker Engine + Compose v2) và `make`. Gồm: `web` (game, nginx không root), `db` (PostgreSQL 16), `web-dev` (Vite, profile `dev`).
+Cần Docker Desktop (hoặc Docker Engine + Compose v2) và `make`. Gồm: `web` (game, nginx không root), `api` (đăng nhập + đồng bộ tiến trình, Node + Hono), `migrate` (chạy một lần trước `api`), `db` (PostgreSQL 16), `web-dev` (Vite, profile `dev`).
 
-> **Game v1.0 chưa dùng database.** Postgres được chuẩn bị sẵn cho tài khoản/đồng bộ tiến trình ở bản sau; `db/init/01-schema.sql` chỉ tạo schema rỗng `app`, chưa có bảng nghiệp vụ nào (chưa có thiết kế). Tiến trình vẫn lưu trong `localStorage` của trình duyệt.
+Chơi **Khách** không cần tài khoản (tiến trình lưu trong trình duyệt). **Đăng nhập** (email + mật khẩu) để tiến trình các màn đã mở khoá được lưu trên server và tự nạp lại ở lần sau hoặc trên thiết bị khác.
 
 Lần đầu:
 
 ```bash
-make env              # tạo .env từ .env.example (không ghi đè nếu đã có)
-# mở .env, ĐỔI POSTGRES_PASSWORD (và tên DB/user nếu muốn). Không commit .env.
-make up               # build + chạy web và db ở nền
+cp .env.example .env     # hoặc: make env
+# Mở .env và ĐỔI cả 4 giá trị "DOI-TRUOC-KHI-DUNG" (Makefile từ chối chạy nếu còn giá trị mẫu). Lệnh sinh giá trị:
+#   POSTGRES_PASSWORD, API_DB_PASSWORD, MIGRATOR_DB_PASSWORD:  openssl rand -hex 24
+#   AUTH_SECRET:                                               openssl rand -hex 32
+# Không commit .env.
+make up                  # hoặc: docker compose up -d --build web api db
 ```
+
+Mở http://localhost:8080 → menu chính → **Đăng nhập** → tab **Đăng ký**. `make up` tự chạy `migrate` (tạo vai trò + bảng) rồi mới bật `api`; chạy lại bao nhiêu lần cũng an toàn.
 
 | Lệnh | Tác dụng |
 |---|---|
-| `make up` | Build và chạy `web` + `db` (từ lần sau chỉ cần lệnh này) |
+| `make up` | Build và chạy `web` + `api` + `db` (và `migrate` một lần). Từ lần sau chỉ cần lệnh này |
 | `make down` | Dừng và gỡ container, **giữ** dữ liệu Postgres |
 | `make logs` | Xem log (Ctrl+C để thoát) |
-| `make dev` | Máy chủ Vite có mount mã nguồn, sửa code thấy ngay |
-| `make psql` | Mở `psql` trong container `db` |
-| `make reset-db` | **Xoá sạch** dữ liệu Postgres rồi tạo lại (hỏi xác nhận) |
+| `make dev` | Máy chủ Vite có mount mã nguồn, `/api` được proxy sang `api` |
+| `make psql` | Mở `psql` trong container `db` (kiểm kết nối Postgres, xem bảng `\dt auth.*` `\dt app.*`) |
+| `make db-migrate` | Chạy lại `migrate` thủ công |
+| `make reset-db` | **Xoá sạch** dữ liệu Postgres (gồm tài khoản) rồi tạo lại (hỏi xác nhận); sau đó `make up` |
 
 Cổng (đổi trong `.env`):
 
 | Dịch vụ | Địa chỉ | Biến |
 |---|---|---|
-| Game (bản build, nginx) | http://localhost:8080 | `WEB_PORT` |
+| Game (bản build, nginx; `/api/` được proxy sang `api` cùng origin) | http://localhost:8080 | `WEB_PORT` |
 | Game (dev, `make dev`) | http://localhost:5173 | `DEV_PORT` |
 | PostgreSQL | `127.0.0.1:5432` (chỉ máy này, không lộ ra mạng) | `POSTGRES_PORT` |
+| `api` | không mở ra máy chủ; chỉ truy cập qua `/api/` của web | — |
 
 Mặc định `web` cũng chỉ nghe `127.0.0.1`; muốn thử bằng điện thoại cùng mạng LAN, đặt `WEB_BIND_ADDR=0.0.0.0`.
 
-Nối Postgres bằng công cụ trên máy (DBeaver, TablePlus, `psql`…): host `127.0.0.1`, cổng `POSTGRES_PORT`, DB/user/mật khẩu theo `.env`. Chuỗi nối: `postgresql://<user>:<mật khẩu>@127.0.0.1:5432/<db>`. Từ container khác trong cùng compose dùng host `db`, cổng 5432.
+Kiểm Postgres đã kết nối: `make psql` rồi `\dt auth.*` (phải thấy `user`, `session`), hoặc `curl http://localhost:8080/api/v1/health` (trả `{"status":"ok"}` khi `api` nói chuyện được với DB). Nối bằng công cụ trên máy (DBeaver, TablePlus, `psql`…): host `127.0.0.1`, cổng `POSTGRES_PORT`, DB `POSTGRES_DB`, user `POSTGRES_USER`, mật khẩu `POSTGRES_PASSWORD` (superuser, chỉ để quản trị). `api` dùng vai trò riêng `ttlt_api` (không superuser, không DDL); `migrate` dùng `ttlt_migrator`. Từ container khác trong compose dùng host `db`, cổng 5432.
 
 Ghi chú:
 
-- Script trong `db/init/` chỉ chạy **một lần**, khi volume dữ liệu còn trống. Sửa script xong muốn áp dụng lại: `make reset-db`.
+- Script trong `db/init/` chỉ chạy **một lần**, khi volume dữ liệu còn trống (chỉ tạo schema `app`). Bảng và vai trò đi qua `db/migrations/` + dịch vụ `migrate` (SQL thuần, chỉ tiến; sửa sai = thêm file migration mới, không sửa file đã chạy).
 - Dữ liệu nằm trong volume Docker tên `ttlt-pgdata`, còn nguyên sau `make down`. Xoá hẳn: `make reset-db`, hoặc `docker compose down` rồi `docker volume rm ttlt-pgdata`. **Không khôi phục được.**
 - Đổi `package.json`/`package-lock.json` khi đang dùng `make dev`: `docker compose --profile dev down` rồi `docker volume rm ttlt-dev-node-modules` và chạy lại `make dev` để cài lại thư viện.
 - `SITE_URL` (canonical/og:url) có thể truyền khi build: `docker compose build --build-arg SITE_URL=https://… web`.
-- Đổi `POSTGRES_PASSWORD` sau khi volume đã tạo **không** đổi mật khẩu đã lưu trong DB; dùng `make reset-db` (mất dữ liệu) hoặc `ALTER USER` trong `psql`.
+- Đổi `API_DB_PASSWORD`/`MIGRATOR_DB_PASSWORD` sau khi volume đã tạo: `make up` chạy lại `migrate`, nó đặt lại mật khẩu hai vai trò `ttlt_*` theo `.env`. Riêng mật khẩu superuser `POSTGRES_PASSWORD` không đổi theo (dùng `ALTER USER` trong `psql` hoặc `make reset-db`).
+- Đổi `AUTH_SECRET` = mọi người đang đăng nhập bị đăng xuất (tiến trình trên server không mất).
+- Chưa có: xác minh email, quên mật khẩu, xoá tài khoản (`REQUIRE_EMAIL_VERIFICATION` phải là `false`). Đây là bản chạy local.
+- Chỉ server `api`: `cd server && npm ci && npm test` (test không cần Postgres).
 
 ### Ảnh minh hoạ ngoài (V1-ART)
 
