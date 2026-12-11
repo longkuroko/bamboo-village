@@ -15,6 +15,13 @@ const W = GAME.cols * T;
 const H = GAME.rows * T;
 const TAU = Math.PI * 2;
 
+/** V1-FIX-01: ban đêm quái vẽ to thêm 15% và có viền ánh trăng (chỉ phần vẽ; vùng trúng đạn giữ nguyên). */
+const NIGHT_ENEMY_SCALE = 0.15;
+/** Viền sáng ánh trăng: sáng hơn #A9C6E8 một chút; độ dày theo px CSS. */
+const NIGHT_RIM_COLOR = '#C6DAF2';
+const NIGHT_RIM_CSS_PX = 2.5;
+const RIM_DIRS = Array.from({ length: 8 }, (_, k) => [Math.cos((k / 8) * TAU), Math.sin((k / 8) * TAU)] as const);
+
 export interface ViewState {
   hover: { x: number; y: number } | null;
   build: BuildKind | null;
@@ -37,6 +44,17 @@ export class Renderer {
   private glowWarm = makeGlow('rgba(255,170,70,0.9)');
   private glowCyan = makeGlow('rgba(120,240,225,0.9)');
   private glowWisp = makeGlow('rgba(140,255,235,0.8)', 64);
+  /** lớp viền ánh trăng (kích thước như canvas chính), vẽ đè sau lớp ánh sáng */
+  private rim: HTMLCanvasElement;
+  private rctx: Ctx;
+  /** canvas phụ dùng lại cho từng quái: sprite và mặt nạ viền */
+  private spr: HTMLCanvasElement;
+  private sctx: Ctx;
+  private mask: HTMLCanvasElement;
+  private mctx: Ctx;
+  private rimOn = false;
+  private rimAlpha = 0;
+  private dpr = 1;
   cssW = 0;
   cssH = 0;
 
@@ -48,6 +66,12 @@ export class Renderer {
     this.light.width = W / 4;
     this.light.height = H / 4;
     this.lctx = this.light.getContext('2d')!;
+    this.rim = document.createElement('canvas');
+    this.rctx = this.rim.getContext('2d')!;
+    this.spr = document.createElement('canvas');
+    this.sctx = this.spr.getContext('2d')!;
+    this.mask = document.createElement('canvas');
+    this.mctx = this.mask.getContext('2d')!;
   }
 
   /** Kích thước CSS của canvas; xử lý devicePixelRatio để nét trên Retina. */
@@ -65,6 +89,11 @@ export class Renderer {
       this.bgFor = null;
     }
     this.scale = bw / W;
+    this.dpr = cssW > 0 ? bw / cssW : 1;
+    if (this.rim.width !== bw || this.rim.height !== bh) {
+      this.rim.width = bw;
+      this.rim.height = bh;
+    }
   }
 
   /** Toạ độ client → ô lưới. */
@@ -102,6 +131,9 @@ export class Renderer {
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     const t = game.time;
     const rt = view.realTime;
+    this.rimAlpha = Math.min(1, game.night);
+    this.rimOn = this.rimAlpha > 0.01;
+    if (this.rimOn) this.rctx.clearRect(0, 0, this.rim.width, this.rim.height);
 
     this.drawDecals(game);
     this.drawAuras(game, rt);
@@ -143,6 +175,14 @@ export class Renderer {
     this.drawProjectiles(game);
     this.drawParticles(game);
     this.drawLighting(game, rt);
+    if (this.rimOn) {
+      // viền vẽ sau lớp ánh sáng để không bị làm tối
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = this.rimAlpha;
+      ctx.drawImage(this.rim, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    }
 
     // Lớp giao diện trên canvas (luôn rõ cả ban đêm)
     if (view.paths) this.drawPaths(view.paths, rt, game.night);
@@ -184,6 +224,7 @@ export class Renderer {
     let y = (e.y + e.oy) * T;
     let alpha = 1;
     let sc = e.kind === 'rat' || e.kind === 'tiger' || e.kind === 'lizard' ? 1.15 : 1;
+    sc *= 1 + NIGHT_ENEMY_SCALE * this.rimAlpha;
     if (e.spawnT < 0.35) alpha = e.spawnT / 0.35;
     if (e.dead) {
       const k = Math.min(1, e.deathT / 0.45);
@@ -201,28 +242,98 @@ export class Renderer {
       x += (Math.random() - 0.5) * 2;
       y += (Math.random() - 0.5) * 2;
     }
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    if (sc !== 1) {
-      ctx.translate(x, y);
-      ctx.scale(sc, sc);
-      ctx.translate(-x, -y);
+    const paint = (c: Ctx, glow: boolean): void => {
+      c.save();
+      c.globalAlpha = alpha;
+      if (sc !== 1) {
+        c.translate(x, y);
+        c.scale(sc, sc);
+        c.translate(-x, -y);
+      }
+      const bob = Math.abs(Math.sin(e.walk * 2)) * 1.5;
+      switch (e.kind) {
+        case 'rat': drawRat(c, x, y - bob, e.angle, e.walk, flash); break;
+        case 'tiger': drawTiger(c, x, y - bob, e.angle, e.walk, flash); break;
+        case 'lizard': drawLizard(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
+        case 'wisp': drawWisp(c, x, y, t + e.id, flash, glow ? this.glowWisp : null); break;
+        case 'snake': drawSnake(c, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
+        case 'boss': drawBoss(c, e.trail, T, t, flash); break;
+      }
+      if (e.burnT > 0 && !e.def.burnImmune && !e.dead) this.drawBurn(c, x, y, t + e.id);
+      c.restore();
+    };
+    if (!this.rimOn || e.dead) {
+      paint(ctx, true);
+      return;
     }
-    const bob = Math.abs(Math.sin(e.walk * 2)) * 1.5;
-    switch (e.kind) {
-      case 'rat': drawRat(ctx, x, y - bob, e.angle, e.walk, flash); break;
-      case 'tiger': drawTiger(ctx, x, y - bob, e.angle, e.walk, flash); break;
-      case 'lizard': drawLizard(ctx, x, y - bob * 0.5, e.angle, e.walk, flash); break;
-      case 'wisp': drawWisp(ctx, x, y, t + e.id, flash, this.glowWisp); break;
-      case 'snake': drawSnake(ctx, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
-      case 'boss': drawBoss(ctx, e.trail, T, t, flash); break;
+    // Ban đêm: vẽ quái vào canvas phụ → dán lên cảnh → dựng viền ánh trăng từ hình bóng của nó
+    const [bx0, by0, bx1, by1] = this.enemyBox(e, x, y, sc);
+    const rimPx = Math.max(2, Math.ceil(NIGHT_RIM_CSS_PX * this.dpr));
+    const k = this.scale;
+    const dx0 = Math.floor(bx0 * k) - rimPx - 1;
+    const dy0 = Math.floor(by0 * k) - rimPx - 1;
+    const w = Math.ceil((bx1 - bx0) * k) + rimPx * 2 + 2;
+    const hgt = Math.ceil((by1 - by0) * k) + rimPx * 2 + 2;
+    for (const cv of [this.spr, this.mask]) {
+      if (cv.width < w) cv.width = w;
+      if (cv.height < hgt) cv.height = hgt;
     }
-    if (e.burnT > 0 && !e.def.burnImmune && !e.dead) this.drawBurn(x, y, t + e.id);
-    ctx.restore();
+    const sx = this.sctx;
+    sx.setTransform(1, 0, 0, 1, 0, 0);
+    sx.clearRect(0, 0, w, hgt);
+    sx.setTransform(k, 0, 0, k, -dx0, -dy0);
+    paint(sx, false);
+    if (e.kind === 'wisp') paint(ctx, true);
+    else {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.spr, 0, 0, w, hgt, dx0, dy0, w, hgt);
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+    }
+    const m = this.mctx;
+    m.setTransform(1, 0, 0, 1, 0, 0);
+    m.globalCompositeOperation = 'source-over';
+    m.clearRect(0, 0, w, hgt);
+    for (const [cx, cy] of RIM_DIRS) m.drawImage(this.spr, 0, 0, w, hgt, cx * rimPx, cy * rimPx, w, hgt);
+    m.globalCompositeOperation = 'source-in';
+    m.fillStyle = NIGHT_RIM_COLOR;
+    m.fillRect(0, 0, w, hgt);
+    m.globalCompositeOperation = 'destination-out';
+    m.drawImage(this.spr, 0, 0, w, hgt, 0, 0, w, hgt);
+    m.globalCompositeOperation = 'source-over';
+    this.rctx.drawImage(this.mask, 0, 0, w, hgt, dx0, dy0, w, hgt);
   }
 
-  private drawBurn(x: number, y: number, t: number): void {
-    const ctx = this.ctx;
+  /** Khung bao (toạ độ thế giới, px) của hình quái — để cắt canvas phụ khi dựng viền. */
+  private enemyBox(e: Enemy, x: number, y: number, sc: number): [number, number, number, number] {
+    let x0 = x;
+    let y0 = y;
+    let x1 = x;
+    let y1 = y;
+    let margin = e.kind === 'tiger' ? 48 : e.kind === 'wisp' ? 30 : 40;
+    if (e.kind === 'snake' || e.kind === 'boss') {
+      const n = Math.min(e.trail.length / 2, e.kind === 'boss' ? 26 : 12);
+      const ox = e.kind === 'snake' ? e.ox : 0;
+      const oy = e.kind === 'snake' ? e.oy : 0;
+      for (let i = 0; i < n; i++) {
+        const px = (e.trail[i * 2] + ox) * T;
+        const py = (e.trail[i * 2 + 1] + oy) * T;
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+      }
+      margin = e.kind === 'boss' ? 44 : 18;
+    } else if (e.kind === 'wisp') {
+      y0 -= 20;
+    }
+    // co giãn quanh (x, y) như lúc vẽ
+    return [
+      x + (x0 - margin - x) * sc, y + (y0 - margin - y) * sc,
+      x + (x1 + margin - x) * sc, y + (y1 + margin - y) * sc,
+    ];
+  }
+
+  private drawBurn(ctx: Ctx, x: number, y: number, t: number): void {
     for (let k = 0; k < 2; k++) {
       const fx = x + (k ? 6 : -5);
       const fy = y - 6 - k * 3;
