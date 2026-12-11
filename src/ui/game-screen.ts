@@ -1,4 +1,6 @@
+import { art } from '../art';
 import { audio } from '../core/audio';
+import type { EnemyCardKey } from '../core/save';
 import { GAME, SKILL_MO, SKILL_TRAU } from '../data/config';
 import { DIFFICULTIES, Difficulty } from '../data/difficulty';
 import { ENEMIES, EnemyKind } from '../data/enemies';
@@ -10,6 +12,7 @@ import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
 import { idx } from '../game/grid';
 import { Renderer, ViewState, renderIcon } from '../game/render';
 import { ICON, button, h, setText, toggleClass } from './dom';
+import { EnemyIntroCards } from './enemy-card';
 import { escapeAction } from './keys';
 import { Tutorial, TutorialSignal } from './tutorial';
 
@@ -24,6 +27,8 @@ export interface GameHost {
   levelStarted(level: number, difficulty: Difficulty): void;
   tutorialSeen(): boolean;
   markTutorialSeen(): void;
+  enemyCardSeen(kind: EnemyCardKey): boolean;
+  markEnemyCardSeen(kind: EnemyCardKey): void;
 }
 
 const STEP = 1 / GAME.tickRate;
@@ -82,6 +87,7 @@ export class GameScreen {
   private pauseMuteBtn: HTMLButtonElement;
   private resultOverlay: HTMLElement;
   private floatLayer: HTMLElement;
+  private enemyCards: EnemyIntroCards;
 
   // Trạng thái
   private build: BuildKind | null = null;
@@ -180,8 +186,16 @@ export class GameScreen {
     this.banner = h('div', { class: 'banner' });
     this.info = h('div', { class: 'info-panel panel hidden' });
     this.floatLayer = h('div', { class: 'float-layer' });
+    this.enemyCards = new EnemyIntroCards({
+      art,
+      // loại quái mới (Rắn độc) có thể chưa có trong EnemyKind của bản commit; renderIcon tự dự phòng theo kind
+      fallbackIcon: (k) => iconUrl(k as EnemyKind, 96),
+      isSeen: (k) => this.host.enemyCardSeen(k),
+      markSeen: (k) => this.host.markEnemyCardSeen(k),
+      canShow: () => this.tutorial === null,
+    });
     this.frameEl = h('div', { class: 'board-frame' }, this.canvas);
-    this.board = h('main', { class: 'board' }, this.frameEl, this.bossBar, this.banner, this.info, this.floatLayer);
+    this.board = h('main', { class: 'board' }, this.frameEl, this.bossBar, this.banner, this.info, this.floatLayer, this.enemyCards.el);
     this.tooltip = h('div', { class: 'tooltip panel hidden', role: 'tooltip' });
 
     // Lớp phủ tạm dừng
@@ -221,6 +235,8 @@ export class GameScreen {
     const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
     this.tutorial?.destroy();
     this.tutorial = null;
+    this.enemyCards.reset();
+    this.enemyCards.prepare(def.waves.flat().map((x) => x.kind));
     this.game = new Game(def, difficulty);
     this.host.levelStarted(def.id, difficulty);
     // V1-DIFF-04: nhãn độ khó trên HUD; không đổi được giữa trận
@@ -264,6 +280,7 @@ export class GameScreen {
   leave(): void {
     this.tutorial?.destroy();
     this.tutorial = null;
+    this.enemyCards.reset();
     this.hideTooltip();
     this.paused = true;
   }
@@ -327,6 +344,7 @@ export class GameScreen {
     const g = this.game;
     if (!g) return;
     this.realTime += dt;
+    this.enemyCards.tick(dt);
     const frozen = this.paused || (this.tutorial?.freezes ?? false);
     if (!frozen) {
       this.acc += Math.min(dt, 0.1);
@@ -521,6 +539,7 @@ export class GameScreen {
         audio.play('wave');
         audio.setMood('night');
         const def = g.level.waves[e.wave - 1];
+        this.enemyCards.offer(def.map((x) => x.kind));
         const names = def.map((x) => ENEMIES[x.kind].shortName).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
         const last = e.wave === g.totalWaves;
         this.showBanner(`Đợt ${e.wave}/${g.totalWaves}`, last ? `Đợt cuối — ${names}` : names, 'night');

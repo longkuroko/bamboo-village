@@ -1068,6 +1068,60 @@ img {
   touch-action: none;
 }
 
+/* Thẻ giới thiệu quái lần đầu (V1-ENM-04): góc trên phải bàn chơi, cạnh nút đợt, không chặn thao tác */
+.enemy-card-layer {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  right: 10px;
+  width: min(320px, 46vw);
+  pointer-events: none;
+}
+.enemy-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  pointer-events: auto;
+  animation: rise 0.35s var(--ease-pop) both;
+}
+.enemy-portrait {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 0 0 0 2px var(--red);
+}
+.enemy-portrait-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.enemy-portrait-img.icon {
+  object-fit: contain;
+  padding: 8px;
+}
+.enemy-card-text {
+  min-width: 0;
+  font: 500 13px/1.35 var(--font-ui);
+}
+.enemy-card-name {
+  display: block;
+  font: 800 15px var(--font-ui);
+  margin-bottom: 2px;
+}
+.enemy-card-text p {
+  margin: 0 0 4px;
+}
+.enemy-card-tip span {
+  font-weight: 800;
+  color: var(--red-dark);
+}
+
 .boss-bar {
   position: absolute;
   z-index: 3;

@@ -15,6 +15,10 @@ export const STORY_KEYS = ['intro', 'level1', 'level2', 'level3', 'level4', 'end
 export type StoryKey = (typeof STORY_KEYS)[number];
 export const HINT_KEYS = ['trau', 'boss'] as const;
 export type HintKey = (typeof HINT_KEYS)[number];
+/** Loại quái có thẻ giới thiệu lần đầu (V1-ENM-04); boss có giới thiệu riêng. Lợn lòi thêm khi H8 giữ. */
+export const ENEMY_CARD_KEYS = ['rat', 'wisp', 'tiger', 'lizard', 'venom'] as const;
+export type EnemyCardKey = (typeof ENEMY_CARD_KEYS)[number];
+export const isEnemyCardKey = (k: string): k is EnemyCardKey => (ENEMY_CARD_KEYS as readonly string[]).includes(k);
 
 export type PerDifficulty<T> = Record<Difficulty, T>;
 
@@ -32,6 +36,8 @@ export interface SaveData {
   tutorialSeen: boolean;
   storySeen: Record<StoryKey, boolean>;
   hintsSeen: Record<HintKey, boolean>;
+  /** đã xem thẻ giới thiệu từng loại quái (V1-ENM-04) */
+  enemyCardsSeen: Record<EnemyCardKey, boolean>;
   /** số lần bắt đầu mỗi màn [độ khó][màn-1] (tham số `attempt` analytics) */
   attempts: PerDifficulty<number[]>;
 }
@@ -65,6 +71,7 @@ export function defaultSave(): SaveData {
     tutorialSeen: false,
     storySeen: flags(STORY_KEYS),
     hintsSeen: flags(HINT_KEYS),
+    enemyCardsSeen: flags(ENEMY_CARD_KEYS),
     attempts: perDiff(zeros),
   };
 }
@@ -143,6 +150,7 @@ export function validateV2(raw: unknown): SaveData | null {
     d.tutorialSeen = bool(raw.tutorialSeen, d.tutorialSeen);
     flagSet(raw.storySeen, d.storySeen);
     flagSet(raw.hintsSeen, d.hintsSeen);
+    flagSet(raw.enemyCardsSeen, d.enemyCardsSeen);
   } catch (e) {
     if (e instanceof Invalid) return null;
     throw e;
@@ -272,12 +280,18 @@ export class SaveStore {
     this.persist();
   }
 
-  /** Debug: đặt lại mọi cờ "đã xem" (hướng dẫn, truyện, gợi ý). */
+  setEnemyCardSeen(k: EnemyCardKey): void {
+    this.data.enemyCardsSeen[k] = true;
+    this.persist();
+  }
+
+  /** Debug: đặt lại mọi cờ "đã xem" (hướng dẫn, truyện, gợi ý, thẻ quái). */
   resetSeenFlags(): void {
     const d = defaultSave();
     this.data.tutorialSeen = false;
     this.data.storySeen = d.storySeen;
     this.data.hintsSeen = d.hintsSeen;
+    this.data.enemyCardsSeen = d.enemyCardsSeen;
     this.persist();
   }
 

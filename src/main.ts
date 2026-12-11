@@ -57,6 +57,8 @@ class App {
       },
       tutorialSeen: () => this.save.data.tutorialSeen,
       markTutorialSeen: () => this.save.setTutorialSeen(),
+      enemyCardSeen: (k) => this.save.data.enemyCardsSeen[k],
+      markEnemyCardSeen: (k) => this.save.setEnemyCardSeen(k),
     });
 
     this.levelCards = h('div', { class: 'level-cards' });
