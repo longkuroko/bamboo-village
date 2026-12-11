@@ -30,6 +30,8 @@ export interface ViewState {
   paths: number[][] | null;
   tutorialTile: { x: number; y: number } | null;
   realTime: number;
+  /** vòng chọn vùng Gọi trâu theo con trỏ (ô, bán kính ô) */
+  skillTarget?: { x: number; y: number; r: number } | null;
 }
 
 export class Renderer {
@@ -188,6 +190,7 @@ export class Renderer {
     if (view.paths) this.drawPaths(view.paths, rt, game.night);
     this.drawBars(game);
     this.drawPlacement(game, view, rt);
+    if (view.skillTarget) this.drawSkillTarget(view.skillTarget, rt);
     if (view.selected) this.drawSelection(game, view.selected, rt);
     if (view.tutorialTile) this.drawTutorialTile(view.tutorialTile, rt);
     this.drawTexts(game);
@@ -778,6 +781,32 @@ export class Renderer {
       if (s.kind !== 'wall' || s.hp >= s.maxHp) continue;
       bar(ctx, s.x * T + 10, s.y * T - 6, T - 20, 6, s.hp / s.maxHp, PAL.gold);
     }
+  }
+
+  /** Vòng vùng tác dụng Gọi trâu (lớp giao diện canvas). */
+  private drawSkillTarget(st: { x: number; y: number; r: number }, rt: number): void {
+    const ctx = this.ctx;
+    const cx = st.x * T + T / 2;
+    const cy = st.y * T + T / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, st.r * T, 0, TAU);
+    ctx.fillStyle = 'rgba(227,167,47,0.16)';
+    ctx.fill();
+    ctx.setLineDash([10, 7]);
+    ctx.lineDashOffset = -rt * 30;
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(42,31,23,0.75)';
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(243,203,107,0.95)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, TAU);
+    ctx.fillStyle = 'rgba(243,203,107,0.95)';
+    ctx.fill();
+    ctx.restore();
   }
 
   private drawPlacement(game: Game, view: ViewState, rt: number): void {

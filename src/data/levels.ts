@@ -24,6 +24,8 @@ export interface LevelDef {
   hpMul: number;
   map: string[];
   waves: WaveGroup[][];
+  /** kỹ năng có ở màn này ngoài Gõ mõ (V1-SKL-01: Gọi trâu ở Màn 3, 4) */
+  skills?: { trau?: boolean };
   /** ô gợi ý cho hướng dẫn (chỉ Màn 1) */
   tutorial?: { towerTile: [number, number]; wallTile: [number, number] };
 }
@@ -100,6 +102,7 @@ export const LEVELS: LevelDef[] = [
     terrainSeed: 5,
     name: 'Cánh đồng khô',
     subtitle: 'Hai cửa rừng · 6 đợt',
+    skills: { trau: true },
     startBamboo: 300,
     hpMul: 1.2,
     map: [
@@ -131,6 +134,7 @@ export const LEVELS: LevelDef[] = [
     terrainSeed: 3,
     name: 'Gò đình',
     subtitle: 'Hai cửa rừng · 8 đợt · Boss',
+    skills: { trau: true },
     startBamboo: 350,
     hpMul: 1.25,
     map: [

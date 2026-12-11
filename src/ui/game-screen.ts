@@ -1,5 +1,5 @@
 import { audio } from '../core/audio';
-import { GAME, SKILL_MO } from '../data/config';
+import { GAME, SKILL_MO, SKILL_TRAU } from '../data/config';
 import { DIFFICULTIES, Difficulty } from '../data/difficulty';
 import { ENEMIES, EnemyKind } from '../data/enemies';
 import { LEVELS } from '../data/levels';
@@ -67,6 +67,9 @@ export class GameScreen {
   private moBtn: HTMLButtonElement;
   private moFan: HTMLElement;
   private moTime: HTMLElement;
+  private trauBtn: HTMLButtonElement;
+  private trauFan: HTMLElement;
+  private trauTime: HTMLElement;
   private speedBtn: HTMLButtonElement;
   private pauseBtn: HTMLButtonElement;
   private buildItems = new Map<BuildKind, HTMLButtonElement>();
@@ -82,6 +85,8 @@ export class GameScreen {
 
   // Trạng thái
   private build: BuildKind | null = null;
+  /** đang chọn vùng cho Gọi trâu (V1-SKL-02) */
+  private targeting = false;
   private hover: { x: number; y: number } | null = null;
   private check: PlaceCheck | null = null;
   private selected: Structure | null = null;
@@ -121,6 +126,14 @@ export class GameScreen {
     this.moBtn = button('', 'hud-btn mo-btn', () => this.useMo(), { title: `${SKILL_MO.name} (Q)`, 'aria-label': SKILL_MO.name });
     this.moBtn.append(h('img', { src: iconUrl('mo'), alt: '' }), this.moFan, this.moTime, h('span', { class: 'key-hint' }, 'Q'));
 
+    this.trauFan = h('span', { class: 'mo-fan' });
+    this.trauTime = h('span', { class: 'mo-time' });
+    this.trauBtn = button('', 'hud-btn mo-btn trau-btn hidden', () => this.toggleTrau(), {
+      title: `${SKILL_TRAU.name} (${SKILL_TRAU.key.toUpperCase()})`, 'aria-label': SKILL_TRAU.name,
+    });
+    this.trauBtn.append(h('span', { class: 'skill-svg', html: ICON.buffalo }), this.trauFan, this.trauTime,
+      h('span', { class: 'key-hint' }, SKILL_TRAU.key.toUpperCase()));
+
     this.waveLabel = h('span', { class: 'wave-label' });
     this.waveSub = h('span', { class: 'wave-sub' });
     this.waveIcons = h('span', { class: 'wave-icons' });
@@ -133,7 +146,7 @@ export class GameScreen {
     const top = this.hudTop = h('header', { class: 'hud-top' },
       h('div', { class: 'hud-group' }, this.hpPill, this.bambooPill, wavePill),
       this.levelName,
-      h('div', { class: 'hud-group hud-right' }, this.moBtn, this.waveBtn, this.speedBtn, this.pauseBtn),
+      h('div', { class: 'hud-group hud-right' }, this.moBtn, this.trauBtn, this.waveBtn, this.speedBtn, this.pauseBtn),
     );
 
     // Thanh xây dựng
@@ -215,10 +228,12 @@ export class GameScreen {
     this.diffTag.className = `pill-diff diff-${difficulty}`;
     this.game.on((e) => this.onGameEvent(e));
     this.build = null;
+    this.targeting = false;
     this.hover = null;
     this.check = null;
     this.selected = null;
     this.speed = 1;
+    toggleClass(this.trauBtn, 'hidden', !this.game.hasTrau);
     this.acc = 0;
     this.resultShown = false;
     this.overT = 0;
@@ -342,6 +357,7 @@ export class GameScreen {
       paths: this.currentPaths(),
       tutorialTile: this.tutorial?.tile ?? null,
       realTime: this.realTime,
+      skillTarget: this.targeting && this.hover ? { x: this.hover.x, y: this.hover.y, r: SKILL_TRAU.radius } : null,
     };
     this.renderer.draw(g, view);
     this.updateHud();
@@ -426,6 +442,20 @@ export class GameScreen {
     toggleClass(this.moBtn, 'active', g.moActive > 0);
     toggleClass(this.moBtn, 'cooling', cd > 0);
 
+    // Gọi trâu (V1-SKL-01, 06)
+    if (g.hasTrau) {
+      const tcd = g.trauCd;
+      this.trauFan.style.setProperty('--cd', `${(tcd / SKILL_TRAU.cooldownSec) * 360}deg`);
+      setText(this.trauTime, tcd > 0 ? `${Math.ceil(tcd)}` : '');
+      const trauReady = g.canUseTrau() && !this.paused;
+      if (this.targeting && !trauReady) this.targeting = false;
+      this.trauBtn.setAttribute('aria-disabled', String(!trauReady));
+      this.trauBtn.setAttribute('aria-pressed', String(this.targeting));
+      toggleClass(this.trauBtn, 'ready', trauReady && !this.targeting);
+      toggleClass(this.trauBtn, 'active', this.targeting);
+      toggleClass(this.trauBtn, 'cooling', tcd > 0);
+    }
+
     // Tốc độ / tạm dừng
     const sp = this.speedBtn.querySelector('span')!;
     setText(sp, `x${this.speed}`);
@@ -483,6 +513,7 @@ export class GameScreen {
       case 'wallBreak': audio.play('wallBreak'); break;
       case 'shrineHit': audio.play('shrine'); break;
       case 'mo': audio.play('mo'); break;
+      case 'trau': audio.play('mo'); break;
       case 'wallsChanged':
         this.wallsVersion++;
         break;
@@ -590,6 +621,29 @@ export class GameScreen {
     }
   }
 
+  /** Bấm nút Gọi trâu / phím W: vào hoặc huỷ chế độ chọn vùng (V1-SKL-02). */
+  private toggleTrau(): void {
+    const g = this.game;
+    if (!g || this.paused || g.isOver || !g.hasTrau) return;
+    if (this.targeting) {
+      this.cancelTarget();
+      return;
+    }
+    if (!g.canUseTrau()) {
+      if (g.phase === 'day') this.host.toast('Chỉ gọi trâu được khi đêm xuống');
+      else audio.play('deny');
+      return;
+    }
+    this.cancelBuild();
+    this.hideInfo();
+    this.targeting = true;
+    audio.play('click');
+  }
+
+  cancelTarget(): void {
+    this.targeting = false;
+  }
+
   toggleSpeed(): void {
     if (!this.game || this.game.isOver) return;
     this.speed = this.speed === 1 ? 2 : 1;
@@ -607,6 +661,7 @@ export class GameScreen {
     this.acc = 0;
     if (p) {
       this.cancelBuild();
+      this.cancelTarget();
       this.hideInfo();
       this.hideTooltip();
     }
@@ -636,6 +691,7 @@ export class GameScreen {
       return;
     }
     this.hideInfo();
+    this.cancelTarget();
     if (this.build === kind) {
       this.cancelBuild();
       return;
@@ -675,6 +731,12 @@ export class GameScreen {
   private tap(x: number, y: number, touch: boolean): void {
     const g = this.game;
     if (!g || this.paused || g.isOver) return;
+    if (this.targeting) {
+      this.targeting = false;
+      if (touch) this.hover = null;
+      if (!g.useTrau(x, y)) audio.play('deny');
+      return;
+    }
     if (this.build) {
       this.tryPlace(x, y, touch);
       return;
@@ -887,6 +949,7 @@ export class GameScreen {
     c.addEventListener('pointerdown', (ev) => {
       if (ev.button === 2) {
         this.cancelBuild();
+        this.cancelTarget();
         return;
       }
       this.pointerStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
@@ -902,6 +965,7 @@ export class GameScreen {
     c.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       this.cancelBuild();
+      this.cancelTarget();
     });
   }
 
@@ -914,11 +978,12 @@ export class GameScreen {
       const act = escapeAction({
         resultShown: this.resultShown,
         building: this.build !== null,
-        targeting: false,
+        targeting: this.targeting,
         infoOpen: this.selected !== null,
         repeat: ev.repeat,
       });
       if (act === 'cancelBuild') this.cancelBuild();
+      else if (act === 'cancelTarget') this.cancelTarget();
       else if (act === 'closeInfo') this.hideInfo();
       else if (act === 'togglePause') this.togglePause();
       return true;
@@ -935,6 +1000,10 @@ export class GameScreen {
     }
     if (k === 'q') {
       this.useMo();
+      return true;
+    }
+    if (k === SKILL_TRAU.key) {
+      if (this.game?.hasTrau) this.toggleTrau();
       return true;
     }
     const n = Number(k);

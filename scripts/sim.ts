@@ -7,7 +7,7 @@
  * In bảng markdown: tỉ lệ thắng, phân bố sao, đợt thua phổ biến, so với khung Bảng B.
  * MVP còn Math.random → kết quả là tỉ lệ trung bình, không tất định (RNG có seed → v1.1).
  */
-import { SKILL_MO } from '../src/data/config';
+import { SKILL_MO, SKILL_TRAU } from '../src/data/config';
 import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty } from '../src/data/difficulty';
 import { LEVELS, LevelDef } from '../src/data/levels';
 import { BuildKind, TOWERS, TowerKind, buildCost, isTowerKind } from '../src/data/towers';
@@ -201,6 +201,20 @@ function goodSkills(g: Game): void {
   if (g.phase !== 'night') return;
   const alive = g.aliveCount();
   if (g.canUseMo() && (alive >= 10 || g.boss)) g.useMo();
+  if (g.canUseTrau()) {
+    // Gọi trâu vào chỗ đông quái đất nhất (≥ 5 con trong vùng), ưu tiên quái gần đình
+    const r2 = SKILL_TRAU.radius * SKILL_TRAU.radius;
+    const ground = g.enemies.filter((e) => !e.dead && !e.def.flying && e.kind !== 'boss' && e.state === 'move');
+    let best: { x: number; y: number; n: number } | null = null;
+    for (const c of ground) {
+      const cx = Math.floor(c.x);
+      const cy = Math.floor(c.y);
+      let n = 0;
+      for (const e of ground) if ((e.x + e.ox - cx - 0.5) ** 2 + (e.y + e.oy - cy - 0.5) ** 2 <= r2) n++;
+      if (!best || n > best.n) best = { x: cx, y: cy, n };
+    }
+    if (best && best.n >= 5) g.useTrau(best.x, best.y);
+  }
 }
 
 // ───────────────────────── Chạy một lượt ─────────────────────────
@@ -262,7 +276,7 @@ function main(): void {
   }
   const t0 = Date.now();
   const lines: string[] = [];
-  lines.push(`Mô phỏng ${runs} lượt/ô (bot dùng Gõ mõ, hồi chiêu ${SKILL_MO.cooldownSec} s)`);
+  lines.push(`Mô phỏng ${runs} lượt/ô (bot Khá dùng Gõ mõ ${SKILL_MO.cooldownSec} s, Gọi trâu ${SKILL_TRAU.cooldownSec} s ở màn có kỹ năng)`);
   lines.push('');
   lines.push('| Màn | Độ khó | Bot | Thắng | Khung Bảng B | Sao (1★/2★/3★) | Máu đình TB khi thắng | Đợt thua phổ biến |');
   lines.push('|---|---|---|---|---|---|---|---|');

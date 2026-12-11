@@ -749,6 +749,21 @@ img {
   width: 40px;
   height: 40px;
 }
+.skill-svg {
+  display: grid;
+  place-items: center;
+}
+.skill-svg svg {
+  width: 40px;
+  height: 40px;
+}
+.mo-btn[aria-disabled='true'] .skill-svg svg {
+  filter: grayscale(0.7);
+  opacity: 0.7;
+}
+.trau-btn.hidden {
+  display: none;
+}
 .mo-btn[aria-disabled='true'] img {
   filter: grayscale(0.7);
   opacity: 0.7;
@@ -1690,7 +1705,8 @@ img {
     width: 46px;
     height: 46px;
   }
-  .mo-btn img {
+  .mo-btn img,
+  .skill-svg svg {
     width: 34px;
     height: 34px;
   }

@@ -22,6 +22,26 @@ export const SKILL_MO = {
   cooldownSec: 45,
 } as const;
 
+/** Kỹ năng Gọi trâu (V1-SKL-10, Bảng K). Màn có kỹ năng: cờ `skills.trau` trong dữ liệu màn. */
+export const SKILL_TRAU = {
+  name: 'Gọi trâu',
+  key: 'w',
+  /** bán kính vùng tác dụng (ô) */
+  radius: 2.0,
+  /** dame mỗi quái đất (trừ giáp như đòn thường) */
+  damage: 20,
+  /** đẩy lùi tối đa (ô) theo đoạn đường quái đã đi */
+  pushTiles: 3,
+  /** tốc độ trượt lùi (ô/giây) — ≤ 0.5 s cho 3 ô */
+  slideSpeed: 6,
+  /** choáng sau khi bị đẩy (giây) */
+  stunSec: 1.0,
+  /** boss: không đẩy/choáng, chỉ chậm */
+  bossSlowMul: 0.5,
+  bossSlowSec: 3,
+  cooldownSec: 40,
+} as const;
+
 /** Khoảng cách giữa hai con quái cùng nhóm khi xuất hiện (giây). */
 export const SPAWN_GAP: Record<string, number> = {
   rat: 0.5,
