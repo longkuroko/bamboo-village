@@ -25,7 +25,17 @@ export type ProgressOutcome =
   /** `epoch` client gửi lỗi thời (nơi khác đã xoá tiến trình): trả bản server, client bỏ dữ liệu cục bộ */
   | { kind: 'stale_epoch'; snapshot: ProgressSnapshot };
 
-const dataOf = (row: ProgressRow): SaveData => joinSave(row.progress, row.settings) ?? defaultSave();
+/** Dòng tiến trình trong DB không qua được kiểm tra (hỏng/luật đổi): báo lỗi chứ không âm thầm ghi đè bằng bản mặc định. */
+export class CorruptProgressError extends Error {}
+
+const isBlank = (v: unknown): boolean => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0;
+
+function dataOf(row: ProgressRow): SaveData {
+  const data = joinSave(row.progress, row.settings);
+  if (data) return data;
+  if (isBlank(row.progress) && isBlank(row.settings)) return defaultSave(); // dòng vừa được tạo, chưa có gì
+  throw new CorruptProgressError('dòng tiến trình trong DB không hợp lệ');
+}
 
 function snapshotOf(row: ProgressRow, data: SaveData, rev = row.rev): ProgressSnapshot {
   return { schemaVersion: PROGRESS_SCHEMA_VERSION, epoch: row.epoch, rev, data, updatedAt: row.updatedAt.toISOString() };

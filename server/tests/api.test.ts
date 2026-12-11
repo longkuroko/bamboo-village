@@ -286,6 +286,28 @@ describe('lỗi DB tạm thời', () => {
   });
 });
 
+describe('dòng tiến trình hỏng trong DB (m4)', () => {
+  it('GET/PUT báo lỗi 500 và KHÔNG ghi đè dòng hỏng bằng bản mặc định', async () => {
+    const rig = makeRig();
+    const cookie = await signUp(rig);
+    const userId = rig.users.rows[0].id;
+    const corrupt = { epoch: 0, rev: 5, progress: { unlocked: 'không phải số' }, settings: { difficulty: 'x' }, updatedAt: new Date() };
+    rig.progress.rows.set(userId, corrupt);
+    expect((await rig.app.request('/api/v1/progress', { headers: { cookie } })).status).toBe(500);
+    const put = await putProgress(rig, cookie, { schemaVersion: 2, epoch: 0, settingsDirty: false, data: defaultSave() });
+    expect(put.status).toBe(500);
+    expect(rig.progress.rows.get(userId)).toBe(corrupt); // nguyên vẹn, cùng đối tượng
+  });
+
+  it('dòng mới tạo (rỗng) vẫn dùng bình thường như tài khoản chưa có tiến trình', async () => {
+    const rig = makeRig();
+    const cookie = await signUp(rig);
+    rig.progress.rows.set(rig.users.rows[0].id, { epoch: 0, rev: 0, progress: {}, settings: {}, updatedAt: new Date() });
+    const res = await putProgress(rig, cookie, { schemaVersion: 2, epoch: 0, settingsDirty: false, data: withStars([3, 0, 0, 0]) });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe('bảo vệ request', () => {
   it('CSRF: Origin lạ hoặc cross-site bị 403; cùng origin và không có Origin thì qua', async () => {
     const rig = makeRig();

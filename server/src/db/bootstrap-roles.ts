@@ -19,6 +19,10 @@ export async function bootstrapRoles(admin: Client, cfg: MigrateConfig): Promise
   const api = id(cfg.api.user);
   const db = id(cfg.database);
 
+  // Câu CREATE/ALTER ROLE chứa mật khẩu: nếu lỗi, Postgres mặc định ghi nguyên câu lệnh vào log. Tắt cho phiên này.
+  await q("SET log_statement = 'none'");
+  await q("SET log_min_error_statement = 'panic'");
+
   for (const role of [
     { name: cfg.migrator.user, pw: cfg.migrator.password, extra: '' },
     { name: cfg.api.user, pw: cfg.api.password, extra: ' CONNECTION LIMIT 15' },
@@ -27,6 +31,9 @@ export async function bootstrapRoles(admin: Client, cfg: MigrateConfig): Promise
     const verb = exists.rowCount ? 'ALTER' : 'CREATE';
     await q(`${verb} ROLE ${id(role.name)} LOGIN PASSWORD ${lit(role.pw)} NOSUPERUSER NOCREATEDB NOCREATEROLE${role.extra}`);
   }
+
+  await q('RESET log_statement');
+  await q('RESET log_min_error_statement');
 
   // Giới hạn chống truy vấn/giao dịch treo cho role ứng dụng.
   await q(`ALTER ROLE ${api} SET statement_timeout = '5s'`);

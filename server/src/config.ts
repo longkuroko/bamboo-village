@@ -82,7 +82,8 @@ export function loadApiConfig(env: Env): ApiConfig {
     cookieSecure: boolOf(env, 'COOKIE_SECURE', false),
     sessionTtlDays: intOf(env, 'SESSION_TTL_DAYS', 30, 1, 365),
     maxSessionsPerUser: intOf(env, 'MAX_SESSIONS_PER_USER', 10, 1, 100),
-    trustProxy: boolOf(env, 'TRUST_PROXY', true),
+    // Mặc định TẮT: chỉ tin X-Real-IP khi có proxy tin cậy phía trước đặt nó (docker-compose bật tường minh cho nginx).
+    trustProxy: boolOf(env, 'TRUST_PROXY', false),
     extraOrigins: (env.EXTRA_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     passwordHashConcurrency: intOf(env, 'PASSWORD_HASH_CONCURRENCY', 2, 1, 8),
   };

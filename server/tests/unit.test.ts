@@ -120,6 +120,8 @@ describe('cấu hình', () => {
     expect(c.cookieSecure).toBe(false);
     expect(c.db.host).toBe('db');
     expect(c.maxSessionsPerUser).toBe(10);
+    expect(c.trustProxy).toBe(false); // không tin X-Real-IP trừ khi được bật tường minh (m2)
+    expect(loadApiConfig({ ...base, TRUST_PROXY: 'true' }).trustProxy).toBe(true);
   });
   it('từ chối giá trị mẫu, secret ngắn, REQUIRE_EMAIL_VERIFICATION=true', () => {
     expect(() => loadApiConfig({ ...base, AUTH_SECRET: 'DOI-TRUOC-KHI-DUNG' })).toThrow(ConfigError);
