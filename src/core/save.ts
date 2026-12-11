@@ -43,6 +43,8 @@ export interface SaveData {
   enemyCardsSeen: Record<EnemyCardKey, boolean>;
   /** số lần bắt đầu mỗi màn [độ khó][màn-1] (tham số `attempt` analytics) */
   attempts: PerDifficulty<number[]>;
+  /** đã gợi ý "Chơi ở Dễ" ở màn nào [màn-1] (V1-GPL-06): mỗi màn chỉ một lần */
+  easySuggested: boolean[];
 }
 
 export interface SaveDataV1 {
@@ -77,6 +79,7 @@ export function defaultSave(): SaveData {
     hintsSeen: flags(HINT_KEYS),
     enemyCardsSeen: flags(ENEMY_CARD_KEYS),
     attempts: perDiff(zeros),
+    easySuggested: new Array<boolean>(LEVEL_COUNT).fill(false),
   };
 }
 
@@ -159,6 +162,11 @@ export function validateV2(raw: unknown): SaveData | null {
     flagSet(raw.storySeen, d.storySeen);
     flagSet(raw.hintsSeen, d.hintsSeen);
     flagSet(raw.enemyCardsSeen, d.enemyCardsSeen);
+    if (raw.easySuggested !== undefined) {
+      const v = raw.easySuggested;
+      if (!Array.isArray(v) || v.length !== LEVEL_COUNT || !v.every((b) => typeof b === 'boolean')) throw new Invalid();
+      d.easySuggested = [...(v as boolean[])];
+    }
   } catch (e) {
     if (e instanceof Invalid) return null;
     throw e;
@@ -263,6 +271,12 @@ export class SaveStore {
     return arr[level - 1];
   }
 
+  /** Đánh dấu đã gợi ý "Chơi ở Dễ" cho màn (1-based). */
+  markEasySuggested(level: number): void {
+    this.data.easySuggested[level - 1] = true;
+    this.persist();
+  }
+
   setDifficulty(d: Difficulty): void {
     this.data.difficulty = d;
     this.persist();
@@ -305,6 +319,7 @@ export class SaveStore {
     this.data.storySeen = d.storySeen;
     this.data.hintsSeen = d.hintsSeen;
     this.data.enemyCardsSeen = d.enemyCardsSeen;
+    this.data.easySuggested = d.easySuggested;
     this.persist();
   }
 

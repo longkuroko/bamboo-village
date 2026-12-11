@@ -35,6 +35,10 @@ export interface GameHost {
   isMuted(): boolean;
   toast(msg: string): void;
   recordWin(level: number, difficulty: Difficulty, stars: number): void;
+  /** ghi một lần thua; true = nên gợi ý "Chơi ở Dễ" lần này (V1-GPL-06) */
+  recordLoss(level: number, difficulty: Difficulty): boolean;
+  /** đổi độ khó đã chọn sang Dễ và chơi lại màn */
+  playEasy(level: number): void;
   levelStarted(level: number, difficulty: Difficulty): void;
   tutorialSeen(): boolean;
   markTutorialSeen(): void;
@@ -597,6 +601,7 @@ export class GameScreen {
       levelName: g.level.name,
       shrineHp: g.shrineHp,
       isLastLevel: g.level.id >= LEVELS.length,
+      suggestEasy: g.phase === 'lost' && this.host.recordLoss(g.level.id, g.difficulty),
       summary: FEATURES.resultStats && this.stats
         ? buildResultSummary({ won: g.phase === 'won', stars: g.stars, shrineHp: g.shrineHp, hasTrau: g.hasTrau }, this.stats)
         : null,
@@ -605,6 +610,7 @@ export class GameScreen {
       goMenu: () => this.host.goMenu(),
       nextLevel: () => this.host.startLevel(g.level.id + 1),
       goLevels: () => this.host.goLevels(),
+      playEasy: () => this.host.playEasy(g.level.id),
     }));
     this.resultOverlay.classList.remove('hidden');
   }

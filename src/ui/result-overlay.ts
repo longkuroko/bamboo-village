@@ -13,6 +13,8 @@ export interface ResultView {
   isLastLevel: boolean;
   /** số liệu + lý do sao + mẹo (V1-GPL-05); thiếu → màn kết như MVP */
   summary?: ResultSummary | null;
+  /** thua 2 lần liền ở Thường, chưa gợi ý màn này (V1-GPL-06) */
+  suggestEasy?: boolean;
 }
 
 export interface ResultActions {
@@ -20,8 +22,12 @@ export interface ResultActions {
   goMenu(): void;
   nextLevel(): void;
   goLevels(): void;
+  playEasy(): void;
 }
 
+/** Chữ gợi ý Dễ (V1-GPL-06); chủ nhân duyệt cùng file truyện. */
+const EASY_SUGGEST_TEXT = 'Màn này hơi khó? Thử độ Dễ: quái yếu hơn, nhiều tre hơn.';
+const EASY_BUTTON_TEXT = 'Chơi ở Dễ';
 const STAR_SLOTS = 3;
 const STAR_DELAY_START = 0.25;
 const STAR_DELAY_STEP = 0.35;
@@ -71,8 +77,10 @@ export function buildResultModal(v: ResultView, a: ResultActions): HTMLElement {
       h('h2', { class: 'modal-title' }, 'Đình làng thất thủ'),
       h('p', { class: 'modal-sub' }, 'Quái đã tràn vào sân đình. Dựng lại luỹ tre và thử thêm lần nữa!'),
       ...(v.summary ? [summaryBlock(v.summary)] : []),
+      ...(v.suggestEasy ? [h('p', { class: 'result-easy' }, EASY_SUGGEST_TEXT)] : []),
       h('div', { class: 'modal-actions' },
         button(`${ICON.replay}<span>Chơi lại</span>`, 'primary', () => a.restart()),
+        ...(v.suggestEasy ? [button(`<span>${EASY_BUTTON_TEXT}</span>`, 'secondary', () => a.playEasy())] : []),
         button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => a.goLevels()),
       ),
     );

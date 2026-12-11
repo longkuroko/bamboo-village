@@ -13,6 +13,8 @@ export const FEATURES = {
   menuScene: true,
   /** H11 — tắt: màn Thắng/Thua như MVP, không số liệu (V1-GPL-05) */
   resultStats: true,
+  /** H16 — tắt: không gợi ý "Chơi ở Dễ" sau khi thua (V1-GPL-06) */
+  easySuggest: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURES;

@@ -16,6 +16,7 @@ import { GameScreen } from './ui/game-screen';
 import { drawLevelThumb } from './ui/level-thumb';
 import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
+import { LossStreak } from './game/loss-streak';
 
 type ScreenName = 'menu' | 'levels' | 'game';
 
@@ -35,6 +36,7 @@ class App {
   });
   private levelCards: HTMLElement;
   private diffBar: HTMLElement;
+  private readonly lossStreak = new LossStreak();
   private transitioning = false;
   private debug = new URLSearchParams(location.search).get('debug') === '1';
   private debugPanel: DebugPanel | null = null;
@@ -54,9 +56,15 @@ class App {
       toggleReducedEffects: () => this.toggleReducedEffects(),
       toast: (m) => this.toast(m),
       recordWin: (lvl, diff, stars) => {
+        this.lossStreak.reset();
         const res = this.save.recordWin(lvl, diff, stars);
         if (res.unlockedLevel) this.toast(`Đã mở khoá Màn ${res.unlockedLevel}`);
         if (res.unlockedNightmare && FEATURES.nightmareEnabled) this.toast('Đã mở độ khó Ác mộng');
+      },
+      recordLoss: (lvl, diff) => this.recordLoss(lvl, diff),
+      playEasy: (lvl) => {
+        this.save.setDifficulty('easy');
+        this.startLevel(lvl);
       },
       levelStarted: (lvl, diff) => {
         this.save.recordAttempt(lvl, diff);
@@ -121,6 +129,15 @@ class App {
         this.transitioning = false;
       }, 180);
     }, 180);
+  }
+
+  /** Ghi một lần thua; true = gợi ý "Chơi ở Dễ" (thua 2 lần liền cùng màn ở Thường, mỗi màn một lần — V1-GPL-06). */
+  private recordLoss(level: number, diff: Difficulty): boolean {
+    this.lossStreak.recordLoss(level, diff);
+    const suggest = FEATURES.easySuggest && this.lossStreak.shouldSuggestEasy(level, diff)
+      && !this.save.data.easySuggested[level - 1];
+    if (suggest) this.save.markEasySuggested(level);
+    return suggest;
   }
 
   private startLevel(id: number): void {
