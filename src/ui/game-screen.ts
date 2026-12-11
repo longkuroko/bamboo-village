@@ -15,7 +15,9 @@ import { ICON, button, h, setText, toggleClass } from './dom';
 import { iconUrl } from './icon-url';
 import { EnemyIntroCards } from './enemy-card';
 import { escapeAction } from './keys';
+import { buildResultModal } from './result-overlay';
 import { Tutorial, TutorialSignal } from './tutorial';
+import { buildLevel1Steps } from './tutorial-steps';
 
 export interface GameHost {
   goLevels(): void;
@@ -276,49 +278,16 @@ export class GameScreen {
   }
 
   private startTutorial(): void {
-    const def = this.game!.level;
-    const tt = def.tutorial!;
-    const tileRect = (x: number, y: number) => () => this.renderer.tileRect(x, y);
-    const el = (e: HTMLElement) => () => e.getBoundingClientRect();
-    this.tutorial = new Tutorial(document.body, [
-      {
-        title: 'Dựng chòi canh',
-        text: 'Chọn <b>Chòi cung nỏ</b> trên thanh xây dựng. Chòi bắn được cả quái đi bộ lẫn ma trơi bay.',
-        target: el(this.buildItems.get('archer')!), advanceOn: 'select:archer',
-      },
-      {
-        title: 'Đặt chòi',
-        text: 'Đặt chòi lên ô <b>Đất xây</b> được tô sáng (ô vàng là gợi ý). Viền xanh = đặt được, viền đỏ = không.',
-        target: tileRect(tt.towerTile[0], tt.towerTile[1]), tile: { x: tt.towerTile[0], y: tt.towerTile[1] },
-        advanceOn: 'place:archer', backOn: 'deselect',
-      },
-      {
-        title: 'Giăng luỹ tre',
-        text: 'Chọn <b>Luỹ tre</b>. Luỹ chắn ngang đường, buộc quái phải đi vòng hoặc dừng lại phá.',
-        target: el(this.buildItems.get('wall')!), advanceOn: 'select:wall',
-      },
-      {
-        title: 'Đổi đường quái',
-        text: 'Đặt luỹ lên ô đường tô sáng rồi xem <b>đường đi dự kiến</b> (chuỗi chấm có mũi tên) rẽ sang nhánh vòng qua bờ ruộng.',
-        target: tileRect(tt.wallTile[0], tt.wallTile[1]), tile: { x: tt.wallTile[0], y: tt.wallTile[1] },
-        advanceOn: 'place:wall', backOn: 'deselect',
-      },
-      {
-        title: 'Đêm xuống',
-        text: 'Sẵn sàng rồi! Bấm <b>Bắt đầu đợt</b> — trăng lên và quái từ cửa rừng kéo tới.',
-        target: el(this.waveBtn), advanceOn: 'wave',
-      },
-      {
-        title: 'Gõ mõ báo động',
-        text: 'Khi nguy cấp, bấm <b>Gõ mõ</b> (phím Q): mọi tháp đánh nhanh hơn 50% trong 10 giây, hồi chiêu 45 giây.',
-        target: el(this.moBtn), freeze: true,
-      },
-      {
-        title: 'Tua nhanh',
-        text: 'Bấm <b>Tua nhanh</b> (phím F) để trận chạy gấp đôi, bấm lại để về bình thường. Chúc trưởng làng giữ vững đình!',
-        target: el(this.speedBtn), freeze: true, nextLabel: 'Vào trận',
-      },
-    ], () => {
+    const tt = this.game!.level.tutorial!;
+    const steps = buildLevel1Steps(tt, {
+      tileRect: (x, y) => () => this.renderer.tileRect(x, y),
+      element: (e) => () => e.getBoundingClientRect(),
+      buildItem: (kind) => this.buildItems.get(kind)!,
+      waveBtn: this.waveBtn,
+      moBtn: this.moBtn,
+      speedBtn: this.speedBtn,
+    });
+    this.tutorial = new Tutorial(document.body, steps, () => {
       this.host.markTutorialSeen();
       this.tutorial = null;
     }, () => audio.play('click'), () => [this.hudTop.getBoundingClientRect()]);
@@ -571,44 +540,20 @@ export class GameScreen {
     this.resultShown = true;
     this.hideInfo();
     this.cancelBuild();
-    const o = this.resultOverlay;
-    o.innerHTML = '';
-    const won = g.phase === 'won';
-    const modal = h('div', { class: `modal panel result ${won ? 'won' : 'lost'}` });
-    if (won) {
-      const stars = h('div', { class: 'stars big' });
-      for (let k = 0; k < 3; k++) {
-        const s = h('span', { class: `star-slot${k < g.stars ? ' on' : ''}`, html: ICON.star });
-        s.style.animationDelay = `${0.25 + k * 0.35}s`;
-        stars.append(s);
-      }
-      const isLast = g.level.id >= LEVELS.length;
-      modal.append(
-        h('div', { class: 'result-kicker' }, `Màn ${g.level.id} · ${g.level.name}`),
-        h('h2', { class: 'modal-title' }, 'Giữ vững đình làng!'),
-        stars,
-        h('p', { class: 'modal-sub' }, `Máu đình còn lại: `, h('b', {}, `${g.shrineHp}/${GAME.shrineHp}`)),
-        h('div', { class: 'modal-actions' },
-          button(`${ICON.replay}<span>Chơi lại</span>`, 'secondary', () => this.restart()),
-          isLast
-            ? button(`${ICON.home}<span>Về menu</span>`, 'primary', () => this.host.goMenu())
-            : button(`<span>Màn tiếp</span>${ICON.next}`, 'primary', () => this.host.startLevel(g.level.id + 1)),
-          button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.host.goLevels()),
-        ),
-      );
-    } else {
-      modal.append(
-        h('div', { class: 'result-kicker' }, `Màn ${g.level.id} · ${g.level.name}`),
-        h('h2', { class: 'modal-title' }, 'Đình làng thất thủ'),
-        h('p', { class: 'modal-sub' }, 'Quái đã tràn vào sân đình. Dựng lại luỹ tre và thử thêm lần nữa!'),
-        h('div', { class: 'modal-actions' },
-          button(`${ICON.replay}<span>Chơi lại</span>`, 'primary', () => this.restart()),
-          button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.host.goLevels()),
-        ),
-      );
-    }
-    o.append(modal);
-    o.classList.remove('hidden');
+    this.resultOverlay.replaceChildren(buildResultModal({
+      won: g.phase === 'won',
+      stars: g.stars,
+      levelId: g.level.id,
+      levelName: g.level.name,
+      shrineHp: g.shrineHp,
+      isLastLevel: g.level.id >= LEVELS.length,
+    }, {
+      restart: () => this.restart(),
+      goMenu: () => this.host.goMenu(),
+      nextLevel: () => this.host.startLevel(g.level.id + 1),
+      goLevels: () => this.host.goLevels(),
+    }));
+    this.resultOverlay.classList.remove('hidden');
   }
 
   // ───────────────────────── Điều khiển ─────────────────────────
