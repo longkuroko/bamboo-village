@@ -17,9 +17,8 @@ import { GameScreen } from './ui/game-screen';
 import { drawLevelThumb } from './ui/level-thumb';
 import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
+import { INITIAL_SCREEN, ScreenName, activateScreen } from './ui/screen-switch';
 import { LossStreak } from './game/loss-streak';
-
-type ScreenName = 'menu' | 'levels' | 'game';
 
 class App {
   private save = new SaveStore();
@@ -89,9 +88,9 @@ class App {
       h('div', { class: 'rotate-icon', html: ICON.rotate }),
       h('div', { class: 'rotate-text' }, 'Xoay ngang màn hình để chơi'));
     root.append(this.screens.menu, this.screens.levels, this.screens.game, this.toastLayer, this.fader, rotate);
+    activateScreen(this.screens, INITIAL_SCREEN);
     this.syncMute();
     this.syncReducedEffects();
-    this.syncMute();
 
     this.bindGlobal();
     if (this.debug) {
@@ -122,7 +121,7 @@ class App {
       before?.();
       if (name === 'levels') this.renderLevelCards();
       if (name !== 'game') audio.setMood('menu');
-      for (const k of Object.keys(this.screens) as ScreenName[]) this.screens[k].classList.toggle('active', k === name);
+      activateScreen(this.screens, name);
       this.current = name;
       if (name === 'game') this.gameScreen.layout();
       this.syncMute();
