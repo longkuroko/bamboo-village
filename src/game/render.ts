@@ -4,10 +4,11 @@ import { BuildKind, SPIKE, TOWERS, isTowerKind } from '../data/towers';
 import { Enemy, Game, PlaceCheck, Structure } from './game';
 import { tx, ty } from './grid';
 import {
-  drawArcher, drawBambooClump, drawBoss, drawCatapult, drawDrum, drawForge, drawGate, drawLizard,
+  ClumpLayer, drawArcher, drawBambooClump, drawBoss, drawCatapult, drawDrum, drawForge, drawGate, drawLizard,
   drawPit, drawPitHole, drawRat, drawShrine, drawSnake, drawSpike, drawTiger, drawWisp, groundShadow, makeGlow,
 } from './sprites';
 import { drawTerrain } from './terrain';
+import { VENOM_BODY_POINTS, drawVenom } from './venom-sprite';
 
 type Ctx = CanvasRenderingContext2D;
 const T = GAME.tile;
@@ -158,12 +159,24 @@ export class Renderer {
     // Vật thể có chiều cao, xếp theo y
     type D = { y: number; fn: () => void };
     const list: D[] = [];
+    const inWall = venomsInWalls(game);
     for (const s of game.structures) {
       if (s.kind === 'spike' || s.kind === 'pit') continue;
-      list.push({ y: s.y * T + T * 0.8, fn: () => this.drawStructure(s, t) });
+      const hidden = inWall.get(s);
+      list.push({
+        y: s.y * T + T * 0.8,
+        fn: hidden
+          ? () => {
+            // V1-ENM-05: Rắn độc luồn giữa hai lớp thân tre (nền → rắn → thân tre gần)
+            this.drawStructure(s, t, 'back');
+            for (const e of hidden) this.drawEnemy(e, t);
+            this.drawStructure(s, t, 'front');
+          }
+          : () => this.drawStructure(s, t),
+      });
     }
     for (const e of game.enemies) {
-      if (e.def.flying) continue;
+      if (e.def.flying || isInsideWall(game, e)) continue;
       list.push({ y: (e.y + e.oy) * T, fn: () => this.drawEnemy(e, t) });
     }
     const sh = game.grid.shrine;
@@ -198,7 +211,7 @@ export class Renderer {
 
   // ───────────────────────── Công trình & quái ─────────────────────────
 
-  private drawStructure(s: Structure, t: number): void {
+  private drawStructure(s: Structure, t: number, layer: ClumpLayer = 'all'): void {
     const ctx = this.ctx;
     const cx = s.x * T + T / 2;
     const cy = s.y * T + T / 2;
@@ -215,7 +228,7 @@ export class Renderer {
       case 'catapult': drawCatapult(ctx, cx, cy, s.level, s.angle, s.fireT); break;
       case 'drum': drawDrum(ctx, cx, cy, s.level, s.beatT, t); break;
       case 'forge': drawForge(ctx, cx, cy, s.level, s.angle, s.fireT, t); break;
-      case 'wall': drawBambooClump(ctx, cx, cy, t, s.id, { hpRatio: s.hp / s.maxHp, hitT: s.hitT }); break;
+      case 'wall': drawBambooClump(ctx, cx, cy, t, s.id, { hpRatio: s.hp / s.maxHp, hitT: s.hitT, layer }); break;
       default: break;
     }
     ctx.restore();
@@ -259,6 +272,7 @@ export class Renderer {
         case 'tiger': drawTiger(c, x, y - bob, e.angle, e.walk, flash); break;
         case 'lizard': drawLizard(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
         case 'wisp': drawWisp(c, x, y, t + e.id, flash, glow ? this.glowWisp : null); break;
+        case 'venom': drawVenom(c, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
         case 'snake': drawSnake(c, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
         case 'boss': drawBoss(c, e.trail, T, t, flash); break;
       }
@@ -313,10 +327,10 @@ export class Renderer {
     let x1 = x;
     let y1 = y;
     let margin = e.kind === 'tiger' ? 48 : e.kind === 'wisp' ? 30 : 40;
-    if (e.kind === 'snake' || e.kind === 'boss') {
-      const n = Math.min(e.trail.length / 2, e.kind === 'boss' ? 26 : 12);
-      const ox = e.kind === 'snake' ? e.ox : 0;
-      const oy = e.kind === 'snake' ? e.oy : 0;
+    if (e.kind === 'snake' || e.kind === 'venom' || e.kind === 'boss') {
+      const n = Math.min(e.trail.length / 2, e.kind === 'boss' ? 26 : e.kind === 'venom' ? VENOM_BODY_POINTS : 12);
+      const ox = e.kind === 'boss' ? 0 : e.ox;
+      const oy = e.kind === 'boss' ? 0 : e.oy;
       for (let i = 0; i < n; i++) {
         const px = (e.trail[i * 2] + ox) * T;
         const py = (e.trail[i * 2 + 1] + oy) * T;
@@ -325,7 +339,7 @@ export class Renderer {
         if (py < y0) y0 = py;
         if (py > y1) y1 = py;
       }
-      margin = e.kind === 'boss' ? 44 : 18;
+      margin = e.kind === 'boss' ? 44 : e.kind === 'venom' ? 22 : 18;
     } else if (e.kind === 'wisp') {
       y0 -= 20;
     }
@@ -920,6 +934,26 @@ export class Renderer {
   }
 }
 
+/** Rắn độc đang ở trong ô luỹ còn máu (ô hiện tại = from, hoặc to khi đã qua nửa đoạn). */
+function isInsideWall(game: Game, e: Enemy): Structure | null {
+  if (e.kind !== 'venom' || e.dead) return null;
+  const tile = e.state === 'move' && e.t >= 0.5 ? e.to : e.from;
+  const s = game.structAt[tile];
+  return s && s.kind === 'wall' && s.hp > 0 ? s : null;
+}
+
+function venomsInWalls(game: Game): Map<Structure, Enemy[]> {
+  const out = new Map<Structure, Enemy[]>();
+  for (const e of game.enemies) {
+    const w = isInsideWall(game, e);
+    if (!w) continue;
+    const arr = out.get(w);
+    if (arr) arr.push(e);
+    else out.set(w, [e]);
+  }
+  return out;
+}
+
 function bar(ctx: Ctx, x: number, y: number, w: number, h: number, k: number, color: string): void {
   ctx.fillStyle = PAL.ink;
   ctx.beginPath();
@@ -965,6 +999,12 @@ export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo'
       const tr: number[] = [];
       for (let k = 0; k < 12; k++) tr.push((44 - k * 3) / 64, (32 + Math.sin(k * 0.8) * 5) / 64);
       drawSnake(ctx, tr, 64, 0, 0, 0, 0);
+      break;
+    }
+    case 'venom': {
+      const tr: number[] = [];
+      for (let k = 0; k < VENOM_BODY_POINTS; k++) tr.push((50 - k * 2.2) / 64, (32 + Math.sin(k * 0.6) * 5) / 64);
+      drawVenom(ctx, tr, 64, 0, 0, 0, 0);
       break;
     }
     case 'boss': {

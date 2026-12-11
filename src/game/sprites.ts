@@ -30,26 +30,26 @@ export function mix(a: string, b: string, k: number): string {
   return v;
 }
 /** Trả về hàm tô màu: khi trúng đòn thì sáng trắng. */
-function painter(flash: number): (c: string) => string {
+export function painter(flash: number): (c: string) => string {
   if (flash <= 0) return (c) => c;
   return (c) => (c.startsWith('#') ? mix(c, '#FFFFFF', 0.7 * flash) : c);
 }
 
 // ───────────────────────── Tiện ích vẽ ─────────────────────────
 
-function ink(ctx: Ctx, w = 2.5, color: string = INK): void {
+export function ink(ctx: Ctx, w = 2.5, color: string = INK): void {
   ctx.lineWidth = w;
   ctx.strokeStyle = color;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.stroke();
 }
-function fillInk(ctx: Ctx, fill: string, w = 2.5): void {
+export function fillInk(ctx: Ctx, fill: string, w = 2.5): void {
   ctx.fillStyle = fill;
   ctx.fill();
   ink(ctx, w);
 }
-function ell(ctx: Ctx, x: number, y: number, rx: number, ry: number, rot = 0): void {
+export function ell(ctx: Ctx, x: number, y: number, rx: number, ry: number, rot = 0): void {
   ctx.beginPath();
   ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, TAU);
 }
@@ -58,7 +58,7 @@ export function groundShadow(ctx: Ctx, x: number, y: number, rx: number, ry: num
   ell(ctx, x, y, rx, ry);
   ctx.fill();
 }
-function line(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, w: number, color: string): void {
+export function line(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, w: number, color: string): void {
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
@@ -626,21 +626,29 @@ function stalksFor(seed: number, count: number): Stalk[] {
   return s;
 }
 
+export type ClumpLayer = 'all' | 'back' | 'front';
+
 /** Luỹ tre / bụi tre. */
 export function drawBambooClump(
   ctx: Ctx, x: number, y: number, t: number, seed: number,
-  opts: { hpRatio?: number; hitT?: number; dark?: boolean; count?: number; mound?: boolean } = {},
+  opts: {
+    hpRatio?: number; hitT?: number; dark?: boolean; count?: number; mound?: boolean;
+    /** 'back': nền + thân tre xa; 'front': thân tre gần (xen kẽ, để vẽ quái luồn giữa hai lớp); mặc định cả hai */
+    layer?: ClumpLayer;
+  } = {},
 ): void {
   const hpRatio = opts.hpRatio ?? 1;
   const shake = (opts.hitT ?? 9) < 0.18 ? Math.sin(t * 90) * 1.8 : 0;
   const stalks = stalksFor(seed, opts.count ?? 9);
-  if (opts.mound !== false) {
+  const layer = opts.layer ?? 'all';
+  if (opts.mound !== false && layer !== 'front') {
     groundShadow(ctx, x, y + 16, 29, 9);
     ell(ctx, x, y + 13, 28, 9);
     fillInk(ctx, opts.dark ? PAL.greenDark : '#7E8F45', 2.2);
   }
   const broken = Math.floor((1 - hpRatio) * 6);
   stalks.forEach((s, k) => {
+    if (layer !== 'all' && (k % 2 === 1) !== (layer === 'front')) return;
     const isBroken = k % 2 === 0 && k / 2 < broken;
     const bx = x + s.ox + shake;
     const by = y + s.oy;
