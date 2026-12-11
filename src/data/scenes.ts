@@ -52,6 +52,9 @@ export interface DecorPlacement {
 
 export type ShrineStyle = 'classic' | 'twoTier';
 
+/** Loại vật động của cảnh (V1-SCN-09, Bảng S cột "Động"); chạy theo thời gian thực, chỉ là phần vẽ. */
+export type AmbientKind = 'stork' | 'ripple' | 'duck' | 'dust' | 'dryLeaf' | 'banyanLeaf' | 'cloud';
+
 export interface SceneDef {
   levelId: number;
   palette: ScenePalette;
@@ -60,6 +63,8 @@ export interface SceneDef {
   decor: DecorPlacement[];
   /** kiểu đình: Màn 4 dùng đình mái hai tầng (V1-SCN-06) */
   shrineStyle: ShrineStyle;
+  /** các vật động của màn (V1-SCN-09) */
+  ambient: AmbientKind[];
 }
 
 /** Bảng màu MVP — dùng khi không có cảnh (thẻ thử, test). */
@@ -79,6 +84,7 @@ export const SCENES: SceneDef[] = [
     },
     accentKinds: ['villageGate', 'bambooGrove'],
     shrineStyle: 'classic',
+    ambient: ['stork', 'cloud'],
     decor: [
       { kind: 'villageGate', x: 0, y: 10 },
       { kind: 'bambooGrove', x: 2, y: 11 },
@@ -100,6 +106,7 @@ export const SCENES: SceneDef[] = [
     },
     accentKinds: ['ferryPier', 'ferryBoat', 'kapokTree'],
     shrineStyle: 'classic',
+    ambient: ['ripple', 'duck', 'cloud'],
     decor: [
       { kind: 'ferryPier', x: 10, y: 7 },
       { kind: 'ferryBoat', x: 11, y: 6 },
@@ -123,6 +130,7 @@ export const SCENES: SceneDef[] = [
     },
     accentKinds: ['deadTreeGreat', 'buffalo', 'dryWell'],
     shrineStyle: 'classic',
+    ambient: ['dust', 'dryLeaf', 'cloud'],
     decor: [
       { kind: 'deadTreeGreat', x: 0, y: 5 },
       { kind: 'buffalo', x: 1, y: 6 },
@@ -146,6 +154,7 @@ export const SCENES: SceneDef[] = [
     },
     accentKinds: ['banyan', 'pondLotus'],
     shrineStyle: 'twoTier',
+    ambient: ['banyanLeaf', 'cloud'],
     decor: [
       { kind: 'banyan', x: 17, y: 0 },
       { kind: 'pondLotus', x: 1, y: 10 },

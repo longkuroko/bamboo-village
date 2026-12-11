@@ -15,7 +15,10 @@ import { towerRecoilOffset } from './tower-recoil';
 import { NO_MOTION, enemyMotion } from './enemy-motion';
 import { drawWaterRipple } from './water-ripple';
 import { drawPathLabels } from './path-label-draw';
+import { FEATURES } from '../data/features';
 import { sceneFor } from '../data/scenes';
+import { AmbientField, buildAmbientField } from './scenery/ambient-model';
+import { drawAmbientLayer } from './scenery/ambient-draw';
 import { sceneMetrics } from './scenery/scene-metrics';
 import { drawShrineTwoTier } from './scenery/shrine-two-tier';
 import { drawTerrain } from './terrain';
@@ -60,6 +63,8 @@ export class Renderer {
   private lctx: Ctx;
   private scale = 1;
   private bgFor: Game | null = null;
+  /** vật động cảnh quan của màn hiện tại (V1-SCN-09); null khi cờ sceneAmbient tắt */
+  private ambient: AmbientField | null = null;
   private glowWhite = makeGlow('rgba(255,255,255,1)');
   private glowWarm = makeGlow('rgba(255,170,70,0.9)');
   private glowCyan = makeGlow('rgba(120,240,225,0.9)');
@@ -137,6 +142,7 @@ export class Renderer {
     const b = this.bg.getContext('2d')!;
     b.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     const scene = sceneFor(game.level.id);
+    this.ambient = FEATURES.sceneAmbient && scene ? buildAmbientField(scene, game.grid) : null;
     drawTerrain(b, game.grid, game.level.terrainSeed, scene);
     sceneMetrics.noteBackgroundRedraw(scene?.decor.length ?? 0, new Set(scene?.decor.map((d) => d.kind)).size);
     this.bgFor = game;
@@ -154,6 +160,11 @@ export class Renderer {
     this.rimAlpha = Math.min(1, game.night);
     this.rimOn = this.rimAlpha > 0.01;
     if (this.rimOn) this.rctx.clearRect(0, 0, this.rim.width, this.rim.height);
+
+    // Lớp động cảnh quan: mặt đất dưới decal/bẫy/công trình, trên cao sau đạn + hạt (V1-SCN-07e, 09)
+    const ambient = this.ambient?.sample(rt, game.night, fx.reduced) ?? [];
+    sceneMetrics.ambientActive = ambient.length;
+    drawAmbientLayer(ctx, ambient, 'ground');
 
     this.drawDecals(game);
     this.drawAuras(game, rt);
@@ -207,6 +218,7 @@ export class Renderer {
 
     this.drawProjectiles(game);
     this.drawParticles(game);
+    drawAmbientLayer(ctx, ambient, 'high');
     this.drawLighting(game, rt);
     if (this.rimOn) {
       // viền vẽ sau lớp ánh sáng để không bị làm tối

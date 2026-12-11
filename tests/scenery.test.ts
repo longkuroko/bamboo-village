@@ -152,7 +152,7 @@ describe('Bộ đếm debug (V1-SCN-08)', () => {
     const m = new SceneMetrics();
     expect(m.backgroundRedraws).toBe(0);
     m.noteBackgroundRedraw(11, 5);
-    expect(m.summary()).toBe('nền vẽ lại 1 · trang trí 11 vật/5 loại');
+    expect(m.summary()).toBe('nền vẽ lại 1 · trang trí 11 vật/5 loại · động 0');
     m.noteBackgroundRedraw(9, 4);
     expect(m.backgroundRedraws).toBe(2);
   });
