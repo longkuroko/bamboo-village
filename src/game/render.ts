@@ -4,9 +4,11 @@ import { BuildKind, SPIKE, TOWERS, isTowerKind } from '../data/towers';
 import { Enemy, Game, PlaceCheck, Structure } from './game';
 import { tx, ty } from './grid';
 import {
-  ClumpLayer, drawArcher, drawBambooClump, drawBoss, drawCatapult, drawDrum, drawForge, drawGate, drawLizard,
-  drawPit, drawPitHole, drawRat, drawShrine, drawSnake, drawSpike, drawTiger, drawWisp, groundShadow, makeGlow,
+  ClumpLayer, drawArcher, drawBambooClump, drawCatapult, drawDrum, drawForge, drawGate,
+  drawPit, drawPitHole, drawShrine, drawSpike, groundShadow, makeGlow,
 } from './sprites';
+import { drawLizard, drawRat, drawTiger, drawWisp } from './enemy-sprites';
+import { drawBoss, drawSnake } from './serpent-sprites';
 import { EffectsProfile, NORMAL_EFFECTS } from './effects';
 import { borderAlpha, shakeOffset } from './screen-feedback';
 import { towerRecoilOffset } from './tower-recoil';
