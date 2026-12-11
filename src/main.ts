@@ -351,10 +351,10 @@ const rootEl = document.getElementById('app');
 if (rootEl) {
   const fontLoads = document.fonts
     ? Promise.all([
-      document.fonts.load('400 16px "Be Vietnam Pro"', 'Tiếng Việt'),
-      document.fonts.load('600 16px "Be Vietnam Pro"', 'Tiếng Việt'),
-      document.fonts.load('800 16px "Be Vietnam Pro"', 'Tiếng Việt'),
-      document.fonts.load('800 16px "Playfair Display"', 'Thủ Thành Làng Tre'),
+      document.fonts.load('400 16px "Sarabun"', 'Tiếng Việt Ẵm Ổ Ữ Ậ'),
+      document.fonts.load('600 16px "Sarabun"', 'Tiếng Việt Ẵm Ổ Ữ Ậ'),
+      document.fonts.load('800 16px "Sarabun"', 'Tiếng Việt Ẵm Ổ Ữ Ậ'),
+      document.fonts.load('400 16px "Alfa Slab One"', 'Thủ Thành Làng Tre Ẵm Ổ Ữ Ậ'),
     ]).catch(() => undefined)
     : Promise.resolve();
   void Promise.race([

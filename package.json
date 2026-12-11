@@ -31,7 +31,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource/be-vietnam-pro": "^5.3.1",
-    "@fontsource/playfair-display": "^5.3.1"
+    "@fontsource/alfa-slab-one": "^5.3.1",
+    "@fontsource/sarabun": "^5.3.1"
   }
 }

@@ -575,7 +575,7 @@ export class Renderer {
         }
         case 'note': {
           ctx.globalAlpha = 1 - k;
-          ctx.font = '700 14px "Be Vietnam Pro", sans-serif';
+          ctx.font = '600 14px "Sarabun", sans-serif';
           ctx.fillStyle = p.color;
           ctx.fillText('♪', x, y);
           break;
@@ -909,7 +909,7 @@ export class Renderer {
       const k = t.life / t.max;
       const pop = k < 0.15 ? 0.6 + (k / 0.15) * 0.4 : 1;
       ctx.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      ctx.font = `800 ${Math.round(t.size * pop)}px "Be Vietnam Pro", sans-serif`;
+      ctx.font = `800 ${Math.round(t.size * pop)}px "Sarabun", sans-serif`;
       ctx.lineWidth = 4;
       ctx.strokeStyle = PAL.ink;
       ctx.strokeText(t.text, t.x * T, t.y * T);

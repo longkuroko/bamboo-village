@@ -28,8 +28,8 @@ function siteMeta(siteUrl: string): Plugin {
 /** V1-REL-07: kèm giấy phép SIL OFL 1.1 của hai font vào dist/licenses/. */
 function fontLicenses(): Plugin {
   const fonts: [string, string][] = [
-    ['be-vietnam-pro', 'Be-Vietnam-Pro-OFL.txt'],
-    ['playfair-display', 'Playfair-Display-OFL.txt'],
+    ['alfa-slab-one', 'Alfa-Slab-One-OFL.txt'],
+    ['sarabun', 'Sarabun-OFL.txt'],
   ];
   return {
     name: 'ttlt-font-licenses',
