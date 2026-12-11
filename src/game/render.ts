@@ -18,6 +18,8 @@ import { drawPathLabels } from './path-label-draw';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
 import { VENOM_BODY_POINTS, drawVenom } from './venom-sprite';
+import { NIGHT_DARK_LAYER, NIGHT_HALO_CSS_PX, NIGHT_MOON_TINT, NIGHT_RIM_CSS_PX } from './night-contrast';
+import { NightOutline } from './night-outline';
 
 type Ctx = CanvasRenderingContext2D;
 const T = GAME.tile;
@@ -30,10 +32,6 @@ const NIGHT_ENEMY_SCALE = 0.15;
 /** Vệt mũi tên (V1-VIS-01): ≥ 0.3 ô = 19.2 px. */
 const ARROW_TRAIL_PX = 22;
 const ARROW_TRAIL_STEPS = 4;
-/** Viền sáng ánh trăng: sáng hơn #A9C6E8 một chút; độ dày theo px CSS. */
-const NIGHT_RIM_COLOR = '#C6DAF2';
-const NIGHT_RIM_CSS_PX = 2.5;
-const RIM_DIRS = Array.from({ length: 8 }, (_, k) => [Math.cos((k / 8) * TAU), Math.sin((k / 8) * TAU)] as const);
 
 export interface ViewState {
   hover: { x: number; y: number } | null;
@@ -66,11 +64,10 @@ export class Renderer {
   /** lớp viền ánh trăng (kích thước như canvas chính), vẽ đè sau lớp ánh sáng */
   private rim: HTMLCanvasElement;
   private rctx: Ctx;
-  /** canvas phụ dùng lại cho từng quái: sprite và mặt nạ viền */
+  /** canvas phụ dùng lại cho từng quái: sprite; viền dựng bởi NightOutline */
   private spr: HTMLCanvasElement;
   private sctx: Ctx;
-  private mask: HTMLCanvasElement;
-  private mctx: Ctx;
+  private outline = new NightOutline();
   private rimOn = false;
   private rimAlpha = 0;
   private dpr = 1;
@@ -89,8 +86,6 @@ export class Renderer {
     this.rctx = this.rim.getContext('2d')!;
     this.spr = document.createElement('canvas');
     this.sctx = this.spr.getContext('2d')!;
-    this.mask = document.createElement('canvas');
-    this.mctx = this.mask.getContext('2d')!;
   }
 
   /** Kích thước CSS của canvas; xử lý devicePixelRatio để nét trên Retina. */
@@ -337,15 +332,15 @@ export class Renderer {
     // Ban đêm: vẽ quái vào canvas phụ → dán lên cảnh → dựng viền ánh trăng từ hình bóng của nó
     const [bx0, by0, bx1, by1] = this.enemyBox(e, x, y, sc);
     const rimPx = Math.max(2, Math.ceil(NIGHT_RIM_CSS_PX * this.dpr));
+    const haloPx = Math.max(1, Math.ceil(NIGHT_HALO_CSS_PX * this.dpr));
+    const pad = rimPx + haloPx + 1;
     const k = this.scale;
-    const dx0 = Math.floor(bx0 * k) - rimPx - 1;
-    const dy0 = Math.floor(by0 * k) - rimPx - 1;
-    const w = Math.ceil((bx1 - bx0) * k) + rimPx * 2 + 2;
-    const hgt = Math.ceil((by1 - by0) * k) + rimPx * 2 + 2;
-    for (const cv of [this.spr, this.mask]) {
-      if (cv.width < w) cv.width = w;
-      if (cv.height < hgt) cv.height = hgt;
-    }
+    const dx0 = Math.floor(bx0 * k) - pad;
+    const dy0 = Math.floor(by0 * k) - pad;
+    const w = Math.ceil((bx1 - bx0) * k) + pad * 2;
+    const hgt = Math.ceil((by1 - by0) * k) + pad * 2;
+    if (this.spr.width < w) this.spr.width = w;
+    if (this.spr.height < hgt) this.spr.height = hgt;
     const sx = this.sctx;
     sx.setTransform(1, 0, 0, 1, 0, 0);
     sx.clearRect(0, 0, w, hgt);
@@ -357,18 +352,7 @@ export class Renderer {
       ctx.drawImage(this.spr, 0, 0, w, hgt, dx0, dy0, w, hgt);
       ctx.setTransform(k, 0, 0, k, 0, 0);
     }
-    const m = this.mctx;
-    m.setTransform(1, 0, 0, 1, 0, 0);
-    m.globalCompositeOperation = 'source-over';
-    m.clearRect(0, 0, w, hgt);
-    for (const [cx, cy] of RIM_DIRS) m.drawImage(this.spr, 0, 0, w, hgt, cx * rimPx, cy * rimPx, w, hgt);
-    m.globalCompositeOperation = 'source-in';
-    m.fillStyle = NIGHT_RIM_COLOR;
-    m.fillRect(0, 0, w, hgt);
-    m.globalCompositeOperation = 'destination-out';
-    m.drawImage(this.spr, 0, 0, w, hgt, 0, 0, w, hgt);
-    m.globalCompositeOperation = 'source-over';
-    this.rctx.drawImage(this.mask, 0, 0, w, hgt, dx0, dy0, w, hgt);
+    this.rctx.drawImage(this.outline.render(this.spr, w, hgt, rimPx, haloPx), 0, 0, w, hgt, dx0, dy0, w, hgt);
   }
 
   /** Khung bao (toạ độ thế giới, px) của hình quái — để cắt canvas phụ khi dựng viền. */
@@ -681,7 +665,7 @@ export class Renderer {
     }
     // ánh trăng xanh phủ toàn cảnh
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = `rgba(118,146,214,${0.52 * night})`;
+    ctx.fillStyle = `rgba(${NIGHT_MOON_TINT.rgb.join(',')},${NIGHT_MOON_TINT.alpha * night})`;
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'source-over';
     const l = this.lctx;
@@ -689,7 +673,7 @@ export class Renderer {
     l.setTransform(1, 0, 0, 1, 0, 0);
     l.globalCompositeOperation = 'source-over';
     l.clearRect(0, 0, this.light.width, this.light.height);
-    l.fillStyle = `rgba(10,18,48,${0.44 * night})`;
+    l.fillStyle = `rgba(${NIGHT_DARK_LAYER.rgb.join(',')},${NIGHT_DARK_LAYER.alpha * night})`;
     l.fillRect(0, 0, this.light.width, this.light.height);
     l.globalCompositeOperation = 'destination-out';
     const lights: [number, number, number, number][] = [];
