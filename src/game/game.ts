@@ -5,7 +5,9 @@ import { LevelDef } from '../data/levels';
 import {
   BuildKind, PIT, SPIKE, TOWERS, TowerDef, TowerKind, WALL, buildCost, isTowerKind,
 } from '../data/towers';
+import type { BattleContext } from './battle-context';
 import { Fx } from './fx';
+import { SkillSystem } from './skills';
 import { SpawnOrder, WaveSpawner } from './wave-spawner';
 import type { Enemy, GameEvent, Phase, PlaceCheck, Projectile, Structure } from './types';
 import { Grid, idx, isWalkable, parseMap, tx, ty } from './grid';
@@ -16,12 +18,13 @@ export type { Enemy, GameEvent, PlaceCheck, Phase, Projectile, Structure } from 
 const GROUND_KINDS: EnemyKind[] = ['rat', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
 const DT_EPS = 1e-9;
 
-export class Game {
+export class Game implements BattleContext {
   readonly level: LevelDef;
   readonly difficulty: Difficulty;
   readonly diff: DifficultyDef;
   readonly grid: Grid;
   readonly fx = new Fx();
+  private readonly skills = new SkillSystem(this);
   readonly steps: Float64Array;
 
   phase: Phase = 'day';
@@ -37,13 +40,6 @@ export class Game {
   loseT = 0;
   stars = 0;
   shrineHitT = 10;
-  moActive = 0;
-  moCd = 0;
-  moT = 10;
-  /** hồi chiêu Gọi trâu còn lại (giây); 0 = sẵn sàng */
-  trauCd = 0;
-  /** số quái đã bị trâu húc trong trận (số liệu màn kết trận) */
-  trauHits = 0;
   bossAnnounced = false;
 
   structures: Structure[] = [];
@@ -79,11 +75,15 @@ export class Game {
     this.recomputeFields();
   }
 
+  allocId(): number {
+    return this.nextId++;
+  }
+
   on(fn: (e: GameEvent) => void): void {
     this.listeners.push(fn);
   }
 
-  private emit(e: GameEvent): void {
+  emit(e: GameEvent): void {
     for (const l of this.listeners) l(e);
   }
 
@@ -142,119 +142,28 @@ export class Game {
     this.emit({ type: 'waveStart', wave: this.waveIndex });
   }
 
-  // ───────────────────────── Kỹ năng ─────────────────────────
+  // ───────────────────────── Kỹ năng (uỷ quyền cho SkillSystem) ─────────────────────────
 
-  canUseMo(): boolean {
-    return this.phase === 'night' && this.moCd <= 0;
-  }
+  get moActive(): number { return this.skills.moActive; }
+  set moActive(v: number) { this.skills.moActive = v; }
+  get moCd(): number { return this.skills.moCd; }
+  set moCd(v: number) { this.skills.moCd = v; }
+  get moT(): number { return this.skills.moT; }
+  get trauCd(): number { return this.skills.trauCd; }
+  set trauCd(v: number) { this.skills.trauCd = v; }
+  get trauHits(): number { return this.skills.trauHits; }
+  get hasTrau(): boolean { return this.skills.hasTrau; }
 
-  useMo(): boolean {
-    if (!this.canUseMo()) return false;
-    this.moActive = SKILL_MO.durationSec;
-    this.moCd = SKILL_MO.cooldownSec;
-    this.moT = 0;
-    const c = this.grid.shrineCenter;
-    this.fx.ring(c.x, c.y, 0.5, 9, 1.4, 'rgba(227,167,47,0.9)', 5);
-    this.fx.ring(c.x, c.y, 0.3, 6, 1.0, 'rgba(179,58,43,0.8)', 3);
-    this.emit({ type: 'mo' });
-    return true;
-  }
-
-  get hasTrau(): boolean {
-    return !!this.level.skills?.trau;
-  }
-
-  canUseTrau(): boolean {
-    return this.hasTrau && this.phase === 'night' && this.trauCd <= 0;
-  }
-
-  /**
-   * Gọi trâu tại tâm ô (tx, ty) — V1-SKL-03..05. Quái đất (trừ boss) có tâm trong vùng: nhận dame,
-   * bị đẩy lùi tối đa 3 ô theo đúng đường đã đi rồi choáng; boss chỉ nhận dame + chậm; Ma trơi không ảnh hưởng.
-   */
-  useTrau(tileX: number, tileY: number): boolean {
-    if (!this.canUseTrau()) return false;
-    if (tileX < 0 || tileY < 0 || tileX >= GAME.cols || tileY >= GAME.rows) return false;
-    const cx = tileX + 0.5;
-    const cy = tileY + 0.5;
-    const r2 = SKILL_TRAU.radius * SKILL_TRAU.radius;
-    let hits = 0;
-    for (const e of this.enemies) {
-      if (e.dead || e.def.flying) continue;
-      const dx = e.x + e.ox - cx;
-      const dy = e.y + e.oy - cy;
-      if (dx * dx + dy * dy > r2) continue;
-      hits++;
-      this.damage(e, SKILL_TRAU.damage);
-      if (e.dead) continue;
-      if (e.kind === 'boss') {
-        e.slowT = SKILL_TRAU.bossSlowSec;
-        continue;
-      }
-      this.pushBack(e);
-    }
-    this.trauCd = SKILL_TRAU.cooldownSec;
-    this.trauHits += hits;
-    this.fx.ring(cx, cy, 0.3, SKILL_TRAU.radius, 0.6, 'rgba(139,90,43,0.9)', 4);
-    this.fx.dust(cx, cy, 12, '#C9A877', 1.4);
-    this.emit({ type: 'trau', x: tileX, y: tileY, hits });
-    return true;
-  }
-
-  /** Ô mà quái bị đẩy lùi không được vượt qua (V1-SKL-04). Rắn độc đi được ô luỹ nên bị đẩy qua/vào luỹ được. */
-  private blocksPush(i: number, e: Enemy): boolean {
-    if (this.grid.kind[i] !== 'road') return true; // ô Cản, cửa rừng, đình
-    if (e.def.wallCost !== undefined) return false;
-    const s = this.structAt[i];
-    return !!s && s.kind === 'wall' && s.hp > 0;
-  }
+  canUseMo(): boolean { return this.skills.canUseMo(); }
+  useMo(): boolean { return this.skills.useMo(); }
+  canUseTrau(): boolean { return this.skills.canUseTrau(); }
+  useTrau(tileX: number, tileY: number): boolean { return this.skills.useTrau(tileX, tileY); }
 
   /** Hệ số tốc trong ô i (Rắn độc trong ô luỹ còn máu ×0.5). */
   private tileSpeedMul(e: Enemy, i: number): number {
     if (e.def.wallSpeedMul === undefined) return 1;
     const s = this.structAt[i];
     return s && s.kind === 'wall' && s.hp > 0 ? e.def.wallSpeedMul : 1;
-  }
-
-  /** Tính các điểm trượt lùi theo `hist`, tối đa pushTiles ô, rồi chuyển quái sang trạng thái bị đẩy. */
-  private pushBack(e: Enemy): void {
-    // vị trí hiện tại: giữa from→to (t), hoặc đứng ở from
-    const pts: number[] = [];
-    let dist = e.to !== e.from ? e.t : 0;
-    let end = -1;
-    let endIdx = -1;
-    // ô hiện tại (from) — quái đang đứng trong/ra khỏi ô này nên luôn được về tâm của nó
-    const h = e.hist;
-    let k = h.length - 1;
-    if (k >= 0 && h[k] === e.from && !this.blocksPush(e.from, e)) {
-      end = e.from;
-      endIdx = k;
-      pts.push(tx(e.from) + 0.5, ty(e.from) + 0.5);
-      k--;
-    }
-    while (end >= 0 && k >= 0 && dist + 1 <= SKILL_TRAU.pushTiles + 1e-9) {
-      const prev = h[k];
-      if (this.blocksPush(prev, e)) break;
-      dist += 1;
-      end = prev;
-      endIdx = k;
-      pts.push(tx(prev) + 0.5, ty(prev) + 0.5);
-      k--;
-    }
-    if (end < 0) {
-      // không lùi được (vd vừa ra khỏi cửa rừng): chỉ choáng tại chỗ
-      e.stunT = SKILL_TRAU.stunSec;
-      if (e.state === 'break') e.state = 'move';
-      return;
-    }
-    e.hist.length = endIdx + 1;
-    e.slide = pts;
-    e.state = 'pushed';
-    e.from = end;
-    e.to = end;
-    e.t = 0;
-    e.entered = true;
-    e.wall = -1;
   }
 
   // ───────────────────────── Xây dựng ─────────────────────────
@@ -868,7 +777,7 @@ export class Game {
     if (this.phase === 'won') return;
     this.time += dt;
     this.shrineHitT += dt;
-    this.moT += dt;
+    this.skills.advanceClock(dt);
     if (this.phase === 'night') this.night = Math.min(1, this.night + dt / GAME.dayToNightSec);
     if (this.phase === 'dawn') {
       this.dawnT += dt;
@@ -916,9 +825,7 @@ export class Game {
     this.updateProjectiles(dt);
 
     // Kỹ năng
-    if (this.moActive > 0) this.moActive = Math.max(0, this.moActive - dt);
-    if (this.moCd > 0) this.moCd = Math.max(0, this.moCd - dt);
-    if (this.trauCd > 0) this.trauCd = Math.max(0, this.trauCd - dt);
+    this.skills.tick(dt);
 
     // Đợt
     if (this.phase === 'night') {
@@ -951,8 +858,7 @@ export class Game {
   }
 
   debugResetCooldowns(): void {
-    this.moCd = 0;
-    this.trauCd = 0;
+    this.skills.debugResetCooldowns();
   }
 
   debugSpawnRats(n: number): void {
