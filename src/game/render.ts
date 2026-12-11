@@ -10,6 +10,8 @@ import {
 import { EffectsProfile, NORMAL_EFFECTS } from './effects';
 import { borderAlpha, shakeOffset } from './screen-feedback';
 import { towerRecoilOffset } from './tower-recoil';
+import { NO_MOTION, enemyMotion } from './enemy-motion';
+import { drawWaterRipple } from './water-ripple';
 import { drawPathLabels } from './path-label-draw';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
@@ -293,6 +295,11 @@ export class Renderer {
       x += Math.cos(e.angle) * lunge;
       y += Math.sin(e.angle) * lunge;
     }
+    const mo = e.dead ? NO_MOTION : enemyMotion(e.kind, t + e.id * 0.37, e.angle, e.state === 'move' && e.stunT <= 0);
+    x += mo.dx;
+    y += mo.dy;
+    alpha *= mo.alpha;
+    sc *= mo.scale;
     const flash = e.flashT > 0 ? 1 : 0;
     if (flash) {
       x += (Math.random() - 0.5) * 2;
@@ -301,11 +308,13 @@ export class Renderer {
     const paint = (c: Ctx, glow: boolean): void => {
       c.save();
       c.globalAlpha = alpha;
-      if (sc !== 1) {
+      if (sc !== 1 || mo.rot) {
         c.translate(x, y);
+        c.rotate(mo.rot);
         c.scale(sc, sc);
         c.translate(-x, -y);
       }
+      if (e.kind === 'boss') drawWaterRipple(c, x, y, t);
       const bob = Math.abs(Math.sin(e.walk * 2)) * 1.5;
       switch (e.kind) {
         case 'rat': drawRat(c, x, y - bob, e.angle, e.walk, flash); break;
