@@ -60,5 +60,14 @@ export function artEntry(
 }
 
 export const ART: ArtManifest = Object.fromEntries([
-  // mục ảnh thêm ở đây
-] as [string, ArtEntry][]);
+  artEntry('menu', 'bg', 1, 'Làng quê đêm trăng, nhà tranh, luỹ tre và đom đóm'),
+  artEntry('story', '01-mo-dau', 1, 'Lễ làng giao gậy trưởng làng, đàn chuột kéo tới ngoài sân đình'),
+  artEntry('story', '02-ket-vung-1', 1, 'Thuồng luồng nổi lên giữa sông, dân làng đứng trên bờ'),
+  artEntry('enemy', 'rat', 1, 'Chuột đồng khổng lồ'),
+  artEntry('enemy', 'wisp', 1, 'Ma trơi'),
+  artEntry('enemy', 'tiger', 1, 'Cọp rừng'),
+  artEntry('enemy', 'lizard', 1, 'Thằn lằn đá'),
+  artEntry('enemy', 'venom', 1, 'Rắn độc'),
+  artEntry('enemy', 'boss', 1, 'Thuồng luồng con', { w: 512, h: 512, maxBytes: 60 * KB }),
+  artEntry('og', 'share', 1, 'Ba người dân sau luỹ tre đón cọp và chuột kéo tới'),
+]);

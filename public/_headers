@@ -14,3 +14,9 @@
   Cache-Control: no-cache
 /privacy/*
   Cache-Control: no-cache
+
+# Ảnh minh hoạ (V1-ART-06): tên file có hậu tố -vN, đổi ảnh = file mới → cache dài hạn.
+/art/*
+  Cache-Control: public, max-age=31536000, immutable
+/og/*
+  Cache-Control: public, max-age=31536000, immutable
