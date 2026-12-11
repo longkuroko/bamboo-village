@@ -35,6 +35,8 @@ export class Tutorial {
     private steps: TutorialStep[],
     private onDone: () => void,
     private onClick: () => void,
+    /** các vùng hộp chữ không được che (HUD trên cùng: máu đình, tre, đợt, nút đợt, Gõ mõ, tua, tạm dừng) */
+    private avoid: () => DOMRect[] = () => [],
   ) {
     this.titleEl = h('div', { class: 'tut-title' });
     this.textEl = h('div', { class: 'tut-text' });
@@ -114,7 +116,7 @@ export class Tutorial {
     this.layout();
   }
 
-  /** Gọi mỗi khung hình để bám theo phần tử (khi đổi kích thước cửa sổ). */
+  /** Gọi mỗi khung hình để bám theo phần tử (khi đổi kích thước cửa sổ) — V1-FIX-02. */
   layout(): void {
     const st = this.step;
     if (!st) return;
@@ -125,7 +127,8 @@ export class Tutorial {
       this.spot.style.opacity = '0';
       return;
     }
-    const pad = 6;
+    // vòng đánh dấu bao trọn mục tiêu, lệch ≤ 4 px mỗi cạnh
+    const pad = SPOT_PAD;
     this.spot.style.opacity = '1';
     this.spot.style.left = `${r.left - pad}px`;
     this.spot.style.top = `${r.top - pad}px`;
@@ -133,25 +136,63 @@ export class Tutorial {
     this.spot.style.height = `${r.height + pad * 2}px`;
     const bw = this.bubble.offsetWidth;
     const bh = this.bubble.offsetHeight;
-    const gap = 14;
-    let x: number;
-    let y: number;
-    if (r.right + gap + bw < vw - 8) {
-      x = r.right + gap;
-      y = r.top + r.height / 2 - bh / 2;
-    } else if (r.left - gap - bw > 8) {
-      x = r.left - gap - bw;
-      y = r.top + r.height / 2 - bh / 2;
-    } else if (r.bottom + gap + bh < vh - 8) {
-      x = r.left + r.width / 2 - bw / 2;
-      y = r.bottom + gap;
-    } else {
-      x = r.left + r.width / 2 - bw / 2;
-      y = r.top - gap - bh;
-    }
-    x = Math.max(8, Math.min(vw - bw - 8, x));
-    y = Math.max(8, Math.min(vh - bh - 8, y));
-    this.bubble.style.left = `${x}px`;
-    this.bubble.style.top = `${y}px`;
+    const pos = placeBubble(
+      { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad },
+      bw, bh, vw, vh, this.avoid().map(toBox),
+    );
+    this.bubble.style.left = `${Math.round(pos.x)}px`;
+    this.bubble.style.top = `${Math.round(pos.y)}px`;
   }
+}
+
+/** Khoảng đệm của vòng đánh dấu quanh mục tiêu (px). */
+export const SPOT_PAD = 3;
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const toBox = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+
+function overlap(a: Box, b: Box): number {
+  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/**
+ * Chọn chỗ đặt hộp chữ: thử phải → trái → dưới → trên mục tiêu, kẹp trong khung nhìn; loại chỗ che
+ * mục tiêu hoặc các vùng cấm (HUD). Không có chỗ sạch → chọn chỗ che ít nhất (ưu tiên không che HUD).
+ * Hàm thuần — kiểm được bằng Vitest.
+ */
+export function placeBubble(target: Box, bw: number, bh: number, vw: number, vh: number, avoid: Box[]): { x: number; y: number } {
+  const gap = 12;
+  const margin = 8;
+  const cx = (target.left + target.right) / 2;
+  const cy = (target.top + target.bottom) / 2;
+  const cands: [number, number][] = [
+    [target.right + gap, cy - bh / 2],
+    [target.left - gap - bw, cy - bh / 2],
+    [cx - bw / 2, target.bottom + gap],
+    [cx - bw / 2, target.top - gap - bh],
+  ];
+  // Thêm các chỗ ngay dưới từng vùng cấm (vd mục tiêu nằm trong HUD → hộp chữ xuống dưới HUD)
+  for (const a of avoid) {
+    cands.push([target.right + gap, a.bottom + gap], [target.left - gap - bw, a.bottom + gap], [cx - bw / 2, a.bottom + gap]);
+  }
+  let best: { x: number; y: number; score: number } | null = null;
+  for (const [x0, y0] of cands) {
+    const x = Math.max(margin, Math.min(vw - bw - margin, x0));
+    const y = Math.max(margin, Math.min(vh - bh - margin, y0));
+    const b: Box = { left: x, top: y, right: x + bw, bottom: y + bh };
+    const hud = avoid.reduce((s, a) => s + overlap(b, a), 0);
+    const tgt = overlap(b, target);
+    const score = hud * 4 + tgt;
+    if (score === 0) return { x, y };
+    if (!best || score < best.score) best = { x, y, score };
+  }
+  return best!;
 }

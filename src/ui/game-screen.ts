@@ -10,6 +10,7 @@ import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
 import { idx } from '../game/grid';
 import { Renderer, ViewState, renderIcon } from '../game/render';
 import { ICON, button, h, setText, toggleClass } from './dom';
+import { escapeAction } from './keys';
 import { Tutorial, TutorialSignal } from './tutorial';
 
 export interface GameHost {
@@ -48,6 +49,7 @@ export class GameScreen {
   private renderer: Renderer;
   private board: HTMLElement;
   private frameEl: HTMLElement;
+  private hudTop: HTMLElement;
   private canvas: HTMLCanvasElement;
 
   // HUD
@@ -128,7 +130,7 @@ export class GameScreen {
     this.speedBtn = button(`${ICON.fast}<span>x1</span>`, 'hud-btn speed-btn', () => this.toggleSpeed(), { title: 'Tua nhanh (F)', 'aria-label': 'Tua nhanh' });
     this.pauseBtn = button(ICON.pause, 'hud-btn', () => this.togglePause(), { title: 'Tạm dừng (Esc / P)', 'aria-label': 'Tạm dừng' });
 
-    const top = h('header', { class: 'hud-top' },
+    const top = this.hudTop = h('header', { class: 'hud-top' },
       h('div', { class: 'hud-group' }, this.hpPill, this.bambooPill, wavePill),
       this.levelName,
       h('div', { class: 'hud-group hud-right' }, this.moBtn, this.waveBtn, this.speedBtn, this.pauseBtn),
@@ -297,7 +299,7 @@ export class GameScreen {
     ], () => {
       this.host.markTutorialSeen();
       this.tutorial = null;
-    }, () => audio.play('click'));
+    }, () => audio.play('click'), () => [this.hudTop.getBoundingClientRect()]);
   }
 
   private tut(s: TutorialSignal): void {
@@ -909,10 +911,16 @@ export class GameScreen {
     if (!g) return false;
     const k = ev.key.toLowerCase();
     if (k === 'escape') {
-      if (this.resultShown) return true;
-      if (this.build) this.cancelBuild();
-      else if (this.selected) this.hideInfo();
-      else this.togglePause();
+      const act = escapeAction({
+        resultShown: this.resultShown,
+        building: this.build !== null,
+        targeting: false,
+        infoOpen: this.selected !== null,
+        repeat: ev.repeat,
+      });
+      if (act === 'cancelBuild') this.cancelBuild();
+      else if (act === 'closeInfo') this.hideInfo();
+      else if (act === 'togglePause') this.togglePause();
       return true;
     }
     if (this.resultShown) return false;
