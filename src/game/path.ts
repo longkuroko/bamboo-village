@@ -12,6 +12,8 @@ export interface WallInfo {
 export interface Mover {
   speed: number;
   breakRate: number;
+  /** quái luồn qua luỹ: chi phí cố định của ô luỹ còn máu (Rắn độc = 2) */
+  wallCost?: number;
 }
 
 /** Chi phí bước vào ô i (theo quy tắc tìm đường trong requirement). */
@@ -19,6 +21,7 @@ export function enterCost(g: Grid, walls: WallInfo, m: Mover, i: number): number
   if (!isWalkable(g, i)) return Infinity;
   const hp = walls.hpAt(i);
   if (hp === undefined) return 1;
+  if (m.wallCost !== undefined) return m.wallCost;
   if (m.breakRate <= 0) return Infinity;
   // +1e-3: bằng chi phí thì ưu tiên đường không phá luỹ
   return 1 + (hp / m.breakRate) * m.speed + 1e-3;

@@ -50,4 +50,5 @@ export const SPAWN_GAP: Record<string, number> = {
   lizard: 1.5,
   boss: 2.0,
   snake: 0.5,
+  venom: 1.0,
 };

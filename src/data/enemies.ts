@@ -1,4 +1,4 @@
-export type EnemyKind = 'rat' | 'wisp' | 'tiger' | 'lizard' | 'boss' | 'snake';
+export type EnemyKind = 'rat' | 'wisp' | 'tiger' | 'lizard' | 'boss' | 'snake' | 'venom';
 
 export interface EnemyDef {
   kind: EnemyKind;
@@ -20,6 +20,12 @@ export interface EnemyDef {
   scaleHp: boolean;
   /** bán kính hình vẽ (ô) — dùng cho trúng đạn / vẽ */
   radius: number;
+  /**
+   * Luồn qua luỹ (Rắn độc, V1-SNK-02): chi phí tìm đường của ô luỹ còn máu; không bao giờ phá luỹ,
+   * trong ô luỹ đi chậm theo wallSpeedMul. Không đặt = quái thường (phá luỹ theo breakRate).
+   */
+  wallCost?: number;
+  wallSpeedMul?: number;
 }
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
@@ -52,6 +58,13 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     kind: 'snake', name: 'Rắn con', shortName: 'Rắn',
     hp: 20, armor: 0, speed: 1.4, reward: 1, shrineDamage: 1, breakRate: 5,
     flying: false, small: true, burnImmune: false, scaleHp: false, radius: 0.22,
+  },
+  // Bảng R (requirement v1.0). Hình vẽ riêng: V1-SNK-01 (chưa làm — đang dùng hình Rắn con dài, khác màu).
+  venom: {
+    kind: 'venom', name: 'Rắn độc', shortName: 'Rắn độc',
+    hp: 70, armor: 0, speed: 1.0, reward: 6, shrineDamage: 2, breakRate: 0,
+    flying: false, small: false, burnImmune: false, scaleHp: true, radius: 0.26,
+    wallCost: 2, wallSpeedMul: 0.5,
   },
 };
 

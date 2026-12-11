@@ -122,7 +122,7 @@ export interface PlaceCheck {
   reason?: string;
 }
 
-const GROUND_KINDS: EnemyKind[] = ['rat', 'tiger', 'lizard', 'boss', 'snake'];
+const GROUND_KINDS: EnemyKind[] = ['rat', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
 const DT_EPS = 1e-9;
 
 export class Game {
@@ -318,11 +318,19 @@ export class Game {
     return true;
   }
 
-  /** Ô mà quái bị đẩy lùi không được vượt qua (V1-SKL-04). */
-  private blocksPush(i: number): boolean {
+  /** Ô mà quái bị đẩy lùi không được vượt qua (V1-SKL-04). Rắn độc đi được ô luỹ nên bị đẩy qua/vào luỹ được. */
+  private blocksPush(i: number, e: Enemy): boolean {
     if (this.grid.kind[i] !== 'road') return true; // ô Cản, cửa rừng, đình
+    if (e.def.wallCost !== undefined) return false;
     const s = this.structAt[i];
     return !!s && s.kind === 'wall' && s.hp > 0;
+  }
+
+  /** Hệ số tốc trong ô i (Rắn độc trong ô luỹ còn máu ×0.5). */
+  private tileSpeedMul(e: Enemy, i: number): number {
+    if (e.def.wallSpeedMul === undefined) return 1;
+    const s = this.structAt[i];
+    return s && s.kind === 'wall' && s.hp > 0 ? e.def.wallSpeedMul : 1;
   }
 
   /** Tính các điểm trượt lùi theo `hist`, tối đa pushTiles ô, rồi chuyển quái sang trạng thái bị đẩy. */
@@ -335,7 +343,7 @@ export class Game {
     // ô hiện tại (from) — quái đang đứng trong/ra khỏi ô này nên luôn được về tâm của nó
     const h = e.hist;
     let k = h.length - 1;
-    if (k >= 0 && h[k] === e.from && !this.blocksPush(e.from)) {
+    if (k >= 0 && h[k] === e.from && !this.blocksPush(e.from, e)) {
       end = e.from;
       endIdx = k;
       pts.push(tx(e.from) + 0.5, ty(e.from) + 0.5);
@@ -343,7 +351,7 @@ export class Game {
     }
     while (end >= 0 && k >= 0 && dist + 1 <= SKILL_TRAU.pushTiles + 1e-9) {
       const prev = h[k];
-      if (this.blocksPush(prev)) break;
+      if (this.blocksPush(prev, e)) break;
       dist += 1;
       end = prev;
       endIdx = k;
@@ -517,7 +525,7 @@ export class Game {
       return;
     }
     const s = this.structAt[n];
-    if (s && s.kind === 'wall') {
+    if (s && s.kind === 'wall' && e.def.wallCost === undefined) {
       e.state = 'break';
       e.wall = n;
       e.to = e.from;
@@ -726,16 +734,20 @@ export class Game {
       this.chooseNext(e);
       if (e.to === e.from) return;
     }
-    let move = e.speed * (e.slowT > 0 ? SKILL_TRAU.bossSlowMul : 1) * dt;
+    const base = e.speed * (e.slowT > 0 ? SKILL_TRAU.bossSlowMul : 1);
+    let time = dt;
     let guard = 0;
-    while (move > DT_EPS && !e.dead && guard++ < 4) {
-      const remain = 1 - e.t;
-      if (move < remain) {
-        e.t += move;
-        move = 0;
+    while (time > DT_EPS && !e.dead && guard++ < 8) {
+      // nửa đầu đoạn: đang ở ô from; nửa sau: đã vào ô to (tốc có thể khác — Rắn độc trong ô luỹ)
+      const v = base * this.tileSpeedMul(e, e.t < 0.5 ? e.from : e.to);
+      const boundary = e.t < 0.5 ? 0.5 : 1;
+      const need = (boundary - e.t) / v;
+      if (time < need) {
+        e.t += v * time;
+        time = 0;
       } else {
-        e.t = 1;
-        move -= remain;
+        e.t = boundary;
+        time -= need;
       }
       if (!e.entered && e.t >= 0.5) {
         e.entered = true;
@@ -761,7 +773,7 @@ export class Game {
       e.angle = turnToward(e.angle, target, dt * 10);
     }
     e.walk += dt * e.def.speed * 6;
-    if (e.kind === 'boss' || e.kind === 'snake') this.pushTrail(e);
+    if (e.kind === 'boss' || e.kind === 'snake' || e.kind === 'venom') this.pushTrail(e);
   }
 
   /** Trượt lùi qua các tâm ô (không kích hoạt bẫy), xong thì choáng. */
@@ -784,7 +796,7 @@ export class Game {
         step = 0;
       }
     }
-    if (e.kind === 'snake') this.pushTrail(e);
+    if (e.kind === 'snake' || e.kind === 'venom') this.pushTrail(e);
     if (!e.slide.length) {
       e.state = 'move';
       e.stunT = SKILL_TRAU.stunSec;
