@@ -2,7 +2,7 @@
   "name": "thu-thanh-lang-tre",
   "private": true,
   "version": "0.1.0",
-  "description": "Thủ Thành Làng Tre — tower defense 2D trên trình duyệt (MVP demo)",
+  "description": "Thủ Thành Làng Tre — tower defense 2D trên trình duyệt",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -15,7 +15,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sim": "tsx scripts/sim.ts",
-    "check": "npm run typecheck && npm test && vite build && npm run sim -- --smoke"
+    "check": "npm run typecheck && npm test && vite build && npm run sim -- --smoke",
+    "deploy:preview": "npm run build && node scripts/release.mjs pages preview",
+    "deploy:prod": "npm run build && node scripts/release.mjs pages prod",
+    "itch:push": "npm run build && node scripts/release.mjs itch"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

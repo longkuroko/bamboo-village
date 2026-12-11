@@ -1,0 +1,16 @@
+# Cloudflare Pages — header cache (V1-REL-03)
+# Tệp có hash trong tên (JS, CSS, font) → cache dài hạn, không bao giờ đổi nội dung.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Trang HTML luôn hỏi lại máy chủ → bản vá tới người chơi ngay sau deploy.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/privacy
+  Cache-Control: no-cache
+/privacy/
+  Cache-Control: no-cache
+/privacy/*
+  Cache-Control: no-cache

@@ -24,7 +24,7 @@ Phong cách hình ảnh tranh Đông Hồ. Định hướng: web trước, mobil
 
 ## Phát triển
 
-Bản hiện tại: **MVP demo** (3 màn). Đồ hoạ vẽ bằng code (Canvas 2D,
+Bản hiện tại: **v1.0 đang làm** (4 màn vùng Đồng bằng, 3 độ khó). Đồ hoạ vẽ bằng code (Canvas 2D,
 phong cách tranh Đông Hồ), âm thanh tổng hợp bằng Web Audio, font đóng gói kèm — không gọi mạng ngoài.
 
 ### Yêu cầu
@@ -39,7 +39,16 @@ npm run dev        # máy chủ phát triển Vite, mở địa chỉ in ra (m�
 npm run build      # kiểm tra kiểu (tsc --noEmit) + đóng gói vào dist/
 npm run preview    # xem thử bản build trong dist/
 npm run typecheck  # chỉ kiểm tra kiểu
+npm test           # Vitest (tìm đường, save v1 → v2, độ khó, bản đồ, Esc, vị trí hướng dẫn)
+npm run sim -- --level all --difficulty all --bot all --runs 50   # mô phỏng cân bằng headless
+npm run check      # typecheck + test + build + mô phỏng smoke — phải xanh trước khi báo xong
 ```
+
+Phát hành (chủ nhân chạy): `npm run deploy:preview`, `npm run deploy:prod`, `npm run itch:push` — xem
+[`docs/RELEASE.md`](docs/RELEASE.md). Biến môi trường: sao chép `.env.example` thành `.env.local` (không commit).
+
+Quy ước commit: commit nhỏ, message có mã AC (`feat(V1-DIFF-02): …`, `fix(V1-FIX-01): …`). Tag phát hành:
+`web-v1.0.0-rc.N`, `web-v1.0.0`, `web-v1.0.x` (không xoá/di chuyển tag đã push).
 
 `dist/` dùng đường dẫn tương đối (`base: './'`), có thể đặt ở bất kỳ thư mục con nào trên máy chủ tĩnh.
 
@@ -49,8 +58,9 @@ Thêm `?debug=1` vào URL (ví dụ `http://localhost:5173/?debug=1`) để hi�
 thu gọn):
 
 - FPS hiện tại và trung bình 30 giây, số quái, số công trình
-- **Mở khoá mọi màn**
-- **+500 tre**
+- **Mở khoá mọi màn**, **Mở Ác mộng**, chọn độ khó **Dễ / Thường / Ác mộng**
+- **+500 tre**, **Hồi chiêu kỹ năng ngay**
+- **Đặt lại cờ đã xem** (hướng dẫn, truyện, gợi ý), **Gây 1 lỗi JS thử**
 - **Sinh 50 Chuột đồng** ở cửa rừng
 - **Hạ toàn bộ quái**
 
@@ -65,17 +75,22 @@ thu gọn):
 | F | Đổi tốc độ x1/x2 |
 | P | Tạm dừng |
 
-Tiến trình (màn đã mở, số sao, tắt tiếng) lưu trong `localStorage`.
+Tiến trình lưu trong `localStorage`, key `thu-thanh-lang-tre:save:v2` (màn đã mở, sao theo độ khó, độ khó đã
+chọn, tắt tiếng, cờ đã xem). Save MVP (`…:save:v1`) được chuyển tự động lần đầu mở bản mới và được giữ lại.
 
 ### Cấu trúc
 
 ```
 src/
-  main.ts            ứng dụng: menu, chọn màn, chuyển cảnh, debug panel
-  data/              số liệu cân bằng: tháp, quái, màn chơi (bản đồ + đợt), cấu hình chung, bảng màu
+  main.ts            ứng dụng: menu, chọn màn + độ khó, Thông tin, chuyển cảnh, debug panel
+  data/              số liệu: tháp, quái, màn chơi (bản đồ + đợt), độ khó, cờ tính năng (features.ts),
+                     credits, cấu hình chung, bảng màu
   game/              mô phỏng (game.ts), tìm đường (path.ts, grid.ts), hiệu ứng (fx.ts),
                      vẽ (render.ts, sprites.ts, terrain.ts)
   core/              âm thanh Web Audio, lưu tiến trình
   ui/                HUD/thanh xây dựng/bảng thông tin (game-screen.ts), hướng dẫn, cảnh nền menu
   styles.css, fonts.css
+tests/               Vitest
+scripts/             sim.ts (mô phỏng cân bằng), release.mjs (deploy Pages / push itch)
+public/_headers      header cache cho Cloudflare Pages
 ```

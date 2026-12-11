@@ -3,3 +3,7 @@ dist/
 .DS_Store
 *.log
 .vite/
+.wrangler/
+# biến môi trường cục bộ (mã site, tên project, user itch) — không commit
+.env*
+!.env.example
