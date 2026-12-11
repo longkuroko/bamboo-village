@@ -3,6 +3,8 @@
  * mà không sửa logic. Chỉ khai báo cờ của hạng mục đã có trong code.
  */
 export const FEATURES = {
+  /** C1 — tắt: đợt Màn 3, 4 dùng cột C1, không còn Rắn độc (V1-SNK-05) */
+  venomSnakeEnabled: true,
   /** C3 — tắt: ẩn hẳn Ác mộng; save có sao Ác mộng vẫn đọc được (V1-DIFF-07) */
   nightmareEnabled: true,
   /** AD2 — tắt: như chưa có ảnh ngoài, 0 request `/art/` (V1-ART-04) */

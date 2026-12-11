@@ -1,4 +1,5 @@
 import type { EnemyKind } from './enemies';
+import { FEATURES } from './features';
 
 /**
  * Ký hiệu bản đồ (lưới 20×12):
@@ -23,7 +24,10 @@ export interface LevelDef {
   startBamboo: number;
   hpMul: number;
   map: string[];
+  /** đợt quái (cột C1 của Bảng W: không có Rắn độc ở Màn 3, 4) */
   waves: WaveGroup[][];
+  /** đợt đổi sang cột mặc định có Rắn độc (V1-MAP-04): chỉ số đợt (0-based) → nhóm quái thay thế */
+  venomWaves?: Record<number, WaveGroup[]>;
   /** kỹ năng có ở màn này ngoài Gõ mõ (V1-SKL-01: Gọi trâu ở Màn 3, 4) */
   skills?: { trau?: boolean };
   /** ô gợi ý cho hướng dẫn (chỉ Màn 1) */
@@ -32,7 +36,7 @@ export interface LevelDef {
 
 const w = (...parts: [EnemyKind, number][]): WaveGroup[] => parts.map(([kind, count]) => ({ kind, count }));
 
-export const LEVELS: LevelDef[] = [
+const BASE_LEVELS: LevelDef[] = [
   {
     id: 1,
     terrainSeed: 1,
@@ -127,6 +131,10 @@ export const LEVELS: LevelDef[] = [
       w(['wisp', 10], ['lizard', 5], ['tiger', 4]),
       w(['rat', 25], ['lizard', 3], ['tiger', 5]),
     ],
+    venomWaves: {
+      3: w(['rat', 15], ['venom', 6]),
+      5: w(['rat', 20], ['venom', 6], ['tiger', 5]),
+    },
   },
   {
     // Gò đình: bản đồ, đợt, số liệu Màn 3 MVP sau chỉnh (tre 350, ×1.25) — nay là Màn 4.
@@ -161,5 +169,23 @@ export const LEVELS: LevelDef[] = [
       w(['rat', 30], ['wisp', 12]),
       w(['boss', 1], ['rat', 10], ['tiger', 4]),
     ],
+    venomWaves: {
+      4: w(['wisp', 10], ['tiger', 6], ['venom', 4]),
+      6: w(['rat', 30], ['wisp', 12], ['venom', 6]),
+    },
   },
 ];
+
+/**
+ * Dựng danh sách màn theo cờ Rắn độc (V1-MAP-04, V1-SNK-05): bật → đợt mặc định có Rắn độc; tắt (cờ C1)
+ * → cột C1, không còn Rắn độc. Chỉ đổi dữ liệu đợt, không đổi logic.
+ */
+export function buildLevels(venomEnabled: boolean): LevelDef[] {
+  return BASE_LEVELS.map((l) => {
+    if (!venomEnabled || !l.venomWaves) return { ...l, venomWaves: undefined };
+    const overrides = l.venomWaves;
+    return { ...l, waves: l.waves.map((grp, i) => overrides[i] ?? grp), venomWaves: undefined };
+  });
+}
+
+export const LEVELS: LevelDef[] = buildLevels(FEATURES.venomSnakeEnabled);
