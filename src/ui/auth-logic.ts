@@ -123,3 +123,29 @@ export function logoutNotice(outcome: LogoutOutcome, keepLocal: boolean): string
       return 'Chưa đăng xuất được vì không liên lạc được máy chủ. Bạn vẫn đang đăng nhập, thử lại sau nhé.';
   }
 }
+
+export type AccountMenuAction = 'set-username' | 'logout';
+
+export const ACCOUNT_ACTION_LABEL: Record<AccountMenuAction, string> = {
+  'set-username': 'Đặt tên đăng nhập',
+  logout: 'Đăng xuất',
+};
+
+/** Nút tài khoản ở góc menu: Khách = một nút "Đăng nhập"; đã đăng nhập = tên tài khoản kèm menu nhỏ. */
+export interface AccountControlView {
+  kind: 'guest' | 'user';
+  /** chữ trên nút */
+  label: string;
+  /** nhãn đọc màn hình đầy đủ (chữ trên nút có thể bị cắt bớt khi dài) */
+  ariaLabel: string;
+  /** mục trong menu nhỏ (rỗng với Khách: bấm là mở thẳng hộp thoại đăng nhập) */
+  actions: AccountMenuAction[];
+}
+
+export function accountControlView(state: SessionState): AccountControlView {
+  if (state.kind === 'guest') return { kind: 'guest', label: 'Đăng nhập', ariaLabel: 'Đăng nhập hoặc đăng ký', actions: [] };
+  const name = userLabel(state);
+  // Tài khoản cũ chưa có tên đăng nhập được mời đặt một cái (đăng nhập bằng tên thay vì email).
+  const actions: AccountMenuAction[] = state.username === null ? ['set-username', 'logout'] : ['logout'];
+  return { kind: 'user', label: name, ariaLabel: `Tài khoản ${name}, mở menu`, actions };
+}

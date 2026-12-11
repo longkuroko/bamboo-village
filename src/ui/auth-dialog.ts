@@ -3,7 +3,7 @@ import { ApiError } from '../core/account-api';
 import type { EnterOutcome, ForeignProgressChoice } from '../core/account-session';
 import { AUTH_LIMITS } from '../data/account-config';
 import {
-  AuthField, AuthMode, authErrorMessage, fieldForError, validateAuthForm,
+  AUTH_MESSAGES, AuthField, AuthMode, authErrorMessage, fieldForError, isValidUsername, validateAuthForm,
 } from './auth-logic';
 import { button, h } from './dom';
 import { openModal } from './modal';
@@ -225,6 +225,76 @@ export function showForeignProgressDialog(root: HTMLElement, deps: ForeignProgre
           h('div', { class: 'modal-actions col' }, discard, merge, cancel),
         ],
         focus: discard,
+      };
+    },
+  });
+}
+
+export interface UsernameDialogDeps {
+  /** đặt tên; ném ApiError khi thất bại (trùng/sai dạng) */
+  submit(username: string): Promise<void>;
+  /** đã đặt xong (hộp thoại đã đóng) */
+  done(): void;
+}
+
+/** Đặt tên đăng nhập cho tài khoản cũ (chỉ có email): sau đó đăng nhập được bằng tên này. */
+export function showUsernameDialog(root: HTMLElement, deps: UsernameDialogDeps): void {
+  audio.play('click');
+  openModal(root, {
+    label: 'Đặt tên đăng nhập',
+    modalClass: 'auth scrollable',
+    build: (close) => {
+      let pending = false;
+      const input = h('input', {
+        type: 'text', name: 'username', class: 'auth-input', autocomplete: 'off',
+        maxlength: AUTH_LIMITS.usernameMax, autocapitalize: 'none', spellcheck: 'false', required: true, 'aria-describedby': 'username-hint',
+      });
+      const error = h('p', { class: 'auth-error', role: 'alert' });
+      const submit = h('button', { type: 'submit', class: 'btn primary' }, 'Lưu tên');
+      const cancel = button('<span>Để sau</span>', 'secondary', () => {
+        audio.play('click');
+        close();
+      });
+      const form = h('form', { class: 'auth-form', novalidate: true },
+        h('label', { class: 'auth-field' }, h('span', { class: 'auth-label' }, 'Tên đăng nhập'), input),
+        h('p', { class: 'auth-hint', id: 'username-hint' }, AUTH_MESSAGES.invalid_username),
+        error,
+        h('div', { class: 'modal-actions' }, cancel, submit));
+      const fail = (msg: string): void => {
+        error.textContent = msg;
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+      };
+      form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        if (pending) return;
+        error.textContent = '';
+        input.removeAttribute('aria-invalid');
+        if (!isValidUsername(input.value)) {
+          fail(AUTH_MESSAGES.invalid_username);
+          return;
+        }
+        pending = true;
+        for (const el of [input, submit, cancel]) (el as HTMLButtonElement).disabled = true;
+        void deps.submit(input.value.trim()).then(
+          () => {
+            close();
+            deps.done();
+          },
+          (err: unknown) => {
+            pending = false;
+            for (const el of [input, submit, cancel]) (el as HTMLButtonElement).disabled = false;
+            fail(authErrorMessage(err instanceof ApiError ? err.code : 'unknown', err instanceof ApiError ? err.retryAfterSec : undefined));
+          },
+        );
+      });
+      return {
+        body: [
+          h('h2', { class: 'modal-title' }, 'Đặt tên đăng nhập'),
+          h('p', { class: 'modal-sub' }, 'Có tên này thì lần sau bạn đăng nhập bằng tên hoặc bằng email đều được.'),
+          form,
+        ],
+        focus: input,
       };
     },
   });

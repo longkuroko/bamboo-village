@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiErrorCode } from '../src/core/account-api';
 import {
-  AUTH_MESSAGES, accountChip, authErrorMessage, fieldForError, logoutNotice, maskEmail, validateAuthForm,
+  AUTH_MESSAGES, ACCOUNT_ACTION_LABEL, accountChip, accountControlView, authErrorMessage, fieldForError, logoutNotice, maskEmail, validateAuthForm,
 } from '../src/ui/auth-logic';
 
 describe('validateAuthForm', () => {
@@ -79,5 +79,28 @@ describe('logoutNotice', () => {
     expect(logoutNotice('server-unreachable', true)).toContain('vẫn đang đăng nhập');
     expect(logoutNotice('server-unreachable', true)).not.toContain('Đã đăng xuất');
     expect(logoutNotice('blocked-unsynced', false)).toContain('chưa lưu lên máy chủ');
+  });
+});
+
+describe('accountControlView (nút tài khoản ở góc menu)', () => {
+  it('Khách: một nút "Đăng nhập", không có menu nhỏ', () => {
+    expect(accountControlView({ kind: 'guest' })).toEqual({
+      kind: 'guest', label: 'Đăng nhập', ariaLabel: 'Đăng nhập hoặc đăng ký', actions: [],
+    });
+  });
+  it('đã đăng nhập: hiện tên đăng nhập nếu có, không thì email đã che; menu có Đăng xuất', () => {
+    const named = accountControlView({ kind: 'user', email: 'a@x.vn', username: 'nguoi_a' });
+    expect(named).toMatchObject({ kind: 'user', label: 'nguoi_a', actions: ['logout'] });
+    expect(named.ariaLabel).toContain('nguoi_a');
+    const legacy = accountControlView({ kind: 'user', email: 'langtre@x.vn', username: null });
+    expect(legacy.label).toBe('l***@x.vn');
+    expect(legacy.label).not.toContain('langtre');
+  });
+  it('tài khoản cũ chưa có tên được mời "Đặt tên đăng nhập" (trước Đăng xuất); có tên rồi thì không còn mục đó', () => {
+    expect(accountControlView({ kind: 'user', email: 'a@x.vn', username: null }).actions).toEqual(['set-username', 'logout']);
+    expect(accountControlView({ kind: 'user', email: 'a@x.vn', username: 'ten' }).actions).not.toContain('set-username');
+  });
+  it('mọi mục menu đều có nhãn tiếng Việt', () => {
+    for (const label of Object.values(ACCOUNT_ACTION_LABEL)) expect(label.length).toBeGreaterThan(3);
   });
 });

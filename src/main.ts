@@ -14,8 +14,9 @@ import { art } from './art';
 import { EffectsGovernor } from './game/effects';
 import { paperTexture } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
-import { showAuthDialog, showForeignProgressDialog, showLogoutDialog } from './ui/auth-dialog';
-import { accountChip, logoutNotice, maskEmail } from './ui/auth-logic';
+import { AccountControl } from './ui/account-control';
+import { showAuthDialog, showForeignProgressDialog, showLogoutDialog, showUsernameDialog } from './ui/auth-dialog';
+import { AccountMenuAction, accountChip, accountControlView, logoutNotice, maskEmail } from './ui/auth-logic';
 import { createDiffButton } from './ui/difficulty-ui';
 import { DebugPanel } from './ui/debug-panel';
 import { showDecorSheet } from './ui/decor-sheet';
@@ -33,7 +34,7 @@ class App {
   private readonly storage = guestStorage();
   private save = new SaveStore(this.storage);
   private account!: AccountSession;
-  private menuAccountBtn: HTMLButtonElement | null = null;
+  private accountControl: AccountControl | null = null;
   private accountChipEl: HTMLElement | null = null;
   private root: HTMLElement;
   private fader: HTMLElement;
@@ -229,7 +230,9 @@ class App {
     this.menuMuteBtn = button('', 'secondary', () => this.toggleMute());
     this.menuReducedBtn = button('', 'secondary', () => this.toggleReducedEffects());
     this.accountChipEl = FEATURES.accounts ? h('div', { class: 'account-chip', role: 'status' }) : null;
-    this.menuAccountBtn = FEATURES.accounts ? button('', 'ghost', () => this.onAccountButton()) : null;
+    this.accountControl = FEATURES.accounts
+      ? new AccountControl({ login: () => this.openLoginDialog(), menuAction: (action) => this.onAccountMenuAction(action) })
+      : null;
     const title = h('div', { class: 'title-block' },
       h('div', { class: 'seal', 'aria-hidden': 'true' }, h('span', {}, 'Làng'), h('span', {}, 'Tre')),
       h('h1', { class: 'game-title' }, h('span', { class: 't1' }, 'Thủ Thành'), h('span', { class: 't2' }, 'Làng Tre')),
@@ -239,20 +242,20 @@ class App {
     const actions = h('div', { class: 'menu-actions' },
       button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
+      h('div', { class: 'menu-tools' },
+        button(`${ICON.help}<span>Cách chơi</span>`, 'tool', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() })),
+        button(`${ICON.info}<span>Thông tin</span>`, 'tool', () => showInfo(this.root)),
+      ),
       this.menuMuteBtn,
       this.menuReducedBtn,
-      h('div', { class: `menu-row${this.menuAccountBtn ? ' four' : ''}` },
-        button('<span>Cách chơi</span>', 'ghost', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() }), { 'aria-label': 'Cách chơi' }),
-        button('<span>Thông tin</span>', 'ghost', () => showInfo(this.root)),
-        this.menuAccountBtn,
-        button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
-      ),
+      button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'quiet', () => this.confirmReset()),
     );
     const backdrop = FEATURES.menuScene ? new MenuBackdrop(art) : null;
     const screen = h('section', { class: 'screen screen-menu', 'aria-label': 'Menu chính' },
       h('div', { class: 'scene', html: villageScene() }),
       backdrop?.el,
       h('div', { class: 'scene-paper' }),
+      this.accountControl ? this.accountControl.el : null,
       h('div', { class: 'menu-wrap' }, title, actions),
       h('div', { class: 'menu-foot' }, 'Bản demo · Âm thanh tổng hợp bằng Web Audio'),
     );
@@ -371,15 +374,7 @@ class App {
     if (FEATURES.accounts) void session.restore();
   }
 
-  private onAccountButton(): void {
-    if (this.account.state.kind === 'user') {
-      showLogoutDialog(this.root, {
-        choose: (keepLocal) => {
-          void this.account.logout(keepLocal).then((outcome) => this.toast(logoutNotice(outcome, keepLocal)));
-        },
-      });
-      return;
-    }
+  private openLoginDialog(): void {
     showAuthDialog(this.root, {
       submit: (mode, identifier, password, username) => (mode === 'login'
         ? this.account.login(identifier, password)
@@ -390,14 +385,27 @@ class App {
     });
   }
 
-  /** Vẽ lại nhãn tài khoản + nút Đăng nhập/Đăng xuất trên menu. */
+  private onAccountMenuAction(action: AccountMenuAction): void {
+    if (action === 'set-username') {
+      showUsernameDialog(this.root, {
+        submit: (username) => this.account.setUsername(username),
+        done: () => this.toast('Đã lưu tên đăng nhập'),
+      });
+      return;
+    }
+    showLogoutDialog(this.root, {
+      choose: (keepLocal) => {
+        void this.account.logout(keepLocal).then((outcome) => this.toast(logoutNotice(outcome, keepLocal)));
+      },
+    });
+  }
+
+  /** Vẽ lại nhãn tài khoản (dưới tiêu đề) + nút tài khoản ở góc menu. */
   private syncAccountUi(): void {
-    const btn = this.menuAccountBtn;
+    const control = this.accountControl;
     const chip = this.accountChipEl;
-    if (!btn || !chip) return;
-    const loggedIn = this.account.state.kind === 'user';
-    btn.innerHTML = `<span>${loggedIn ? 'Đăng xuất' : 'Đăng nhập'}</span>`;
-    btn.setAttribute('aria-label', loggedIn ? 'Đăng xuất' : 'Đăng nhập hoặc đăng ký');
+    if (!control || !chip) return;
+    control.update(accountControlView(this.account.state));
     const view = accountChip(this.account.state, this.account.syncStatus);
     chip.textContent = view.text;
     chip.dataset.sync = view.sync;
