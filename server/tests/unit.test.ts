@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPassword, normalizeEmail } from '../src/auth/credentials';
+import { checkPassword, normalizeEmail, normalizeLoginIdentifier, normalizeUsername } from '../src/auth/credentials';
 import { HasherBusyError, LimitedPasswordHasher, ScryptPasswordHasher } from '../src/auth/password-hasher';
 import { HmacTokenService } from '../src/auth/token-service';
 import { MemoryRateLimiter } from '../src/http/rate-limit';
@@ -19,6 +19,24 @@ describe('normalizeEmail / checkPassword', () => {
     expect(checkPassword('á'.repeat(128))).toBeNull();
     expect(checkPassword('a'.repeat(129))).toBe('too_long');
     expect(checkPassword(undefined)).toBe('invalid');
+  });
+});
+
+describe('normalizeUsername / normalizeLoginIdentifier', () => {
+  it('chuẩn hoá cùng cách với email: trim, NFKC, chữ thường', () => {
+    expect(normalizeUsername('  Nguoi.Choi_01 ')).toBe('nguoi.choi_01');
+    expect(normalizeUsername('\uFF2Eam')).toBe('nam');
+  });
+  it.each([['ab'], ['a'.repeat(21)], ['co dau cach'], ['co@at'], ['tiếng-việt'], ['a-b-c'], [''], [null], [7]])('tên đăng nhập không hợp lệ %j', (v) => {
+    expect(normalizeUsername(v)).toBeNull();
+  });
+  it('có @ (kể cả ＠ full-width) là email, không thì là tên đăng nhập', () => {
+    expect(normalizeLoginIdentifier('A@X.com')).toEqual({ kind: 'email', value: 'a@x.com' });
+    expect(normalizeLoginIdentifier('a\uFF20x.com')).toEqual({ kind: 'email', value: 'a@x.com' });
+    expect(normalizeLoginIdentifier(' Nam_01 ')).toEqual({ kind: 'username', value: 'nam_01' });
+    expect(normalizeLoginIdentifier('khong@hop-le')).toBeNull();
+    expect(normalizeLoginIdentifier('ab')).toBeNull();
+    expect(normalizeLoginIdentifier(undefined)).toBeNull();
   });
 });
 

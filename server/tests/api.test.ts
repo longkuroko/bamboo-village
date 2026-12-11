@@ -113,6 +113,25 @@ describe('đăng ký / đăng nhập / đăng xuất', () => {
     expect(rig.hasher.calls - before).toBe(2);
   });
 
+  it('khoá giới hạn dùng cùng chuẩn hoá với đăng nhập: biến thể Unicode/hoa thường không né được (M1)', async () => {
+    const rig = makeRig({ limits: { loginByEmail: new MemoryRateLimiter({ limit: 3, windowMs: 60_000 }) } });
+    await signUp(rig, 'alice@x.vn');
+    const variants = ['alice@x.vn', 'ALICE@x.vn', ' Alice@X.vn ', '\uFF41lice@x.vn', 'a\uFF4Cice@x.vn'];
+    const statuses: number[] = [];
+    for (const email of variants) statuses.push((await post(rig, '/api/v1/auth/login', { email, password: 'sai-mat-khau-1' })).status);
+    expect(statuses).toEqual([401, 401, 401, 429, 429]);
+  });
+
+  it('định danh không hợp lệ đếm theo IP chứ không dùng chung một khoá rỗng', async () => {
+    const rig = makeRig({ limits: { loginByEmail: new MemoryRateLimiter({ limit: 2, windowMs: 60_000 }) } });
+    const ipA = { 'x-real-ip': '10.0.0.1' };
+    const ipB = { 'x-real-ip': '10.0.0.2' };
+    const send = (extra: Record<string, string>, body: unknown): Promise<Response> => post(rig, '/api/v1/auth/login', body, undefined, extra);
+    for (let i = 0; i < 2; i++) await send(ipA, { email: 42, password: 'x' });
+    expect((await send(ipA, { email: 42, password: 'x' })).status).toBe(429);
+    expect((await send(ipB, { email: 42, password: 'x' })).status).toBe(401);
+  });
+
   it('log không chứa email, mật khẩu hay token', async () => {
     const rig = makeRig();
     const cookie = await signUp(rig, 'bi-mat@x.com', 'mat-khau-rat-rieng');
