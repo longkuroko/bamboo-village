@@ -1,0 +1,17 @@
+# Không đưa vào ngữ cảnh build: nhỏ, nhanh, không lộ bí mật.
+node_modules
+dist
+.git
+.gitignore
+.vite
+.wrangler
+.DS_Store
+*.log
+.env*
+!.env.example
+docs
+db
+Dockerfile
+docker-compose.yml
+Makefile
+# Giữ lại tests/ và scripts/ vì `npm run build` chạy `tsc --noEmit` trên cả hai (tsconfig.json include).
