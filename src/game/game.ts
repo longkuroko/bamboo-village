@@ -1,126 +1,17 @@
-import { GAME, SKILL_MO, SKILL_TRAU, SPAWN_GAP } from '../data/config';
+import { GAME, SKILL_MO, SKILL_TRAU } from '../data/config';
 import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data/difficulty';
-import { BOSS_BROOD, ENEMIES, EnemyDef, EnemyKind } from '../data/enemies';
+import { BOSS_BROOD, ENEMIES, EnemyKind } from '../data/enemies';
 import { LevelDef } from '../data/levels';
 import {
   BuildKind, PIT, SPIKE, TOWERS, TowerDef, TowerKind, WALL, buildCost, isTowerKind,
 } from '../data/towers';
 import { Fx } from './fx';
+import { SpawnOrder, WaveSpawner } from './wave-spawner';
+import type { Enemy, GameEvent, Phase, PlaceCheck, Projectile, Structure } from './types';
 import { Grid, idx, isWalkable, parseMap, tx, ty } from './grid';
 import { WallInfo, allGatesConnected, bestNext, costField, stepField, tracePath } from './path';
 
-export type Phase = 'day' | 'night' | 'dawn' | 'won' | 'lost';
-
-export interface Structure {
-  id: number;
-  kind: BuildKind;
-  i: number;
-  x: number;
-  y: number;
-  level: 1 | 2;
-  spent: number;
-  cd: number;
-  angle: number;
-  /** thời gian từ phát bắn gần nhất */
-  fireT: number;
-  hp: number;
-  maxHp: number;
-  durability: number;
-  /** thời gian từ lần bị đánh gần nhất (luỹ) / bị kích hoạt (cọc) */
-  hitT: number;
-  /** buff trống đang nhận (0 nếu không) */
-  drumBuff: number;
-  bornT: number;
-  beatT: number;
-}
-
-export interface Enemy {
-  id: number;
-  kind: EnemyKind;
-  def: EnemyDef;
-  hp: number;
-  maxHp: number;
-  /** tốc độ di chuyển (ô/giây) sau hệ số độ khó */
-  speed: number;
-  x: number;
-  y: number;
-  ox: number;
-  oy: number;
-  from: number;
-  to: number;
-  t: number;
-  entered: boolean;
-  /** move: đi; break: đứng phá luỹ; pushed: đang bị trâu húc trượt lùi */
-  state: 'move' | 'break' | 'pushed';
-  wall: number;
-  angle: number;
-  walk: number;
-  flashT: number;
-  burnT: number;
-  burnDps: number;
-  dead: boolean;
-  deathT: number;
-  spawnT: number;
-  broodT: number;
-  attackT: number;
-  trail: number[];
-  gate: number;
-  /** các ô đã đi qua theo thứ tự (ô cuối = ô hiện tại `from`) — dùng để đẩy lùi đúng đường cũ */
-  hist: number[];
-  /** điểm trượt còn lại khi bị đẩy (toạ độ ô, tâm ô) */
-  slide: number[];
-  /** choáng còn lại (giây): đứng yên, không phá luỹ */
-  stunT: number;
-  /** chậm còn lại (giây) — boss trúng Gọi trâu */
-  slowT: number;
-}
-
-export interface Projectile {
-  kind: 'arrow' | 'stone';
-  x: number;
-  y: number;
-  sx: number;
-  sy: number;
-  ex: number;
-  ey: number;
-  t: number;
-  dur: number;
-  target: Enemy | null;
-  damage: number;
-  splash: number;
-  angle: number;
-  level: number;
-  done: boolean;
-}
-
-export type GameEvent =
-  | { type: 'build'; kind: BuildKind }
-  | { type: 'upgrade' }
-  | { type: 'sell' }
-  | { type: 'arrow' }
-  | { type: 'stoneLaunch' }
-  | { type: 'boom' }
-  | { type: 'forge' }
-  | { type: 'hit' }
-  | { type: 'kill'; kind: EnemyKind }
-  | { type: 'shrineHit' }
-  | { type: 'waveStart'; wave: number }
-  | { type: 'waveClear'; bonus: number }
-  | { type: 'earlyBonus'; bonus: number }
-  | { type: 'mo' }
-  | { type: 'trau'; x: number; y: number; hits: number }
-  | { type: 'boss' }
-  | { type: 'wallBreak' }
-  | { type: 'trap' }
-  | { type: 'dawn' }
-  | { type: 'win'; stars: number }
-  | { type: 'lose' }
-  | { type: 'wallsChanged' };
-
-export interface PlaceCheck {
-  ok: boolean;
-  reason?: string;
-}
+export type { Enemy, GameEvent, PlaceCheck, Phase, Projectile, Structure } from './types';
 
 const GROUND_KINDS: EnemyKind[] = ['rat', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
 const DT_EPS = 1e-9;
@@ -160,9 +51,12 @@ export class Game {
   enemies: Enemy[] = [];
   projectiles: Projectile[] = [];
 
-  private spawnQueue: { kind: EnemyKind; at: number; gate: number }[] = [];
-  private debugQueue: { kind: EnemyKind; at: number; gate: number }[] = [];
-  private waveClock = 0;
+  private readonly spawner = new WaveSpawner();
+
+  /** Giữ tên cũ: tests/difficulty.test.ts đẩy lệnh thẳng vào hàng đợi debug. */
+  get debugQueue(): SpawnOrder[] {
+    return this.spawner.debugQueue;
+  }
   private nextId = 1;
   private fields = new Map<EnemyKind, Float64Array>();
   private listeners: ((e: GameEvent) => void)[] = [];
@@ -244,18 +138,7 @@ export class Game {
     this.waveIndex++;
     this.waveActive = true;
     this.intermission = null;
-    this.waveClock = 0;
-    this.spawnQueue.length = 0;
-    let at = 0;
-    let n = 0;
-    const gates = this.grid.gates.length;
-    for (const group of def) {
-      for (let i = 0; i < group.count; i++) {
-        this.spawnQueue.push({ kind: group.kind, at, gate: n % gates });
-        at += SPAWN_GAP[group.kind] ?? 1;
-        n++;
-      }
-    }
+    this.spawner.begin(def, this.grid.gates.length);
     this.emit({ type: 'waveStart', wave: this.waveIndex });
   }
 
@@ -999,25 +882,15 @@ export class Game {
     }
 
     // Xuất quái
-    if (this.spawnQueue.length) {
-      this.waveClock += dt;
-      while (this.spawnQueue.length && this.spawnQueue[0].at <= this.waveClock + DT_EPS) {
-        const q = this.spawnQueue.shift()!;
-        const e = this.spawn(q.kind, q.gate);
-        if (q.kind === 'boss' && !this.bossAnnounced) {
-          this.bossAnnounced = true;
-          this.emit({ type: 'boss' });
-          this.fx.ring(e.x, e.y, 0.2, 2.5, 0.8, 'rgba(47,75,110,0.9)', 4);
-        }
+    for (const q of this.spawner.takeDue(dt)) {
+      const e = this.spawn(q.kind, q.gate);
+      if (q.kind === 'boss' && !this.bossAnnounced) {
+        this.bossAnnounced = true;
+        this.emit({ type: 'boss' });
+        this.fx.ring(e.x, e.y, 0.2, 2.5, 0.8, 'rgba(47,75,110,0.9)', 4);
       }
     }
-    if (this.debugQueue.length) {
-      for (const q of this.debugQueue) q.at -= dt;
-      while (this.debugQueue.length && this.debugQueue[0].at <= 0) {
-        const q = this.debugQueue.shift()!;
-        this.spawn(q.kind, q.gate);
-      }
-    }
+    for (const q of this.spawner.takeDebugDue(dt)) this.spawn(q.kind, q.gate);
 
     // Quái
     for (const e of this.enemies) {
@@ -1049,7 +922,7 @@ export class Game {
 
     // Đợt
     if (this.phase === 'night') {
-      if (this.waveActive && this.spawnQueue.length === 0 && this.aliveCount() === 0) {
+      if (this.waveActive && !this.spawner.pending && this.aliveCount() === 0) {
         this.waveActive = false;
         if (this.waveIndex >= this.totalWaves) {
           this.phase = 'dawn';
@@ -1088,11 +961,11 @@ export class Game {
 
   /** Sinh n quái loại kind luân phiên các cửa rừng (debug / Vitest). */
   debugSpawn(kind: EnemyKind, n: number, gap = 0.06): void {
-    for (let k = 0; k < n; k++) this.debugQueue.push({ kind, at: k * gap, gate: k });
+    this.spawner.queueDebug(kind, n, gap);
   }
 
   debugKillAll(): void {
-    this.debugQueue.length = 0;
+    this.spawner.clearDebug();
     for (const e of this.enemies) if (!e.dead) this.kill(e, true);
   }
 
