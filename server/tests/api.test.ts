@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSave } from '../../src/core/save';
+import { HasherBusyError } from '../src/auth/password-hasher';
 import { MemoryRateLimiter, TestRig, makeRig } from './support/memory';
 
 const JSON_H = { 'content-type': 'application/json' };
@@ -75,6 +76,23 @@ describe('đăng ký / đăng nhập / đăng xuất', () => {
     expect(wrongPw.headers.get('set-cookie')).toBeNull();
   });
 
+  it('băm giả lỗi ở lần đầu không bị nhớ: lần sau đăng nhập email lạ vẫn 401 chứ không kẹt 503 (m1)', async () => {
+    const rig = makeRig();
+    await signUp(rig, 'co@x.com');
+    const realHash = rig.hasher.hash.bind(rig.hasher);
+    let fail = true;
+    rig.hasher.hash = async (pw: string) => {
+      if (fail) throw new HasherBusyError('đầy');
+      return realHash(pw);
+    };
+    const first = await post(rig, '/api/v1/auth/login', { email: 'la@x.com', password: 'sai-mat-khau-1' });
+    expect(first.status).toBe(503);
+    fail = false;
+    for (let i = 0; i < 2; i++) {
+      expect((await post(rig, '/api/v1/auth/login', { email: 'la@x.com', password: 'sai-mat-khau-1' })).status).toBe(401);
+    }
+  });
+
   it('đăng nhập đúng cấp phiên mới; /me chưa đăng nhập → 401', async () => {
     const rig = makeRig();
     await signUp(rig, 'co@x.com', 'mat-khau-dai-du');
@@ -141,6 +159,20 @@ describe('đăng ký / đăng nhập / đăng xuất', () => {
     expect(all).not.toContain('bi-mat@x.com');
     expect(all).not.toContain('mat-khau');
     expect(all).not.toContain(cookie.split('=')[1]);
+  });
+});
+
+describe('lỗi DB tạm thời', () => {
+  it.each([['55P03'], ['57014'], ['57P01']])('mã Postgres %s (lock/statement timeout, shutdown) → 503 + Retry-After, không phải 500 (m5)', async (code) => {
+    const rig = makeRig();
+    const cookie = await signUp(rig);
+    rig.progress.update = async () => {
+      throw Object.assign(new Error('pg'), { code });
+    };
+    const res = await putProgress(rig, cookie, { schemaVersion: 2, epoch: 0, settingsDirty: false, data: defaultSave() });
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBeTruthy();
+    expect(await res.json()).toEqual({ error: 'busy' });
   });
 });
 

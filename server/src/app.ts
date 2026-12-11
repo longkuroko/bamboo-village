@@ -33,10 +33,13 @@ export interface AppDeps {
 
 const RETRY_AFTER_BUSY_SEC = 5;
 
-/** Lỗi mất kết nối/hết kết nối DB → 503 để client thử lại, không phải 500. */
+/** Mã Postgres: 57P01 admin_shutdown, 55P03 lock_not_available (lock_timeout), 57014 query_canceled (statement_timeout). */
+const PG_TRANSIENT_CODES: ReadonlySet<string> = new Set(['57P01', '55P03', '57014']);
+
+/** Lỗi mất kết nối/hết kết nối/quá hạn khoá-truy vấn DB → 503 để client thử lại, không phải 500. */
 function isDbUnavailable(err: unknown): boolean {
   const e = err as { code?: string; message?: string };
-  return e.code === 'ECONNREFUSED' || e.code === 'ETIMEDOUT' || e.code === '57P01'
+  return e.code === 'ECONNREFUSED' || e.code === 'ETIMEDOUT' || PG_TRANSIENT_CODES.has(e.code ?? '')
     || /timeout exceeded when trying to connect|Connection terminated|too many clients/i.test(e.message ?? '');
 }
 

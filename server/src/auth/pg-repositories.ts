@@ -30,6 +30,7 @@ export class PgSessionRepository implements SessionRepository {
 
   async create(userId: string, tokenHash: Buffer, expiresAt: Date, maxPerUser: number): Promise<void> {
     const client = await this.pool.connect();
+    let broken: Error | undefined;
     try {
       await client.query('BEGIN');
       await client.query('INSERT INTO auth.session (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [tokenHash, userId, expiresAt]);
@@ -39,10 +40,12 @@ export class PgSessionRepository implements SessionRepository {
         [userId, maxPerUser]);
       await client.query('COMMIT');
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      await client.query('ROLLBACK').catch((rollbackErr: Error) => {
+        broken = rollbackErr; // kết nối có thể hỏng: pool phải bỏ nó thay vì tái dùng
+      });
       throw err;
     } finally {
-      client.release();
+      client.release(broken);
     }
   }
 

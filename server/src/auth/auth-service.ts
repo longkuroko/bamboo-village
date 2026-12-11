@@ -82,7 +82,14 @@ export class AuthService {
   }
 
   private getDummyHash(): Promise<string> {
-    this.dummyHash ??= this.hasher.hash('mat-khau-gia-khong-ai-dung-duoc');
+    if (this.dummyHash === null) {
+      const job = this.hasher.hash('mat-khau-gia-khong-ai-dung-duoc');
+      this.dummyHash = job;
+      // Băm lỗi (vd hàng đợi đầy lúc đầu tiên) không được bị nhớ lại: lần sau thử băm lại.
+      job.catch(() => {
+        if (this.dummyHash === job) this.dummyHash = null;
+      });
+    }
     return this.dummyHash;
   }
 }
