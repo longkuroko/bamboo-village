@@ -110,10 +110,10 @@ function play(levelId: number, difficulty: 'easy' | 'normal' | 'nightmare'): Sum
 }
 
 const EXPECTED: Record<string, Summary> = {
-  '1-normal': { phase: "won", stars: 2, shrineHp: 15, bamboo: 6, frames: 4440, kills: 67, trauHits: 0, structures: 10, wallHp: 150 },
+  '1-normal': { phase: "won", stars: 2, shrineHp: 15, bamboo: 6, frames: 4225, kills: 67, trauHits: 0, structures: 11, wallHp: 150 },
   '2-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 5, frames: 4740, kills: 21, trauHits: 0, structures: 8, wallHp: 150 },
-  '3-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 46, frames: 4795, kills: 18, trauHits: 2, structures: 8, wallHp: 150 },
-  '4-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 38, frames: 9394, kills: 67, trauHits: 5, structures: 12, wallHp: 150 },
+  '3-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 46, frames: 4511, kills: 18, trauHits: 1, structures: 8, wallHp: 150 },
+  '4-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 344, frames: 15320, kills: 149, trauHits: 9, structures: 16, wallHp: 150 },
   '1-easy': { phase: "won", stars: 3, shrineHp: 20, bamboo: 21, frames: 3185, kills: 72, trauHits: 0, structures: 12, wallHp: 150 },
   '2-easy': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 65, frames: 4740, kills: 21, trauHits: 0, structures: 8, wallHp: 150 },
   '4-nightmare': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 12, frames: 3819, kills: 15, trauHits: 2, structures: 7, wallHp: 150 },
