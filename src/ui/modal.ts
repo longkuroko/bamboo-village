@@ -19,15 +19,18 @@ export function openModal(root: HTMLElement, spec: ModalSpec): void {
     window.setTimeout(() => overlay.remove(), CLOSE_MS);
   };
   const { body, focus } = spec.build(close);
-  overlay.append(h('div', {
+  const modal = h('div', {
     class: `modal panel${spec.modalClass ? ` ${spec.modalClass}` : ''}`,
     role: 'dialog',
     'aria-modal': 'true',
     'aria-label': spec.label,
-  }, ...body));
+  }, ...body);
+  overlay.append(modal);
   overlay.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') close();
   });
   root.append(overlay);
-  focus.focus();
+  // Focus nút ở cuối không được kéo hộp thoại cuộn xuống: luôn mở ở đầu nội dung.
+  focus.focus({ preventScroll: true });
+  modal.scrollTop = 0;
 }
