@@ -10,5 +10,7 @@ export const CREDITS = {
     { name: 'Be Vietnam Pro', license: 'SIL Open Font License 1.1', file: 'licenses/Be-Vietnam-Pro-OFL.txt' },
     { name: 'Playfair Display', license: 'SIL Open Font License 1.1', file: 'licenses/Playfair-Display-OFL.txt' },
   ],
-  madeWith: 'Hình vẽ bằng code (Canvas/SVG), âm thanh tổng hợp bằng Web Audio.',
+  madeWith: 'Hình trong trận vẽ bằng code (Canvas/SVG), âm thanh tổng hợp bằng Web Audio.',
+  /** Ghi công/khai báo AI cho ảnh minh hoạ ngoài (V1-ART-07) — chủ nhân duyệt chữ; ẩn khi chưa có ảnh nào. */
+  artCredit: 'Tranh minh hoạ: tạo với hỗ trợ của công cụ AI, hậu kỳ bởi nhóm phát triển.',
 };

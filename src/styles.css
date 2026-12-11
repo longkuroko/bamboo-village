@@ -276,6 +276,52 @@ img {
 }
 
 /* ───────────── Menu chính ───────────── */
+/* Nền ảnh menu (V1-VIS-07): chỉ hiện khi ảnh đã giải mã xong; chưa có → cảnh vẽ bằng code của MVP */
+.menu-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  background: #0e1a33;
+  transition: opacity 0.6s ease;
+}
+.screen-menu.has-art .menu-backdrop {
+  opacity: 1;
+}
+.screen-menu.has-art > .scene {
+  visibility: hidden;
+}
+.menu-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  user-select: none;
+}
+/* tối nhẹ vùng giữa để tên game và nút đọc rõ trên ảnh */
+.menu-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 52% 78% at 50% 58%, rgba(8, 14, 30, 0.62), rgba(8, 14, 30, 0) 100%);
+}
+.menu-firefly {
+  position: absolute;
+  z-index: 1;
+  left: calc(6% + var(--i) * 10.5%);
+  top: calc(42% + var(--i) * 6%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f3e58a;
+  box-shadow: 0 0 8px 2px rgba(243, 229, 138, 0.8);
+  opacity: 0;
+  animation: firefly calc(6s + var(--i) * 0.7s) ease-in-out infinite;
+  animation-delay: calc(var(--i) * -1.3s);
+}
 .menu-wrap {
   position: relative;
   z-index: 1;

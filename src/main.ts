@@ -3,14 +3,17 @@ import './styles.css';
 import { audio } from './core/audio';
 import { SaveStore } from './core/save';
 import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty, NIGHTMARE_LOCK_HINT } from './data/difficulty';
+import { ART } from './data/art';
 import { CREDITS } from './data/credits';
 import { FEATURES } from './data/features';
 import { LEVELS } from './data/levels';
+import { art } from './art';
 import { paperTexture } from './game/terrain';
 import { parseMap } from './game/grid';
 import { drawTerrain } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
 import { GameScreen, iconUrl } from './ui/game-screen';
+import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
 
 type ScreenName = 'menu' | 'levels' | 'game';
@@ -229,12 +232,16 @@ class App {
         button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
       ),
     );
-    return h('section', { class: 'screen screen-menu', 'aria-label': 'Menu chính' },
+    const backdrop = FEATURES.menuScene ? new MenuBackdrop(art) : null;
+    const screen = h('section', { class: 'screen screen-menu', 'aria-label': 'Menu chính' },
       h('div', { class: 'scene', html: villageScene() }),
+      backdrop?.el,
       h('div', { class: 'scene-paper' }),
       h('div', { class: 'menu-wrap' }, title, actions),
-      h('div', { class: 'menu-foot' }, 'Bản demo · Tranh vẽ bằng code, âm thanh tổng hợp'),
+      h('div', { class: 'menu-foot' }, 'Bản demo · Âm thanh tổng hợp bằng Web Audio'),
     );
+    backdrop?.load(screen);
+    return screen;
   }
 
   private buildLevels(): HTMLElement {
@@ -348,6 +355,7 @@ class App {
       h('dt', {}, 'Phiên bản'), h('dd', {}, __APP_VERSION__),
       h('dt', {}, 'Font chữ'), h('dd', {}, ...CREDITS.fonts.flatMap((f, i) => [
         i ? h('br') : null, `${f.name} — `, link(f.file, f.license)])),
+      ...(Object.keys(ART).length ? [h('dt', {}, 'Tranh minh hoạ'), h('dd', {}, CREDITS.artCredit)] : []),
       h('dt', {}, 'Người chơi thử'), h('dd', {}, CREDITS.playtesters.length ? CREDITS.playtesters.join(', ') : 'Đang cập nhật'),
       h('dt', {}, 'Quyền riêng tư'), h('dd', {}, link(CREDITS.privacyPath, 'Chính sách quyền riêng tư')),
       h('dt', {}, 'Liên hệ'), h('dd', {}, email ? h('a', { href: `mailto:${email}`, class: 'info-link' }, email) : 'Đang cập nhật'),
