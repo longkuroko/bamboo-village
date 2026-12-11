@@ -41,8 +41,18 @@ npm run preview    # xem thử bản build trong dist/
 npm run typecheck  # chỉ kiểm tra kiểu
 npm test           # Vitest (tìm đường, save v1 → v2, độ khó, bản đồ, Esc, vị trí hướng dẫn)
 npm run sim -- --level all --difficulty all --bot all --runs 50   # mô phỏng cân bằng headless
-npm run check      # typecheck + test + build + mô phỏng smoke — phải xanh trước khi báo xong
+npm run check      # typecheck + test + build + check:art + mô phỏng smoke — phải xanh trước khi báo xong
+npm run check:art  # bảng dung lượng ảnh minh hoạ, báo lỗi khi vượt trần (không cần mạng/trình duyệt)
+ART_SRC=<thư mục PNG gốc> npm run make-art   # PNG gốc → WebP/JPG đúng cỡ, xoá dấu sao ✦, đặt vào public/
 ```
+
+### Ảnh minh hoạ ngoài (V1-ART)
+
+- Ảnh nằm ở `public/art/<nhóm>/` (`menu`, `story`, `enemies`, `towers`, `map`) và `public/og/`; chỉ hiện bằng `<img>`/CSS ở lớp HTML, không vẽ vào canvas trận.
+- Tên file: `<nhóm>-<id>-v<N>.webp` (chữ thường, không dấu, gạch ngang; OG là `.jpg`). Đổi ảnh = file mới tăng `-vN` + sửa `src/data/art.ts`, không ghi đè file đã deploy.
+- Trần dung lượng (Bảng G, khai báo trong `src/data/art.ts`): nền menu 250 KB, tranh truyện 220 KB, chân dung quái 30 KB (boss 60 KB), OG 300 KB; tổng `public/art/` ≤ 1,9 MB, `dist/` ≤ 3 MB. `npm run check:art` kiểm.
+- Tắt toàn bộ ảnh: cờ `externalArt` trong `src/data/features.ts` (game dùng bản vẽ bằng code, 0 request `/art/`). Giả lập lỗi tải: `?debug=1&artfail=all` hoặc `&artfail=enemy-rat,menu-bg`.
+- Ảnh không thuộc giấy phép MIT của repo: xem `public/art/LICENSE-ART.md`.
 
 Phát hành (chủ nhân chạy): `npm run deploy:preview`, `npm run deploy:prod`, `npm run itch:push` — xem
 [`docs/RELEASE.md`](docs/RELEASE.md). Biến môi trường: sao chép `.env.example` thành `.env.local` (không commit).
