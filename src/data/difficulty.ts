@@ -23,7 +23,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   },
   normal: {
     id: 'normal', label: 'Thường', desc: 'Đúng ý đồ thiết kế.',
-    hpMul: 1.0, speedMul: 1.0, bambooMul: 1.0,
+    hpMul: 0.8, speedMul: 1.0, bambooMul: 1.0,
   },
   nightmare: {
     id: 'nightmare', label: 'Ác mộng', desc: 'Quái lì và nhanh hơn, ít tre — cho tay lão luyện.',
