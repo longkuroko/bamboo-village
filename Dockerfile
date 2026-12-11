@@ -56,6 +56,7 @@ CMD ["node", "--import", "tsx", "src/index.ts"]
 # ---- runtime: nginx không root (cổng 8080 trong container) -------------------------------------
 FROM nginxinc/nginx-unprivileged:${NGINX_VERSION}-alpine AS runtime
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

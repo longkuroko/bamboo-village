@@ -37,3 +37,4 @@ reset-db: ## XOÁ SẠCH dữ liệu Postgres rồi tạo lại (hỏi xác nh�
 	$(COMPOSE) rm -sf db
 	docker volume rm $(DB_VOLUME)
 	$(COMPOSE) up -d db
+	$(MAKE) db-migrate
