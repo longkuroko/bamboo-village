@@ -1470,6 +1470,23 @@ img {
   font-size: 16px;
   padding: 8px 18px;
 }
+.result-stats {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: rgba(255, 248, 234, 0.55);
+  font: 600 14px/1.4 var(--font-ui);
+  color: var(--ink);
+  text-align: left;
+}
+.result-tip {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--ink-soft);
+  font-weight: 400;
+  color: var(--red-dark);
+}
 .result-kicker {
   margin-bottom: 6px;
   font: 800 12px var(--font-ui);

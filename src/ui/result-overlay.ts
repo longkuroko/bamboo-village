@@ -1,4 +1,5 @@
 import { GAME } from '../data/config';
+import type { ResultSummary } from '../game/result-summary';
 import { ICON, button, h } from './dom';
 
 export interface ResultView {
@@ -10,6 +11,8 @@ export interface ResultView {
   shrineHp: number;
   /** màn cuối: nút "Màn tiếp" thành "Về menu" */
   isLastLevel: boolean;
+  /** số liệu + lý do sao + mẹo (V1-GPL-05); thiếu → màn kết như MVP */
+  summary?: ResultSummary | null;
 }
 
 export interface ResultActions {
@@ -33,6 +36,14 @@ function starRow(earned: number): HTMLElement {
   return row;
 }
 
+/** Khối số liệu (V1-GPL-05): 2–3 dòng, kèm mẹo khi thua. */
+function summaryBlock(sum: ResultSummary): HTMLElement {
+  const box = h('div', { class: 'result-stats' });
+  for (const line of sum.lines) box.append(h('div', { class: 'result-stat' }, line));
+  if (sum.tip) box.append(h('div', { class: 'result-tip' }, `Mẹo: ${sum.tip}`));
+  return box;
+}
+
 /** Hộp kết quả trận (thắng/thua): chỉ dựng giao diện từ dữ liệu, không biết gì về trận đang chạy. */
 export function buildResultModal(v: ResultView, a: ResultActions): HTMLElement {
   const modal = h('div', { class: `modal panel result ${v.won ? 'won' : 'lost'}` });
@@ -42,7 +53,10 @@ export function buildResultModal(v: ResultView, a: ResultActions): HTMLElement {
       kicker,
       h('h2', { class: 'modal-title' }, 'Giữ vững đình làng!'),
       starRow(v.stars),
-      h('p', { class: 'modal-sub' }, 'Máu đình còn lại: ', h('b', {}, `${v.shrineHp}/${GAME.shrineHp}`)),
+      v.summary?.starReason
+        ? h('p', { class: 'modal-sub' }, v.summary.starReason)
+        : h('p', { class: 'modal-sub' }, 'Máu đình còn lại: ', h('b', {}, `${v.shrineHp}/${GAME.shrineHp}`)),
+      ...(v.summary ? [summaryBlock(v.summary)] : []),
       h('div', { class: 'modal-actions' },
         button(`${ICON.replay}<span>Chơi lại</span>`, 'secondary', () => a.restart()),
         v.isLastLevel
@@ -56,6 +70,7 @@ export function buildResultModal(v: ResultView, a: ResultActions): HTMLElement {
       kicker,
       h('h2', { class: 'modal-title' }, 'Đình làng thất thủ'),
       h('p', { class: 'modal-sub' }, 'Quái đã tràn vào sân đình. Dựng lại luỹ tre và thử thêm lần nữa!'),
+      ...(v.summary ? [summaryBlock(v.summary)] : []),
       h('div', { class: 'modal-actions' },
         button(`${ICON.replay}<span>Chơi lại</span>`, 'primary', () => a.restart()),
         button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => a.goLevels()),

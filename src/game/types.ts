@@ -95,7 +95,7 @@ export type GameEvent =
   | { type: 'forge' }
   | { type: 'hit' }
   | { type: 'kill'; kind: EnemyKind }
-  | { type: 'shrineHit' }
+  | { type: 'shrineHit'; kind: EnemyKind; damage: number }
   | { type: 'waveStart'; wave: number }
   | { type: 'waveClear'; bonus: number }
   | { type: 'earlyBonus'; bonus: number }

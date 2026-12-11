@@ -246,7 +246,7 @@ export class Game implements BattleContext {
     const c = this.grid.shrineCenter;
     this.fx.ink(c.x, c.y, 6, '#B33A2B');
     this.fx.text(c.x, c.y - 1.1, `-${e.def.shrineDamage}`, '#FF6B55', 22, 1.0, true);
-    this.emit({ type: 'shrineHit' });
+    this.emit({ type: 'shrineHit', kind: e.kind, damage: e.def.shrineDamage });
     if (this.shrineHp <= 0) {
       this.phase = 'lost';
       this.loseT = 0;

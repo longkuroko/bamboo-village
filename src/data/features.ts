@@ -11,6 +11,8 @@ export const FEATURES = {
   externalArt: true,
   /** H10 — tắt: menu như MVP (V1-VIS-07) */
   menuScene: true,
+  /** H11 — tắt: màn Thắng/Thua như MVP, không số liệu (V1-GPL-05) */
+  resultStats: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURES;

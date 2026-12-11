@@ -10,6 +10,9 @@ import {
 } from '../data/towers';
 import type { EffectsGovernor } from '../game/effects';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
+import { BattleStats } from '../game/battle-stats';
+import { buildResultSummary } from '../game/result-summary';
+import { FEATURES } from '../data/features';
 import { placeWallDeltas, sellWallDeltas } from '../game/path-delta';
 import { idx } from '../game/grid';
 import { Renderer, ViewState } from '../game/render';
@@ -99,6 +102,7 @@ export class GameScreen {
   private acc = 0;
   private realTime = 0;
   private resultShown = false;
+  private stats: BattleStats | null = null;
   private overT = 0;
   private pathCache: { key: string; paths: number[][] } | null = null;
   private readonly pathFeedback = new PathFeedback();
@@ -249,6 +253,7 @@ export class GameScreen {
     this.diffTag.textContent = DIFFICULTIES[difficulty].label;
     this.diffTag.className = `pill-diff diff-${difficulty}`;
     this.game.on((e) => this.onGameEvent(e));
+    this.stats = new BattleStats(this.game);
     this.build = null;
     this.targeting = false;
     this.hover = null;
@@ -592,6 +597,9 @@ export class GameScreen {
       levelName: g.level.name,
       shrineHp: g.shrineHp,
       isLastLevel: g.level.id >= LEVELS.length,
+      summary: FEATURES.resultStats && this.stats
+        ? buildResultSummary({ won: g.phase === 'won', stars: g.stars, shrineHp: g.shrineHp, hasTrau: g.hasTrau }, this.stats)
+        : null,
     }, {
       restart: () => this.restart(),
       goMenu: () => this.host.goMenu(),
