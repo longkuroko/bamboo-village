@@ -15,6 +15,7 @@ import { towerRecoilOffset } from './tower-recoil';
 import { NO_MOTION, enemyMotion } from './enemy-motion';
 import { drawWaterRipple } from './water-ripple';
 import { drawPathLabels } from './path-label-draw';
+import { sceneFor } from '../data/scenes';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
 import { VENOM_BODY_POINTS, drawVenom } from './venom-sprite';
@@ -133,7 +134,7 @@ export class Renderer {
     this.bg.height = this.canvas.height;
     const b = this.bg.getContext('2d')!;
     b.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    drawTerrain(b, game.grid, game.level.terrainSeed);
+    drawTerrain(b, game.grid, game.level.terrainSeed, sceneFor(game.level.id));
     this.bgFor = game;
   }
 
