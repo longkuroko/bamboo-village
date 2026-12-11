@@ -349,6 +349,41 @@ img {
 .menu-actions .btn {
   width: 100%;
 }
+.menu-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.menu-row .btn {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* ───────────── Thông tin (V1-REL-07) ───────────── */
+.modal.about {
+  max-width: min(520px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+.about-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0 0 14px;
+  font: 500 14px/1.45 var(--font-ui);
+  text-align: left;
+}
+.about-list dt {
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+.about-list dd {
+  margin: 0;
+}
+.info-link {
+  color: var(--red-dark);
+  font-weight: 700;
+}
 .menu-foot {
   position: absolute;
   bottom: 12px;

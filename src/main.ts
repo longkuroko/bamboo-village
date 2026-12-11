@@ -3,6 +3,7 @@ import './styles.css';
 import { audio } from './core/audio';
 import { SaveStore } from './core/save';
 import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty, NIGHTMARE_LOCK_HINT } from './data/difficulty';
+import { CREDITS } from './data/credits';
 import { FEATURES } from './data/features';
 import { LEVELS } from './data/levels';
 import { paperTexture } from './game/terrain';
@@ -223,7 +224,10 @@ class App {
       button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
       this.menuMuteBtn,
-      button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
+      h('div', { class: 'menu-row' },
+        button('<span>Thông tin</span>', 'ghost', () => this.openInfo()),
+        button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
+      ),
     );
     return h('section', { class: 'screen screen-menu', 'aria-label': 'Menu chính' },
       h('div', { class: 'scene', html: villageScene() }),
@@ -327,6 +331,42 @@ class App {
     });
     this.root.append(overlay);
     no.focus();
+  }
+
+  /** Màn "Thông tin" (V1-REL-07): phiên bản, credits, quyền riêng tư, liên hệ. */
+  private openInfo(): void {
+    audio.play('click');
+    const overlay = h('div', { class: 'overlay dialog-overlay', tabindex: '-1' });
+    const close = (): void => {
+      overlay.classList.add('closing');
+      window.setTimeout(() => overlay.remove(), 160);
+    };
+    const link = (href: string, text: string): HTMLAnchorElement =>
+      h('a', { href, target: '_blank', rel: 'noopener', class: 'info-link' }, text);
+    const email = CREDITS.contactEmail.trim();
+    const rows = h('dl', { class: 'about-list' },
+      h('dt', {}, 'Phiên bản'), h('dd', {}, __APP_VERSION__),
+      h('dt', {}, 'Font chữ'), h('dd', {}, ...CREDITS.fonts.flatMap((f, i) => [
+        i ? h('br') : null, `${f.name} — `, link(f.file, f.license)])),
+      h('dt', {}, 'Người chơi thử'), h('dd', {}, CREDITS.playtesters.length ? CREDITS.playtesters.join(', ') : 'Đang cập nhật'),
+      h('dt', {}, 'Quyền riêng tư'), h('dd', {}, link(CREDITS.privacyPath, 'Chính sách quyền riêng tư')),
+      h('dt', {}, 'Liên hệ'), h('dd', {}, email ? h('a', { href: `mailto:${email}`, class: 'info-link' }, email) : 'Đang cập nhật'),
+    );
+    const ok = button('<span>Đóng</span>', 'primary', () => {
+      audio.play('click');
+      close();
+    });
+    overlay.append(h('div', { class: 'modal panel about scrollable', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Thông tin' },
+      h('h2', { class: 'modal-title' }, 'Thông tin'),
+      h('p', { class: 'modal-sub' }, `Thủ Thành Làng Tre. ${CREDITS.madeWith}`),
+      rows,
+      h('div', { class: 'modal-actions' }, ok),
+    ));
+    overlay.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') close();
+    });
+    this.root.append(overlay);
+    ok.focus();
   }
 
   toast(msg: string): void {
