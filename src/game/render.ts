@@ -7,6 +7,9 @@ import {
   ClumpLayer, drawArcher, drawBambooClump, drawBoss, drawCatapult, drawDrum, drawForge, drawGate, drawLizard,
   drawPit, drawPitHole, drawRat, drawShrine, drawSnake, drawSpike, drawTiger, drawWisp, groundShadow, makeGlow,
 } from './sprites';
+import { EffectsProfile, NORMAL_EFFECTS } from './effects';
+import { borderAlpha, shakeOffset } from './screen-feedback';
+import { towerRecoilOffset } from './tower-recoil';
 import { drawPathLabels } from './path-label-draw';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
@@ -20,6 +23,9 @@ const TAU = Math.PI * 2;
 
 /** V1-FIX-01: ban đêm quái vẽ to thêm 15% và có viền ánh trăng (chỉ phần vẽ; vùng trúng đạn giữ nguyên). */
 const NIGHT_ENEMY_SCALE = 0.15;
+/** Vệt mũi tên (V1-VIS-01): ≥ 0.3 ô = 19.2 px. */
+const ARROW_TRAIL_PX = 22;
+const ARROW_TRAIL_STEPS = 4;
 /** Viền sáng ánh trăng: sáng hơn #A9C6E8 một chút; độ dày theo px CSS. */
 const NIGHT_RIM_COLOR = '#C6DAF2';
 const NIGHT_RIM_CSS_PX = 2.5;
@@ -37,6 +43,8 @@ export interface ViewState {
   skillTarget?: { x: number; y: number; r: number } | null;
   /** nhãn chênh lệch đường (xem trước luỹ / sau khi đặt, bán) và đường mới nếu cần (V1-GPL) */
   pathHint?: PathHint | null;
+  /** mức hiệu ứng (Bảng E); thiếu → bình thường */
+  effects?: EffectsProfile;
 }
 
 export class Renderer {
@@ -138,6 +146,7 @@ export class Renderer {
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     const t = game.time;
     const rt = view.realTime;
+    const fx = view.effects ?? NORMAL_EFFECTS;
     this.rimAlpha = Math.min(1, game.night);
     this.rimOn = this.rimAlpha > 0.01;
     if (this.rimOn) this.rctx.clearRect(0, 0, this.rim.width, this.rim.height);
@@ -172,11 +181,11 @@ export class Renderer {
         fn: hidden
           ? () => {
             // V1-ENM-05: Rắn độc luồn giữa hai lớp thân tre (nền → rắn → thân tre gần)
-            this.drawStructure(s, t, 'back');
+            this.drawStructure(s, t, 'back', fx);
             for (const e of hidden) this.drawEnemy(e, t);
-            this.drawStructure(s, t, 'front');
+            this.drawStructure(s, t, 'front', fx);
           }
-          : () => this.drawStructure(s, t),
+          : () => this.drawStructure(s, t, 'all', fx),
       });
     }
     for (const e of game.enemies) {
@@ -220,14 +229,32 @@ export class Renderer {
     if (view.selected) this.drawSelection(game, view.selected, rt);
     if (view.tutorialTile) this.drawTutorialTile(view.tutorialTile, rt);
     this.drawTexts(game);
+    this.drawShrineAlarm(game, view.effects ?? NORMAL_EFFECTS);
+  }
+
+  /** V1-VIS-03: rung khung trận (CSS transform — HUD HTML không rung) + viền đỏ son khi đình mất máu. */
+  private drawShrineAlarm(game: Game, fx: EffectsProfile): void {
+    const [dx, dy] = shakeOffset(game.shrineHitT, fx);
+    this.canvas.style.transform = dx || dy ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` : '';
+    const a = borderAlpha(game.shrineHitT, fx);
+    if (a <= 0.01) return;
+    const ctx = this.ctx;
+    const w = 10;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.lineWidth = w;
+    ctx.strokeStyle = PAL.red;
+    ctx.strokeRect(w / 2, w / 2, W - w, H - w);
+    ctx.restore();
   }
 
   // ───────────────────────── Công trình & quái ─────────────────────────
 
-  private drawStructure(s: Structure, t: number, layer: ClumpLayer = 'all'): void {
+  private drawStructure(s: Structure, t: number, layer: ClumpLayer = 'all', fx: EffectsProfile = NORMAL_EFFECTS): void {
     const ctx = this.ctx;
-    const cx = s.x * T + T / 2;
-    const cy = s.y * T + T / 2;
+    const [rx, ry] = fx.towerRecoil && isTowerKind(s.kind) ? towerRecoilOffset(s.fireT, s.angle) : [0, 0];
+    const cx = s.x * T + T / 2 + rx;
+    const cy = s.y * T + T / 2 + ry;
     const base = s.kind === 'wall' ? 1 : 1.14;
     const pop = (s.bornT < 0.25 ? 0.75 + 0.25 * easeOutBack(s.bornT / 0.25) : 1) * base;
     ctx.save();
@@ -480,6 +507,17 @@ export class Renderer {
         const y = p.y * T - 14;
         const dx = Math.cos(p.angle);
         const dy = Math.sin(p.angle);
+        // V1-VIS-01: vệt mờ dần phía sau mũi tên, dài ≥ 0.3 ô
+        for (let k = 1; k <= ARROW_TRAIL_STEPS; k++) {
+          const f = k / ARROW_TRAIL_STEPS;
+          ctx.beginPath();
+          ctx.moveTo(x - dx * (13 + ARROW_TRAIL_PX * (f - 1 / ARROW_TRAIL_STEPS)), y - dy * (13 + ARROW_TRAIL_PX * (f - 1 / ARROW_TRAIL_STEPS)));
+          ctx.lineTo(x - dx * (13 + ARROW_TRAIL_PX * f), y - dy * (13 + ARROW_TRAIL_PX * f));
+          ctx.lineWidth = 3.2 * (1 - f * 0.6);
+          ctx.strokeStyle = `rgba(74,58,44,${0.45 * (1 - f)})`;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.moveTo(x - dx * 13, y - dy * 13);
         ctx.lineTo(x + dx * 5, y + dy * 5);

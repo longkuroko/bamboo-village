@@ -21,6 +21,9 @@ import { WallInfo } from './path';
 
 export type { Enemy, GameEvent, PlaceCheck, Phase, Projectile, Structure } from './types';
 
+/** V1-VIS-01: nháy sáng khi trúng đòn ≤ 80 ms (≤ 5 khung ở 60 fps). */
+const HIT_FLASH_SEC = 0.075;
+
 export class Game implements BattleContext {
   readonly level: LevelDef;
   readonly difficulty: Difficulty;
@@ -212,7 +215,7 @@ export class Game implements BattleContext {
     if (e.dead) return;
     const dealt = opts.ignoreArmor ? raw : Math.max(1, raw - e.def.armor);
     e.hp -= dealt;
-    e.flashT = 0.12;
+    e.flashT = HIT_FLASH_SEC;
     if (!opts.silent) this.fx.text(e.x + e.ox, e.y + e.oy - 0.35, `${Math.round(dealt)}`, '#FFF8EA', 13, 0.6);
     if (e.hp <= 0) this.kill(e, true);
   }

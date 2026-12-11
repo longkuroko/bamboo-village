@@ -1,3 +1,5 @@
+import { EffectsProfile, NORMAL_EFFECTS } from './effects';
+
 /** Hiệu ứng thị giác (hạt, vòng sóng, chữ nổi). Chạy theo thời gian mô phỏng nên dừng khi tạm dừng. */
 
 export type ParticleKind = 'dust' | 'spark' | 'ember' | 'leaf' | 'smoke' | 'debris' | 'ink' | 'wispspark' | 'note';
@@ -62,7 +64,6 @@ export interface Flame {
   level: number;
 }
 
-const MAX_PARTICLES = 450;
 const MAX_TEXTS = 70;
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -73,6 +74,14 @@ export class Fx {
   texts: FloatText[] = [];
   decals: Decal[] = [];
   flames: Flame[] = [];
+  /** mức hiệu ứng hiện hành (đặt từ bên ngoài mỗi khung; mặc định bình thường) */
+  profile: EffectsProfile = NORMAL_EFFECTS;
+
+  /** Số hạt thực phát theo hệ số của profile (bình thường = đúng n, không đổi chuỗi ngẫu nhiên). */
+  private count(n: number): number {
+    const k = this.profile.particleScale;
+    return k === 1 ? n : Math.ceil(n * k);
+  }
 
   clear(): void {
     this.particles.length = 0;
@@ -122,7 +131,7 @@ export class Fx {
   }
 
   private add(p: Partial<Particle> & { kind: ParticleKind; x: number; y: number }): void {
-    if (this.particles.length >= MAX_PARTICLES) return;
+    if (this.particles.length >= this.profile.maxParticles) return;
     this.particles.push({
       z: 0, vx: 0, vy: 0, vz: 0, g: 0, life: 0, max: 0.6, size: 4, color: '#fff', rot: 0, vr: 0,
       ...p,
@@ -130,7 +139,8 @@ export class Fx {
   }
 
   dust(x: number, y: number, n: number, color = '#C9A877', spread = 0.5): void {
-    for (let i = 0; i < n; i++) {
+    const total = this.count(n);
+    for (let i = 0; i < total; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = rnd(0.4, 1.6) * spread * 2;
       this.add({
@@ -157,7 +167,8 @@ export class Fx {
   }
 
   sparks(x: number, y: number, n: number, color = '#FFD36B'): void {
-    for (let i = 0; i < n; i++) {
+    const total = this.count(n);
+    for (let i = 0; i < total; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = rnd(1, 2.6);
       this.add({
@@ -168,7 +179,8 @@ export class Fx {
   }
 
   embers(x: number, y: number, n: number): void {
-    for (let i = 0; i < n; i++) {
+    const total = this.count(n);
+    for (let i = 0; i < total; i++) {
       this.add({
         kind: 'ember', x: x + rnd(-0.2, 0.2), y: y + rnd(-0.15, 0.15), z: rnd(0.1, 0.4),
         vx: rnd(-0.3, 0.3), vy: rnd(-0.2, 0.1), vz: rnd(0.6, 1.4), g: -0.2,
@@ -185,7 +197,8 @@ export class Fx {
   }
 
   leaves(x: number, y: number, n: number): void {
-    for (let i = 0; i < n; i++) {
+    const total = this.count(n);
+    for (let i = 0; i < total; i++) {
       const a = Math.random() * Math.PI * 2;
       this.add({
         kind: 'leaf', x, y, z: rnd(0.3, 0.8), vx: Math.cos(a) * rnd(0.4, 1.4), vy: Math.sin(a) * rnd(0.3, 1),
@@ -196,7 +209,8 @@ export class Fx {
   }
 
   ink(x: number, y: number, n: number, color = '#2A1F17'): void {
-    for (let i = 0; i < n; i++) {
+    const total = this.count(n);
+    for (let i = 0; i < total; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = rnd(0.6, 1.8);
       this.add({

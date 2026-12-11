@@ -4,6 +4,7 @@
  * Không phụ thuộc DOM: kho lưu được truyền vào (localStorage trên trình duyệt, kho giả trong Vitest).
  */
 import { DIFFICULTY_ORDER, Difficulty, isDifficulty } from '../data/difficulty';
+import type { ReducedSetting } from '../game/effects';
 
 export const SAVE_KEY = 'thu-thanh-lang-tre:save:v2';
 export const SAVE_KEY_V1 = 'thu-thanh-lang-tre:save:v1';
@@ -33,6 +34,8 @@ export interface SaveData {
   /** Ác mộng đã mở (thắng Màn 4 ở Thường) */
   nightmareUnlocked: boolean;
   muted: boolean;
+  /** "Giảm hiệu ứng" (V1-VIS-04): bật / tắt / chưa đặt (chưa đặt → theo prefers-reduced-motion) */
+  reducedEffects: ReducedSetting;
   tutorialSeen: boolean;
   storySeen: Record<StoryKey, boolean>;
   hintsSeen: Record<HintKey, boolean>;
@@ -68,6 +71,7 @@ export function defaultSave(): SaveData {
     difficulty: null,
     nightmareUnlocked: false,
     muted: false,
+    reducedEffects: 'unset',
     tutorialSeen: false,
     storySeen: flags(STORY_KEYS),
     hintsSeen: flags(HINT_KEYS),
@@ -147,6 +151,10 @@ export function validateV2(raw: unknown): SaveData | null {
     }
     d.nightmareUnlocked = bool(raw.nightmareUnlocked, d.nightmareUnlocked);
     d.muted = bool(raw.muted, d.muted);
+    if (raw.reducedEffects !== undefined) {
+      if (raw.reducedEffects !== 'on' && raw.reducedEffects !== 'off' && raw.reducedEffects !== 'unset') throw new Invalid();
+      d.reducedEffects = raw.reducedEffects;
+    }
     d.tutorialSeen = bool(raw.tutorialSeen, d.tutorialSeen);
     flagSet(raw.storySeen, d.storySeen);
     flagSet(raw.hintsSeen, d.hintsSeen);
@@ -265,6 +273,11 @@ export class SaveStore {
     this.persist();
   }
 
+  setReducedEffects(v: ReducedSetting): void {
+    this.data.reducedEffects = v;
+    this.persist();
+  }
+
   setTutorialSeen(): void {
     this.data.tutorialSeen = true;
     this.persist();
@@ -305,9 +318,9 @@ export class SaveStore {
     this.persist();
   }
 
-  /** Xoá tiến trình (MP-09): giữ tắt tiếng vì đó là thiết lập, không phải tiến trình. */
+  /** Xoá tiến trình (MP-09): giữ tắt tiếng và "Giảm hiệu ứng" vì đó là thiết lập, không phải tiến trình. */
   reset(): void {
-    this.data = { ...defaultSave(), muted: this.data.muted };
+    this.data = { ...defaultSave(), muted: this.data.muted, reducedEffects: this.data.reducedEffects };
     this.persist();
   }
 }

@@ -8,6 +8,7 @@ import { LEVELS } from '../data/levels';
 import {
   BUILD_ORDER, BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isTowerKind,
 } from '../data/towers';
+import type { EffectsGovernor } from '../game/effects';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
 import { placeWallDeltas, sellWallDeltas } from '../game/path-delta';
 import { idx } from '../game/grid';
@@ -26,6 +27,8 @@ export interface GameHost {
   goMenu(): void;
   startLevel(id: number): void;
   toggleMute(): void;
+  effects: EffectsGovernor;
+  toggleReducedEffects(): void;
   isMuted(): boolean;
   toast(msg: string): void;
   recordWin(level: number, difficulty: Difficulty, stars: number): void;
@@ -79,6 +82,7 @@ export class GameScreen {
   private banner: HTMLElement;
   private pauseOverlay: HTMLElement;
   private pauseMuteBtn: HTMLButtonElement;
+  private pauseReducedBtn: HTMLButtonElement;
   private resultOverlay: HTMLElement;
   private floatLayer: HTMLElement;
   private enemyCards: EnemyIntroCards;
@@ -200,6 +204,9 @@ export class GameScreen {
       this.host.toggleMute();
       this.syncMute();
     });
+    this.pauseReducedBtn = button('', 'secondary', () => {
+      this.host.toggleReducedEffects();
+    });
     this.pauseOverlay = h('div', { class: 'overlay hidden' },
       h('div', { class: 'modal panel' },
         h('h2', { class: 'modal-title' }, 'Tạm dừng'),
@@ -209,6 +216,7 @@ export class GameScreen {
           button(`${ICON.replay}<span>Chơi lại</span>`, 'secondary', () => this.restart()),
           button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.host.goLevels()),
           this.pauseMuteBtn,
+          this.pauseReducedBtn,
         ),
       ),
     );
@@ -236,6 +244,7 @@ export class GameScreen {
     this.enemyCards.prepare(def.waves.flat().map((x) => x.kind));
     this.game = new Game(def, difficulty);
     this.host.levelStarted(def.id, difficulty);
+    this.host.effects.resetAuto();
     // V1-DIFF-04: nhãn độ khó trên HUD; không đổi được giữa trận
     this.diffTag.textContent = DIFFICULTIES[difficulty].label;
     this.diffTag.className = `pill-diff diff-${difficulty}`;
@@ -312,6 +321,8 @@ export class GameScreen {
     this.realTime += dt;
     this.enemyCards.tick(dt);
     const frozen = this.paused || (this.tutorial?.freezes ?? false);
+    if (!frozen && !g.isOver) this.host.effects.trackFrame(dt);
+    g.fx.profile = this.host.effects.profile;
     if (!frozen) {
       this.acc += Math.min(dt, 0.1);
       let n = 0;
@@ -340,6 +351,7 @@ export class GameScreen {
       selected: this.selected,
       paths: this.currentPaths(),
       pathHint: this.currentPathHint(),
+      effects: this.host.effects.profile,
       tutorialTile: this.tutorial?.tile ?? null,
       realTime: this.realTime,
       skillTarget: this.targeting && this.hover ? { x: this.hover.x, y: this.hover.y, r: SKILL_TRAU.radius } : null,
@@ -653,7 +665,10 @@ export class GameScreen {
       this.hideTooltip();
     }
     toggleClass(this.pauseOverlay, 'hidden', !p);
-    if (p) this.syncMute();
+    if (p) {
+      this.syncMute();
+      this.syncReducedEffects();
+    }
     if (!silent) audio.play('click');
   }
 
@@ -662,6 +677,12 @@ export class GameScreen {
     const g = this.game;
     if (!g || this.paused || g.isOver) return;
     if (g.phase === 'night' || g.phase === 'dawn') this.setPaused(true, true);
+  }
+
+  syncReducedEffects(): void {
+    const on = this.host.effects.userReduced;
+    this.pauseReducedBtn.innerHTML = `<span>Giảm hiệu ứng: ${on ? 'Bật' : 'Tắt'}</span>`;
+    this.pauseReducedBtn.setAttribute('aria-pressed', String(on));
   }
 
   syncMute(): void {

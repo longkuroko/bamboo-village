@@ -1,4 +1,5 @@
 import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty } from '../data/difficulty';
+import type { EffectsGovernor } from '../game/effects';
 import type { Game } from '../game/game';
 import { button, h } from './dom';
 
@@ -12,6 +13,7 @@ export interface DebugHost {
   /** vẽ lại thẻ Chọn màn nếu đang ở màn đó */
   refreshLevels(): void;
   toast(msg: string): void;
+  effects: EffectsGovernor;
 }
 
 const FPS_WINDOW_FRAMES = 30;
@@ -47,6 +49,10 @@ export class DebugPanel {
         host.refreshLevels();
         host.toast(`Độ khó: ${DIFFICULTIES[d].label} (áp từ trận sau)`);
       }))),
+      btn('Bật/tắt tự giảm hiệu ứng (đo FPS)', () => {
+        host.effects.autoEnabled = !host.effects.autoEnabled;
+        host.toast(`Tự giảm hiệu ứng khi FPS thấp: ${host.effects.autoEnabled ? 'bật' : 'tắt'}`);
+      }),
       btn('+500 tre', () => g()?.debugAddBamboo(500)),
       btn('Hồi chiêu kỹ năng ngay', () => g()?.debugResetCooldowns()),
       btn('Đặt lại cờ đã xem', () => {
@@ -79,6 +85,8 @@ export class DebugPanel {
     const longAvg = this.fpsLong.reduce((a, b) => a + b.f, 0) / this.fpsLong.length;
     const game = this.host.currentGame();
     const info = game ? ` · quái ${game.aliveCount()} · công trình ${game.structures.length}` : '';
-    this.fpsEl.textContent = `FPS ${Math.round(1 / avg)} · TB 30s ${longAvg.toFixed(1)}${info}`;
+    const fx = this.host.effects;
+    const auto = fx.autoDegraded ? ' · ĐANG TỰ GIẢM hiệu ứng' : fx.autoEnabled ? '' : ' · tự giảm: tắt';
+    this.fpsEl.textContent = `FPS ${Math.round(1 / avg)} · TB 30s ${longAvg.toFixed(1)}${info}${auto}`;
   }
 }

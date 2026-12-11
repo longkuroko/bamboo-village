@@ -6,6 +6,7 @@ import { DIFFICULTY_ORDER, Difficulty } from './data/difficulty';
 import { FEATURES } from './data/features';
 import { LEVELS } from './data/levels';
 import { art } from './art';
+import { EffectsGovernor } from './game/effects';
 import { paperTexture } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
 import { createDiffButton } from './ui/difficulty-ui';
@@ -27,6 +28,11 @@ class App {
   private current: ScreenName = 'menu';
   private gameScreen: GameScreen;
   private menuMuteBtn!: HTMLButtonElement;
+  private menuReducedBtn!: HTMLButtonElement;
+  private readonly effects = new EffectsGovernor({
+    setting: () => this.save.data.reducedEffects,
+    prefersReducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+  });
   private levelCards: HTMLElement;
   private diffBar: HTMLElement;
   private transitioning = false;
@@ -44,6 +50,8 @@ class App {
       startLevel: (id) => this.startLevel(id),
       toggleMute: () => this.toggleMute(),
       isMuted: () => this.save.data.muted,
+      effects: this.effects,
+      toggleReducedEffects: () => this.toggleReducedEffects(),
       toast: (m) => this.toast(m),
       recordWin: (lvl, diff, stars) => {
         const res = this.save.recordWin(lvl, diff, stars);
@@ -72,7 +80,8 @@ class App {
       h('div', { class: 'rotate-icon', html: ICON.rotate }),
       h('div', { class: 'rotate-text' }, 'Xoay ngang màn hình để chơi'));
     root.append(this.screens.menu, this.screens.levels, this.screens.game, this.toastLayer, this.fader, rotate);
-    for (const k of Object.keys(this.screens) as ScreenName[]) this.screens[k].classList.toggle('active', k === 'menu');
+    this.syncMute();
+    this.syncReducedEffects();
     this.syncMute();
 
     this.bindGlobal();
@@ -180,6 +189,7 @@ class App {
 
   private buildMenu(): HTMLElement {
     this.menuMuteBtn = button('', 'secondary', () => this.toggleMute());
+    this.menuReducedBtn = button('', 'secondary', () => this.toggleReducedEffects());
     const title = h('div', { class: 'title-block' },
       h('div', { class: 'seal', 'aria-hidden': 'true' }, h('span', {}, 'Làng'), h('span', {}, 'Tre')),
       h('h1', { class: 'game-title' }, h('span', { class: 't1' }, 'Thủ Thành'), h('span', { class: 't2' }, 'Làng Tre')),
@@ -189,6 +199,7 @@ class App {
       button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
       this.menuMuteBtn,
+      this.menuReducedBtn,
       h('div', { class: 'menu-row' },
         button('<span>Thông tin</span>', 'ghost', () => showInfo(this.root)),
         button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
@@ -272,6 +283,20 @@ class App {
     this.gameScreen.syncMute();
   }
 
+  /** V1-VIS-04: đảo "Giảm hiệu ứng" (lưu rõ bật/tắt), áp ngay không cần tải lại. */
+  private toggleReducedEffects(): void {
+    this.save.setReducedEffects(this.effects.userReduced ? 'off' : 'on');
+    audio.play('click');
+    this.syncReducedEffects();
+  }
+
+  private syncReducedEffects(): void {
+    const on = this.effects.userReduced;
+    this.menuReducedBtn.innerHTML = `<span>Giảm hiệu ứng: ${on ? 'Bật' : 'Tắt'}</span>`;
+    this.menuReducedBtn.setAttribute('aria-pressed', String(on));
+    this.gameScreen.syncReducedEffects();
+  }
+
   private confirmReset(): void {
     showConfirmReset(this.root, () => {
       this.save.reset();
@@ -341,6 +366,7 @@ class App {
         if (this.current === 'levels') this.renderLevelCards();
       },
       toast: (m) => this.toast(m),
+      effects: this.effects,
     });
     this.root.append(panel.el);
     return panel;
