@@ -7,6 +7,7 @@ import { DECOR_REGISTRY } from '../src/game/scenery/registry';
 import { decoratedTiles, sceneDrawItems } from '../src/game/scenery/scene-painter';
 import { MAX_SPILL_PX, sceneProblems } from '../src/game/scenery/scene-rules';
 import { occupiedTiles } from '../src/game/scenery/scene-layout';
+import { SceneMetrics } from '../src/game/scenery/scene-metrics';
 import { drawShrineTwoTier } from '../src/game/scenery/shrine-two-tier';
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -143,5 +144,16 @@ describe('Đình Màn 4 (V1-SCN-06)', () => {
     fills.length = 0;
     drawShrineTwoTier(ctx, 0, 0, 0.1, 0.1);
     expect(fills).toContain('#FF2A10');
+  });
+});
+
+describe('Bộ đếm debug (V1-SCN-08)', () => {
+  it('nền vẽ lại chỉ tăng khi được báo; ghi số vật và số loại của màn', () => {
+    const m = new SceneMetrics();
+    expect(m.backgroundRedraws).toBe(0);
+    m.noteBackgroundRedraw(11, 5);
+    expect(m.summary()).toBe('nền vẽ lại 1 · trang trí 11 vật/5 loại');
+    m.noteBackgroundRedraw(9, 4);
+    expect(m.backgroundRedraws).toBe(2);
   });
 });

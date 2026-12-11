@@ -1,6 +1,7 @@
 import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty } from '../data/difficulty';
 import type { EffectsGovernor } from '../game/effects';
 import type { Game } from '../game/game';
+import { sceneMetrics } from '../game/scenery/scene-metrics';
 import { button, h } from './dom';
 
 /** Những gì bảng debug cần từ ứng dụng — không phụ thuộc lớp App cụ thể. */
@@ -87,6 +88,6 @@ export class DebugPanel {
     const info = game ? ` · quái ${game.aliveCount()} · công trình ${game.structures.length}` : '';
     const fx = this.host.effects;
     const auto = fx.autoDegraded ? ' · ĐANG TỰ GIẢM hiệu ứng' : fx.autoEnabled ? '' : ' · tự giảm: tắt';
-    this.fpsEl.textContent = `FPS ${Math.round(1 / avg)} · TB 30s ${longAvg.toFixed(1)}${info}${auto}`;
+    this.fpsEl.textContent = `FPS ${Math.round(1 / avg)} · TB 30s ${longAvg.toFixed(1)}${info}${auto} · ${sceneMetrics.summary()}`;
   }
 }

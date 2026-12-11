@@ -16,6 +16,7 @@ import { NO_MOTION, enemyMotion } from './enemy-motion';
 import { drawWaterRipple } from './water-ripple';
 import { drawPathLabels } from './path-label-draw';
 import { sceneFor } from '../data/scenes';
+import { sceneMetrics } from './scenery/scene-metrics';
 import { drawShrineTwoTier } from './scenery/shrine-two-tier';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
@@ -135,7 +136,9 @@ export class Renderer {
     this.bg.height = this.canvas.height;
     const b = this.bg.getContext('2d')!;
     b.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    drawTerrain(b, game.grid, game.level.terrainSeed, sceneFor(game.level.id));
+    const scene = sceneFor(game.level.id);
+    drawTerrain(b, game.grid, game.level.terrainSeed, scene);
+    sceneMetrics.noteBackgroundRedraw(scene?.decor.length ?? 0, new Set(scene?.decor.map((d) => d.kind)).size);
     this.bgFor = game;
   }
 
