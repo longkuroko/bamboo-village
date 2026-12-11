@@ -198,6 +198,10 @@ export function browserStorage(): StorageLike | null {
   }
 }
 
+/** Loại thay đổi báo cho người nghe: tiến trình (màn/sao/cờ), tuỳ chọn, hoặc xoá tiến trình. */
+export type SaveChange = 'progress' | 'settings' | 'reset';
+export type SaveListener = (change: SaveChange) => void;
+
 export interface WinResult {
   /** màn vừa được mở (nếu có) */
   unlockedLevel: number | null;
@@ -209,12 +213,24 @@ export class SaveStore {
   data: SaveData;
   /** nguồn của save lúc nạp (để debug/Vitest kiểm) */
   readonly source: 'v2' | 'v1' | 'default';
+  private readonly listeners: SaveListener[] = [];
 
   constructor(private storage: StorageLike | null = browserStorage()) {
     const [data, source] = this.load();
     this.data = data;
     this.source = source;
-    if (source === 'v1') this.persist();
+    if (source === 'v1') this.write();
+  }
+
+  /** Đăng ký nghe thay đổi (đồng bộ tài khoản dùng cái này). Không được báo khi `replace`. */
+  subscribe(fn: SaveListener): void {
+    this.listeners.push(fn);
+  }
+
+  /** Thay toàn bộ dữ liệu (kết quả hợp nhất với server) và lưu; KHÔNG báo người nghe để khỏi lặp vòng đồng bộ. */
+  replace(data: SaveData): void {
+    this.data = data;
+    this.write();
   }
 
   private read(key: string): string | null {
@@ -237,12 +253,17 @@ export class SaveStore {
     return [defaultSave(), 'default'];
   }
 
-  persist(): void {
+  private write(): void {
     try {
       this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data));
     } catch {
       /* chế độ riêng tư / bị chặn / hết dung lượng: game vẫn chạy (V1-FIX-07) */
     }
+  }
+
+  persist(change: SaveChange = 'progress'): void {
+    this.write();
+    for (const fn of this.listeners) fn(change);
   }
 
   /** Ghi nhận thắng màn (1-based) ở độ khó d. */
@@ -279,17 +300,17 @@ export class SaveStore {
 
   setDifficulty(d: Difficulty): void {
     this.data.difficulty = d;
-    this.persist();
+    this.persist('settings');
   }
 
   setMuted(m: boolean): void {
     this.data.muted = m;
-    this.persist();
+    this.persist('settings');
   }
 
   setReducedEffects(v: ReducedSetting): void {
     this.data.reducedEffects = v;
-    this.persist();
+    this.persist('settings');
   }
 
   setTutorialSeen(): void {
@@ -336,6 +357,6 @@ export class SaveStore {
   /** Xoá tiến trình (MP-09): giữ tắt tiếng và "Giảm hiệu ứng" vì đó là thiết lập, không phải tiến trình. */
   reset(): void {
     this.data = { ...defaultSave(), muted: this.data.muted, reducedEffects: this.data.reducedEffects };
-    this.persist();
+    this.persist('reset');
   }
 }
