@@ -67,11 +67,10 @@ services:
     logging: *default-logging
 
   # Chạy một lần mỗi lần `up`: bootstrap vai trò (superuser, idempotent) rồi node-pg-migrate (ttlt_migrator).
+  # Dùng chung image với `api` (chỉ `api` có mục build, tránh hai lần build cùng một tag).
   migrate:
-    build:
-      context: .
-      target: api
     image: thu-thanh-lang-tre-api:local
+    pull_policy: never
     command: ["node", "--import", "tsx", "src/db/migrate-main.ts"]
     environment:
       <<: *db-conn

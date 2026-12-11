@@ -26,6 +26,7 @@ dev: ## Chạy máy chủ phát triển Vite có mount mã nguồn (http://local
 	$(COMPOSE) --profile dev up --build web-dev
 
 db-migrate: ## Chạy lại migrate (bootstrap vai trò + áp migration còn thiếu)
+	$(COMPOSE) build api
 	$(COMPOSE) run --rm migrate
 
 psql: ## Mở psql trong container db
