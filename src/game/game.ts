@@ -3,9 +3,10 @@ import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data
 import { BOSS_BROOD, ENEMIES, EnemyKind } from '../data/enemies';
 import { LevelDef } from '../data/levels';
 import {
-  BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, isTowerKind,
+  BuildKind, PIT, SPIKE, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
+import { BuildingSystem } from './building';
 import { Combat } from './combat';
 import { Fx } from './fx';
 export { turnToward } from './geometry';
@@ -15,7 +16,7 @@ import { SkillSystem } from './skills';
 import { SpawnOrder, WaveSpawner } from './wave-spawner';
 import type { Enemy, GameEvent, Phase, PlaceCheck, Projectile, Structure } from './types';
 import { Grid, idx, isWalkable, parseMap, tx, ty } from './grid';
-import { WallInfo, allGatesConnected } from './path';
+import { WallInfo } from './path';
 
 export type { Enemy, GameEvent, PlaceCheck, Phase, Projectile, Structure } from './types';
 
@@ -30,6 +31,7 @@ export class Game implements BattleContext {
   private readonly skills = new SkillSystem(this);
   private readonly navigator: Navigator;
   private readonly combat: Combat;
+  private readonly building: BuildingSystem;
 
   phase: Phase = 'day';
   time = 0;
@@ -74,6 +76,7 @@ export class Game implements BattleContext {
     this.bamboo = startBambooFor(level.startBamboo, difficulty);
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.navigator = new Navigator(this);
+    this.building = new BuildingSystem(this, () => this.navigator.onWallsChanged());
     this.combat = new Combat(this, this.navigator, this.skills);
   }
 
@@ -177,103 +180,34 @@ export class Game implements BattleContext {
     return s && s.kind === 'wall' && s.hp > 0 ? e.def.wallSpeedMul : 1;
   }
 
-  // ───────────────────────── Xây dựng ─────────────────────────
+  // ───────────────────────── Xây dựng (uỷ quyền cho BuildSystem) ─────────────────────────
 
   checkPlace(kind: BuildKind, x: number, y: number, ignoreCost = false): PlaceCheck {
-    if (this.isOver) return { ok: false };
-    if (x < 0 || y < 0 || x >= GAME.cols || y >= GAME.rows) return { ok: false };
-    const i = idx(x, y);
-    const k = this.grid.kind[i];
-    if (this.structAt[i]) return { ok: false, reason: 'Ô này đã có công trình' };
-    if (isTowerKind(kind)) {
-      if (k !== 'build') return { ok: false, reason: 'Tháp chỉ đặt trên ô Đất xây' };
-    } else {
-      if (k !== 'road') return { ok: false, reason: 'Bẫy và luỹ chỉ đặt trên ô Đường' };
-    }
-    if (kind === 'wall') {
-      if (this.tileHasEnemy(i)) return { ok: false, reason: 'Không đặt luỹ lên ô đang có quái' };
-      const ok = allGatesConnected(this.grid, (j) => j === i || this.structAt[j]?.kind === 'wall');
-      if (!ok) return { ok: false, reason: 'Phải chừa ít nhất một lối về đình' };
-    }
-    if (!ignoreCost && this.bamboo < buildCost(kind)) return { ok: false, reason: 'Không đủ tre' };
-    return { ok: true };
-  }
-
-  private tileHasEnemy(i: number): boolean {
-    for (const e of this.enemies) {
-      if (e.dead || e.def.flying) continue;
-      if (e.from === i) return true;
-      if (e.to === i && e.t > 0) return true;
-    }
-    return false;
+    return this.building.checkPlace(kind, x, y, ignoreCost);
   }
 
   place(kind: BuildKind, x: number, y: number): PlaceCheck {
-    const chk = this.checkPlace(kind, x, y);
-    if (!chk.ok) return chk;
-    const i = idx(x, y);
-    const cost = buildCost(kind);
-    this.bamboo -= cost;
-    const s: Structure = {
-      id: this.nextId++, kind, i, x, y, level: 1, spent: cost, cd: 0, angle: Math.PI / 2,
-      fireT: 10, hp: 0, maxHp: 0, durability: 0, hitT: 10, drumBuff: 0, bornT: 0, beatT: Math.random(),
-    };
-    if (kind === 'wall') {
-      s.hp = s.maxHp = WALL.hp;
-    } else if (kind === 'spike') {
-      s.durability = SPIKE.durability;
-    }
-    this.structures.push(s);
-    this.structAt[i] = s;
-    this.fx.dust(x + 0.5, y + 0.6, 8, '#C9A877', 0.5);
-    if (kind === 'wall') {
-      this.fx.leaves(x + 0.5, y + 0.4, 6);
-      this.navigator.onWallsChanged();
-    }
-    this.emit({ type: 'build', kind });
-    return { ok: true };
+    return this.building.place(kind, x, y);
   }
 
   upgradeCost(s: Structure): number | null {
-    if (!isTowerKind(s.kind) || s.level >= 2) return null;
-    return TOWERS[s.kind].upgradeCost;
+    return this.building.upgradeCost(s);
   }
 
   upgrade(s: Structure): PlaceCheck {
-    if (this.isOver) return { ok: false };
-    const cost = this.upgradeCost(s);
-    if (cost === null) return { ok: false, reason: 'Đã đạt cấp tối đa' };
-    if (this.bamboo < cost) return { ok: false, reason: 'Không đủ tre' };
-    this.bamboo -= cost;
-    s.spent += cost;
-    s.level = 2;
-    s.bornT = 0;
-    this.fx.sparks(s.x + 0.5, s.y + 0.3, 14, '#F3CB6B');
-    this.fx.ring(s.x + 0.5, s.y + 0.5, 0.2, 0.9, 0.45, 'rgba(227,167,47,0.95)', 3);
-    this.emit({ type: 'upgrade' });
-    return { ok: true };
+    return this.building.upgrade(s);
   }
 
   sellValue(s: Structure): number {
-    if (this.phase === 'day' && this.waveIndex === 0) return s.spent;
-    return Math.floor(s.spent * GAME.sellRefund);
+    return this.building.sellValue(s);
   }
 
   sell(s: Structure): number {
-    if (this.isOver || this.structAt[s.i] !== s) return 0;
-    const v = this.sellValue(s);
-    this.bamboo += v;
-    this.removeStructure(s);
-    this.fx.dust(s.x + 0.5, s.y + 0.6, 10);
-    this.emit({ type: 'sell' });
-    return v;
+    return this.building.sell(s);
   }
 
-  private removeStructure(s: Structure): void {
-    const k = this.structures.indexOf(s);
-    if (k >= 0) this.structures.splice(k, 1);
-    if (this.structAt[s.i] === s) this.structAt[s.i] = undefined;
-    if (s.kind === 'wall') this.navigator.onWallsChanged();
+  removeStructure(s: Structure): void {
+    this.building.removeStructure(s);
   }
 
   // ───────────────────────── Quái ─────────────────────────
@@ -466,7 +400,7 @@ export class Game implements BattleContext {
       w.hp -= e.def.breakRate * dt;
       w.hitT = 0;
       if (Math.random() < dt * 5) this.fx.leaves(w.x + 0.5, w.y + 0.4, 1);
-      if (w.hp <= 0) this.destroyWall(w);
+      if (w.hp <= 0) this.building.destroyWall(w);
       return;
     }
     if (e.to === e.from) {
@@ -553,14 +487,6 @@ export class Game implements BattleContext {
       tr.unshift(e.x, e.y);
       tr.length = Math.min(tr.length, 48);
     }
-  }
-
-  private destroyWall(w: Structure): void {
-    this.fx.decal('collapse', w.x + 0.5, w.y + 0.5, 0.9);
-    this.fx.leaves(w.x + 0.5, w.y + 0.4, 10);
-    this.fx.dust(w.x + 0.5, w.y + 0.6, 10);
-    this.removeStructure(w);
-    this.emit({ type: 'wallBreak' });
   }
 
   remaining(e: Enemy): number {
