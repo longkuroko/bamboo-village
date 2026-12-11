@@ -30,4 +30,7 @@ export interface BattleContext {
   emit(e: GameEvent): void;
   damage(e: Enemy, raw: number, opts?: DamageOptions): void;
   kill(e: Enemy, reward: boolean): void;
+  /** Quái chạm đình: trừ máu đình, có thể thua. */
+  reachShrine(e: Enemy): void;
+  removeStructure(s: Structure): void;
 }

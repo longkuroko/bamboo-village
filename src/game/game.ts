@@ -1,26 +1,25 @@
-import { GAME, SKILL_TRAU } from '../data/config';
+import { GAME } from '../data/config';
 import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data/difficulty';
-import { BOSS_BROOD, ENEMIES, EnemyKind } from '../data/enemies';
+import { BOSS_BROOD, EnemyKind } from '../data/enemies';
 import { LevelDef } from '../data/levels';
 import {
-  BuildKind, PIT, SPIKE, isTowerKind,
+  BuildKind, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { BuildingSystem } from './building';
 import { Combat } from './combat';
+import { EnemyFactory } from './enemy-factory';
+import { EnemyMovement } from './enemy-movement';
 import { Fx } from './fx';
 export { turnToward } from './geometry';
-import { turnToward } from './geometry';
 import { Navigator } from './navigator';
 import { SkillSystem } from './skills';
 import { SpawnOrder, WaveSpawner } from './wave-spawner';
 import type { Enemy, GameEvent, Phase, PlaceCheck, Projectile, Structure } from './types';
-import { Grid, idx, isWalkable, parseMap, tx, ty } from './grid';
+import { Grid, isWalkable, parseMap } from './grid';
 import { WallInfo } from './path';
 
 export type { Enemy, GameEvent, PlaceCheck, Phase, Projectile, Structure } from './types';
-
-const DT_EPS = 1e-9;
 
 export class Game implements BattleContext {
   readonly level: LevelDef;
@@ -32,6 +31,8 @@ export class Game implements BattleContext {
   private readonly navigator: Navigator;
   private readonly combat: Combat;
   private readonly building: BuildingSystem;
+  private readonly factory: EnemyFactory;
+  private readonly movement: EnemyMovement;
 
   phase: Phase = 'day';
   time = 0;
@@ -77,6 +78,8 @@ export class Game implements BattleContext {
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.navigator = new Navigator(this);
     this.building = new BuildingSystem(this, () => this.navigator.onWallsChanged());
+    this.factory = new EnemyFactory(this, this.navigator);
+    this.movement = new EnemyMovement(this, this.navigator, this.building, this.factory);
     this.combat = new Combat(this, this.navigator, this.skills);
   }
 
@@ -173,13 +176,6 @@ export class Game implements BattleContext {
   canUseTrau(): boolean { return this.skills.canUseTrau(); }
   useTrau(tileX: number, tileY: number): boolean { return this.skills.useTrau(tileX, tileY); }
 
-  /** Hệ số tốc trong ô i (Rắn độc trong ô luỹ còn máu ×0.5). */
-  private tileSpeedMul(e: Enemy, i: number): number {
-    if (e.def.wallSpeedMul === undefined) return 1;
-    const s = this.structAt[i];
-    return s && s.kind === 'wall' && s.hp > 0 ? e.def.wallSpeedMul : 1;
-  }
-
   // ───────────────────────── Xây dựng (uỷ quyền cho BuildSystem) ─────────────────────────
 
   checkPlace(kind: BuildKind, x: number, y: number, ignoreCost = false): PlaceCheck {
@@ -212,56 +208,6 @@ export class Game implements BattleContext {
 
   // ───────────────────────── Quái ─────────────────────────
 
-  private spawn(kind: EnemyKind, gate: number): Enemy {
-    const g = this.grid.gates[gate % this.grid.gates.length];
-    const e = this.makeEnemy(kind, idx(g.x, g.y));
-    e.gate = gate;
-    return e;
-  }
-
-  private makeEnemy(kind: EnemyKind, tile: number): Enemy {
-    const def = ENEMIES[kind];
-    // máu = gốc × hệ số màn (trừ boss, Rắn con) × hệ số độ khó (mọi quái) — V1-DIFF-01
-    const hp = Math.round(def.hp * (def.scaleHp ? this.level.hpMul : 1) * this.diff.hpMul);
-    const jitter = kind === 'boss' ? 0 : 0.15;
-    const e: Enemy = {
-      id: this.nextId++, kind, def, hp, maxHp: hp, speed: def.speed * this.diff.speedMul,
-      x: tx(tile) + 0.5, y: ty(tile) + 0.5,
-      ox: (Math.random() * 2 - 1) * jitter, oy: (Math.random() * 2 - 1) * jitter,
-      from: tile, to: tile, t: 0, entered: true, state: 'move', wall: -1,
-      angle: 0, walk: Math.random() * 10, flashT: 0, burnT: 0, burnDps: 0,
-      dead: false, deathT: 0, spawnT: 0, broodT: GAME.bossSpawnIntervalSec, attackT: 0, trail: [], gate: 0,
-      hist: [tile], slide: [], stunT: 0, slowT: 0,
-    };
-    if (def.flying) {
-      const c = this.grid.shrineCenter;
-      e.angle = Math.atan2(c.y - e.y, c.x - e.x);
-    } else {
-      this.navigator.chooseNext(e);
-      if (e.to !== e.from) e.angle = Math.atan2(ty(e.to) - ty(e.from), tx(e.to) - tx(e.from));
-    }
-    for (let k = 0; k < 24; k++) e.trail.push(e.x, e.y);
-    this.enemies.push(e);
-    return e;
-  }
-
-  private spawnBrood(boss: Enemy, n: number): void {
-    const tile = boss.state === 'move' && boss.t >= 0.5 ? boss.to : boss.from;
-    for (let k = 0; k < n; k++) {
-      const s = this.makeEnemy('snake', tile);
-      s.ox = (Math.random() * 2 - 1) * 0.2;
-      s.oy = (Math.random() * 2 - 1) * 0.2;
-      s.x = boss.x;
-      s.y = boss.y;
-      for (let j = 0; j < s.trail.length; j += 2) {
-        s.trail[j] = boss.x;
-        s.trail[j + 1] = boss.y;
-      }
-    }
-    this.fx.ink(boss.x, boss.y, 8, '#2F4B6E');
-    this.fx.ring(boss.x, boss.y, 0.1, 0.8, 0.4, 'rgba(47,75,110,0.9)', 3);
-  }
-
   damage(e: Enemy, raw: number, opts: { ignoreArmor?: boolean; silent?: boolean } = {}): void {
     if (e.dead) return;
     const dealt = opts.ignoreArmor ? raw : Math.max(1, raw - e.def.armor);
@@ -285,11 +231,11 @@ export class Game implements BattleContext {
     if (e.kind === 'wisp') this.fx.sparks(x, y, 10, '#9FF6EA');
     else this.fx.ink(x, y, e.kind === 'boss' ? 18 : 7);
     this.fx.dust(x, y, e.kind === 'boss' ? 16 : 4, 'rgba(200,180,140,0.9)', 0.4);
-    if (e.kind === 'boss') this.spawnBrood(e, BOSS_BROOD.onDeath);
+    if (e.kind === 'boss') this.factory.spawnBrood(e, BOSS_BROOD.onDeath);
     this.emit({ type: 'kill', kind: e.kind });
   }
 
-  private reachShrine(e: Enemy): void {
+  reachShrine(e: Enemy): void {
     e.dead = true;
     e.deathT = 0.45; // biến mất ngay, không hoạt ảnh chết
     this.shrineHp = Math.max(0, this.shrineHp - e.def.shrineDamage);
@@ -302,190 +248,6 @@ export class Game implements BattleContext {
       this.phase = 'lost';
       this.loseT = 0;
       this.emit({ type: 'lose' });
-    }
-  }
-
-  private onEnterTile(e: Enemy, i: number): void {
-    if (this.grid.kind[i] === 'shrine') {
-      this.reachShrine(e);
-      return;
-    }
-    const s = this.structAt[i];
-    if (!s) return;
-    if (s.kind === 'spike') {
-      s.durability--;
-      s.hitT = 0;
-      this.fx.sparks(s.x + 0.5, s.y + 0.5, 4, '#E4CFA6');
-      this.emit({ type: 'trap' });
-      this.damage(e, SPIKE.damage);
-      if (s.durability <= 0) {
-        this.fx.decal('spikebreak', s.x + 0.5, s.y + 0.5, 0.8);
-        this.fx.dust(s.x + 0.5, s.y + 0.6, 6);
-        this.removeStructure(s);
-      }
-    } else if (s.kind === 'pit') {
-      this.fx.decal('pit', s.x + 0.5, s.y + 0.5, 1.4);
-      this.fx.dust(s.x + 0.5, s.y + 0.5, 10, '#B79766', 0.6);
-      this.fx.leaves(s.x + 0.5, s.y + 0.5, 6);
-      this.removeStructure(s);
-      this.emit({ type: 'trap' });
-      if (e.def.small) {
-        this.fx.text(e.x, e.y - 0.4, 'Sập hố!', '#FFF8EA', 14, 0.8, true);
-        this.kill(e, true);
-      } else {
-        this.damage(e, PIT.damage, { ignoreArmor: true });
-      }
-    }
-  }
-
-  private updateEnemy(e: Enemy, dt: number): void {
-    e.spawnT += dt;
-    if (e.flashT > 0) e.flashT -= dt;
-    if (e.burnT > 0 && !e.def.burnImmune) {
-      e.burnT -= dt;
-      e.hp -= e.burnDps * dt;
-      if (Math.random() < dt * 8) this.fx.embers(e.x + e.ox, e.y + e.oy, 1);
-      if (e.hp <= 0) {
-        this.kill(e, true);
-        return;
-      }
-    }
-    if (e.kind === 'boss') {
-      e.broodT -= dt;
-      if (e.broodT <= 0) {
-        e.broodT += GAME.bossSpawnIntervalSec;
-        this.spawnBrood(e, BOSS_BROOD.periodic);
-      }
-    }
-    if (e.def.flying) {
-      const c = this.grid.shrineCenter;
-      const dx = c.x - e.x;
-      const dy = c.y - e.y;
-      const d = Math.hypot(dx, dy);
-      const step = e.speed * dt;
-      if (d <= Math.max(0.35, step)) {
-        this.reachShrine(e);
-        return;
-      }
-      e.x += (dx / d) * step;
-      e.y += (dy / d) * step;
-      e.angle = Math.atan2(dy, dx);
-      e.walk += dt * 3;
-      if (Math.random() < dt * 10) this.fx.wispSpark(e.x, e.y);
-      return;
-    }
-    if (e.state === 'pushed') {
-      this.updateSlide(e, dt);
-      return;
-    }
-    if (e.stunT > 0) {
-      e.stunT -= dt;
-      if (e.stunT <= 0) {
-        e.stunT = 0;
-        e.state = 'move';
-        // hết choáng: tính lại đường từ vị trí mới (bị choáng giữa hai ô thì đi tiếp đoạn đang dở)
-        if (e.to === e.from) this.navigator.chooseNext(e);
-      }
-      return;
-    }
-    if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
-    if (e.state === 'break') {
-      const w = this.structAt[e.wall];
-      if (!w || w.kind !== 'wall') {
-        e.state = 'move';
-        this.navigator.chooseNext(e);
-        return;
-      }
-      e.attackT += dt;
-      w.hp -= e.def.breakRate * dt;
-      w.hitT = 0;
-      if (Math.random() < dt * 5) this.fx.leaves(w.x + 0.5, w.y + 0.4, 1);
-      if (w.hp <= 0) this.building.destroyWall(w);
-      return;
-    }
-    if (e.to === e.from) {
-      this.navigator.chooseNext(e);
-      if (e.to === e.from) return;
-    }
-    const base = e.speed * (e.slowT > 0 ? SKILL_TRAU.bossSlowMul : 1);
-    let time = dt;
-    let guard = 0;
-    while (time > DT_EPS && !e.dead && guard++ < 8) {
-      // nửa đầu đoạn: đang ở ô from; nửa sau: đã vào ô to (tốc có thể khác — Rắn độc trong ô luỹ)
-      const v = base * this.tileSpeedMul(e, e.t < 0.5 ? e.from : e.to);
-      const boundary = e.t < 0.5 ? 0.5 : 1;
-      const need = (boundary - e.t) / v;
-      if (time < need) {
-        e.t += v * time;
-        time = 0;
-      } else {
-        e.t = boundary;
-        time -= need;
-      }
-      if (!e.entered && e.t >= 0.5) {
-        e.entered = true;
-        this.onEnterTile(e, e.to);
-        if (e.dead) return;
-      }
-      if (e.t >= 1) {
-        e.from = e.to;
-        e.hist.push(e.from);
-        if (e.hist.length > 64) e.hist.splice(0, e.hist.length - 64);
-        this.navigator.chooseNext(e);
-        if ((e.state as Enemy['state']) === 'break' || e.to === e.from) break;
-      }
-    }
-    const fx0 = tx(e.from) + 0.5;
-    const fy0 = ty(e.from) + 0.5;
-    const tx0 = tx(e.to) + 0.5;
-    const ty0 = ty(e.to) + 0.5;
-    e.x = fx0 + (tx0 - fx0) * e.t;
-    e.y = fy0 + (ty0 - fy0) * e.t;
-    if (e.to !== e.from) {
-      const target = Math.atan2(ty0 - fy0, tx0 - fx0);
-      e.angle = turnToward(e.angle, target, dt * 10);
-    }
-    e.walk += dt * e.def.speed * 6;
-    if (e.kind === 'boss' || e.kind === 'snake' || e.kind === 'venom') this.pushTrail(e);
-  }
-
-  /** Trượt lùi qua các tâm ô (không kích hoạt bẫy), xong thì choáng. */
-  private updateSlide(e: Enemy, dt: number): void {
-    let step = SKILL_TRAU.slideSpeed * dt;
-    while (step > DT_EPS && e.slide.length) {
-      const nx = e.slide[0];
-      const ny = e.slide[1];
-      const dx = nx - e.x;
-      const dy = ny - e.y;
-      const d = Math.hypot(dx, dy);
-      if (d <= step) {
-        e.x = nx;
-        e.y = ny;
-        step -= d;
-        e.slide.splice(0, 2);
-      } else {
-        e.x += (dx / d) * step;
-        e.y += (dy / d) * step;
-        step = 0;
-      }
-    }
-    if (e.kind === 'snake' || e.kind === 'venom') this.pushTrail(e);
-    if (!e.slide.length) {
-      e.state = 'move';
-      e.stunT = SKILL_TRAU.stunSec;
-      e.x = tx(e.from) + 0.5;
-      e.y = ty(e.from) + 0.5;
-    }
-  }
-
-  private pushTrail(e: Enemy): void {
-    const tr = e.trail;
-    const lx = tr[0];
-    const ly = tr[1];
-    const spacing = e.kind === 'boss' ? 0.09 : 0.05;
-    if (Math.hypot(e.x - lx, e.y - ly) >= spacing) {
-      tr.unshift(e.x, e.y);
-      tr.length = Math.min(tr.length, 48);
     }
   }
 
@@ -527,14 +289,14 @@ export class Game implements BattleContext {
 
     // Xuất quái
     for (const q of this.spawner.takeDue(dt)) {
-      const e = this.spawn(q.kind, q.gate);
+      const e = this.factory.spawn(q.kind, q.gate);
       if (q.kind === 'boss' && !this.bossAnnounced) {
         this.bossAnnounced = true;
         this.emit({ type: 'boss' });
         this.fx.ring(e.x, e.y, 0.2, 2.5, 0.8, 'rgba(47,75,110,0.9)', 4);
       }
     }
-    for (const q of this.spawner.takeDebugDue(dt)) this.spawn(q.kind, q.gate);
+    for (const q of this.spawner.takeDebugDue(dt)) this.factory.spawn(q.kind, q.gate);
 
     // Quái
     for (const e of this.enemies) {
@@ -542,7 +304,7 @@ export class Game implements BattleContext {
         e.deathT += dt;
         continue;
       }
-      this.updateEnemy(e, dt);
+      this.movement.update(e, dt);
       if (this.isLost()) break;
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
