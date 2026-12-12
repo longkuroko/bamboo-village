@@ -43,7 +43,7 @@ export class BuildingSystem {
 
   private tileHasEnemy(i: number): boolean {
     for (const e of this.ctx.enemies) {
-      if (e.dead || e.def.flying) continue;
+      if (e.dead) continue;
       if (e.from === i) return true;
       if (e.to === i && e.t > 0) return true;
     }

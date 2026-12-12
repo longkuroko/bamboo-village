@@ -6,7 +6,7 @@ import { button, h, ICON } from './dom';
 import { openModal } from './modal';
 
 /** Hộp thoại "Xoá tiến trình?" (MP-09). */
-export function showConfirmReset(root: HTMLElement, onConfirm: () => void): void {
+export function showConfirmReset(root: HTMLElement, onConfirm: () => void, alsoOnAccount = false): void {
   audio.play('click');
   openModal(root, {
     build: (close) => {
@@ -21,7 +21,7 @@ export function showConfirmReset(root: HTMLElement, onConfirm: () => void): void
       return {
         body: [
           h('h2', { class: 'modal-title' }, 'Xoá tiến trình?'),
-          h('p', { class: 'modal-sub' }, 'Mọi màn đã mở, số sao ở mọi độ khó và độ khó đã chọn sẽ mất; hướng dẫn, truyện sẽ hiện lại từ đầu. Không thể hoàn tác.'),
+          h('p', { class: 'modal-sub' }, `Mọi màn đã mở, số sao ở mọi độ khó và độ khó đã chọn sẽ mất; hướng dẫn, truyện sẽ hiện lại từ đầu.${alsoOnAccount ? ' Bản đã lưu trên tài khoản cũng bị xoá, ở mọi máy.' : ''} Không thể hoàn tác.`),
           h('div', { class: 'modal-actions' }, no, yes),
         ],
         focus: no,

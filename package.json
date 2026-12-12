@@ -15,9 +15,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sim": "tsx scripts/sim.ts",
+    "check:server": "npm --prefix server run typecheck && npm --prefix server test",
     "check:art": "tsx scripts/check-art.ts",
     "make-art": "tsx scripts/make-art.ts",
-    "check": "npm run typecheck && npm test && vite build && npm run check:art && npm run sim -- --smoke",
+    "check": "npm run typecheck && npm test && npm run check:server && vite build && npm run check:art && npm run sim -- --smoke",
     "deploy:preview": "npm run build && node scripts/release.mjs pages preview",
     "deploy:prod": "npm run build && node scripts/release.mjs pages prod",
     "itch:push": "npm run build && node scripts/release.mjs itch"

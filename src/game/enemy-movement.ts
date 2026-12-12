@@ -33,6 +33,7 @@ export class EnemyMovement {
       this.ctx.reachShrine(e);
       return;
     }
+    if (e.def.flying) return; // quái bay lơ lửng qua bẫy, không kích hoạt
     const s = this.ctx.structAt[i];
     if (!s) return;
     if (s.kind === 'spike') {
@@ -61,7 +62,7 @@ export class EnemyMovement {
     }
   }
 
-  /** Cập nhật một con quái còn sống: cháy, đẻ rắn (boss), bay/đi/phá luỹ/trượt lùi/choáng. */
+  /** Cập nhật một con quái còn sống: cháy, đẻ rắn (boss), đi theo đường/phá luỹ/trượt lùi/choáng. */
   update(e: Enemy, dt: number): void {
     e.spawnT += dt;
     if (e.flashT > 0) e.flashT -= dt;
@@ -80,23 +81,6 @@ export class EnemyMovement {
         e.broodT += GAME.bossSpawnIntervalSec;
         this.factory.spawnBrood(e, BOSS_BROOD.periodic);
       }
-    }
-    if (e.def.flying) {
-      const c = this.ctx.grid.shrineCenter;
-      const dx = c.x - e.x;
-      const dy = c.y - e.y;
-      const d = Math.hypot(dx, dy);
-      const step = e.speed * dt;
-      if (d <= Math.max(0.35, step)) {
-        this.ctx.reachShrine(e);
-        return;
-      }
-      e.x += (dx / d) * step;
-      e.y += (dy / d) * step;
-      e.angle = Math.atan2(dy, dx);
-      e.walk += dt * 3;
-      if (Math.random() < dt * 10) this.ctx.fx.wispSpark(e.x, e.y);
-      return;
     }
     if (e.state === 'pushed') {
       this.updateSlide(e, dt);
@@ -170,6 +154,7 @@ export class EnemyMovement {
       e.angle = turnToward(e.angle, target, dt * 10);
     }
     e.walk += dt * e.def.speed * 6;
+    if (e.def.flying && Math.random() < dt * 10) this.ctx.fx.wispSpark(e.x, e.y);
     if (e.kind === 'boss' || e.kind === 'snake' || e.kind === 'venom') this.pushTrail(e);
   }
 

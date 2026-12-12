@@ -1,0 +1,29 @@
+{
+  "name": "thu-thanh-lang-tre-api",
+  "private": true,
+  "version": "0.1.0",
+  "description": "API tài khoản + đồng bộ tiến trình cho Thủ Thành Làng Tre (Hono + pg)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "migrate": "tsx src/db/migrate-main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^5.0.1",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

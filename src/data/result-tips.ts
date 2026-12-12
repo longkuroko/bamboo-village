@@ -6,7 +6,7 @@ import type { EnemyKind } from './enemies';
  */
 export const LOSS_TIPS: Record<EnemyKind, string> = {
   rat: 'Chuột đi nhanh mà mỏng máu — đặt hố chông ở khúc đường dài.',
-  wisp: 'Ma trơi bay qua luỹ — cần thêm Chòi cung nỏ dọc đường.',
+  wisp: 'Ma trơi bay qua bẫy — cần thêm Chòi cung nỏ dọc đường.',
   tiger: 'Cọp dai máu và cào luỹ nhanh — dồn nhiều tháp vào một khúc đường.',
   lizard: 'Thằn lằn giáp dày — Máy bắn đá hợp hơn Lò rèn.',
   snake: 'Rắn con nhỏ và đông — đặt hố chông hoặc Máy bắn đá vùng lan.',

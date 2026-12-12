@@ -17,6 +17,8 @@ export const FEATURES = {
   sceneAmbient: true,
   /** H16 — tắt: không gợi ý "Chơi ở Dễ" sau khi thua (V1-GPL-06) */
   easySuggest: true,
+  /** Tài khoản + đồng bộ tiến trình (cần dịch vụ api cùng origin). Tắt = chỉ chơi Khách, menu không có nút Đăng nhập (vd bản đưa lên hosting tĩnh không kèm api). */
+  accounts: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURES;

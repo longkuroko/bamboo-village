@@ -1,7 +1,12 @@
 import './fonts.css';
 import './styles.css';
 import { audio } from './core/audio';
+import { HttpAccountApi } from './core/account-api';
+import { AccountSession, createAccountSession } from './core/account-session';
+import { guestStorage } from './core/guest-storage';
+import { browserClock } from './core/progress-sync';
 import { SaveStore } from './core/save';
+import { SyncStateStore } from './core/sync-state';
 import { DIFFICULTY_ORDER, Difficulty } from './data/difficulty';
 import { FEATURES } from './data/features';
 import { LEVELS } from './data/levels';
@@ -9,6 +14,9 @@ import { art } from './art';
 import { EffectsGovernor } from './game/effects';
 import { paperTexture } from './game/terrain';
 import { ICON, button, h } from './ui/dom';
+import { AccountControl } from './ui/account-control';
+import { showAuthDialog, showForeignProgressDialog, showLogoutDialog, showUsernameDialog } from './ui/auth-dialog';
+import { AccountMenuAction, accountChip, accountControlView, logoutNotice, maskEmail } from './ui/auth-logic';
 import { createDiffButton } from './ui/difficulty-ui';
 import { DebugPanel } from './ui/debug-panel';
 import { showDecorSheet } from './ui/decor-sheet';
@@ -22,7 +30,12 @@ import { INITIAL_SCREEN, ScreenName, activateScreen } from './ui/screen-switch';
 import { LossStreak } from './game/loss-streak';
 
 class App {
-  private save = new SaveStore();
+  /** Kho lưu của Khách + trạng thái đồng bộ; đổi local ↔ session ở src/data/account-config.ts */
+  private readonly storage = guestStorage();
+  private save = new SaveStore(this.storage);
+  private account!: AccountSession;
+  private accountControl: AccountControl | null = null;
+  private accountChipEl: HTMLElement | null = null;
   private root: HTMLElement;
   private fader: HTMLElement;
   private toastLayer: HTMLElement;
@@ -93,6 +106,7 @@ class App {
     activateScreen(this.screens, INITIAL_SCREEN);
     this.syncMute();
     this.syncReducedEffects();
+    this.setupAccount();
 
     this.bindGlobal();
     if (this.debug) {
@@ -215,27 +229,33 @@ class App {
   private buildMenu(): HTMLElement {
     this.menuMuteBtn = button('', 'secondary', () => this.toggleMute());
     this.menuReducedBtn = button('', 'secondary', () => this.toggleReducedEffects());
+    this.accountChipEl = FEATURES.accounts ? h('div', { class: 'account-chip', role: 'status' }) : null;
+    this.accountControl = FEATURES.accounts
+      ? new AccountControl({ login: () => this.openLoginDialog(), menuAction: (action) => this.onAccountMenuAction(action) })
+      : null;
     const title = h('div', { class: 'title-block' },
       h('div', { class: 'seal', 'aria-hidden': 'true' }, h('span', {}, 'Làng'), h('span', {}, 'Tre')),
       h('h1', { class: 'game-title' }, h('span', { class: 't1' }, 'Thủ Thành'), h('span', { class: 't2' }, 'Làng Tre')),
       h('p', { class: 'tagline' }, 'Dựng tre, giăng luỹ, giữ đình làng qua một đêm trăng tròn'),
+      this.accountChipEl,
     );
     const actions = h('div', { class: 'menu-actions' },
       button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
+      h('div', { class: 'menu-tools' },
+        button(`${ICON.help}<span>Cách chơi</span>`, 'tool', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() })),
+        button(`${ICON.info}<span>Thông tin</span>`, 'tool', () => showInfo(this.root)),
+      ),
       this.menuMuteBtn,
       this.menuReducedBtn,
-      h('div', { class: 'menu-row' },
-        button('<span>Cách chơi</span>', 'ghost', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() }), { 'aria-label': 'Cách chơi' }),
-        button('<span>Thông tin</span>', 'ghost', () => showInfo(this.root)),
-        button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'ghost', () => this.confirmReset()),
-      ),
+      button(`${ICON.trash}<span>Xoá tiến trình</span>`, 'quiet', () => this.confirmReset()),
     );
     const backdrop = FEATURES.menuScene ? new MenuBackdrop(art) : null;
     const screen = h('section', { class: 'screen screen-menu', 'aria-label': 'Menu chính' },
       h('div', { class: 'scene', html: villageScene() }),
       backdrop?.el,
       h('div', { class: 'scene-paper' }),
+      this.accountControl ? this.accountControl.el : null,
       h('div', { class: 'menu-wrap' }, title, actions),
       h('div', { class: 'menu-foot' }, 'Bản demo · Âm thanh tổng hợp bằng Web Audio'),
     );
@@ -329,7 +349,74 @@ class App {
       this.syncMute();
       if (this.current === 'levels') this.renderLevelCards();
       this.toast('Đã xoá tiến trình');
+    }, this.account.state.kind === 'user');
+  }
+
+  // ───────────────────────── Tài khoản + đồng bộ ─────────────────────────
+
+  private setupAccount(): void {
+    const { session } = createAccountSession({
+      api: new HttpAccountApi(),
+      save: this.save,
+      stateStore: new SyncStateStore(this.storage),
+      clock: browserClock,
+      hooks: {
+        changed: () => this.syncAccountUi(),
+        progressReplaced: () => this.onProgressReplaced(),
+        notice: (m) => this.toast(m),
+        askForeignProgress: (previousOwner) => new Promise((resolve) => {
+          showForeignProgressDialog(this.root, { previousOwnerLabel: maskEmail(previousOwner), choose: resolve });
+        }),
+      },
     });
+    this.account = session;
+    this.syncAccountUi();
+    if (FEATURES.accounts) void session.restore();
+  }
+
+  private openLoginDialog(): void {
+    showAuthDialog(this.root, {
+      submit: (mode, identifier, password, username) => (mode === 'login'
+        ? this.account.login(identifier, password)
+        : this.account.register(identifier, password, username || undefined)),
+      done: (mode, outcome) => {
+        if (outcome === 'entered') this.toast(mode === 'login' ? 'Đã đăng nhập' : 'Đã tạo tài khoản và đăng nhập');
+      },
+    });
+  }
+
+  private onAccountMenuAction(action: AccountMenuAction): void {
+    if (action === 'set-username') {
+      showUsernameDialog(this.root, {
+        submit: (username) => this.account.setUsername(username),
+        done: () => this.toast('Đã lưu tên đăng nhập'),
+      });
+      return;
+    }
+    showLogoutDialog(this.root, {
+      choose: (keepLocal) => {
+        void this.account.logout(keepLocal).then((outcome) => this.toast(logoutNotice(outcome, keepLocal)));
+      },
+    });
+  }
+
+  /** Vẽ lại nhãn tài khoản (dưới tiêu đề) + nút tài khoản ở góc menu. */
+  private syncAccountUi(): void {
+    const control = this.accountControl;
+    const chip = this.accountChipEl;
+    if (!control || !chip) return;
+    control.update(accountControlView(this.account.state));
+    const view = accountChip(this.account.state, this.account.syncStatus);
+    chip.textContent = view.text;
+    chip.dataset.sync = view.sync;
+  }
+
+  /** Tiến trình trên máy vừa bị thay (hợp nhất với server / xoá ở máy khác): vẽ lại những gì phụ thuộc save. */
+  private onProgressReplaced(): void {
+    audio.setMuted(this.save.data.muted);
+    this.syncMute();
+    this.syncReducedEffects();
+    if (this.current === 'levels') this.renderLevelCards();
   }
 
   toast(msg: string): void {
@@ -361,10 +448,13 @@ class App {
       if (document.hidden) {
         if (this.current === 'game') this.gameScreen.autoPause();
         audio.suspend(true);
+        void this.account.flush();
       } else {
         audio.suspend(false);
       }
     });
+    window.addEventListener('online', () => void this.account.flush());
+    window.addEventListener('pagehide', () => void this.account.flush());
     window.addEventListener('blur', () => {
       if (this.current === 'game') this.gameScreen.autoPause();
     });
