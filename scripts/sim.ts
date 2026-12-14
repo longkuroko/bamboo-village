@@ -202,6 +202,7 @@ function goodSkills(g: Game): void {
   if (g.phase !== 'night') return;
   const alive = g.aliveCount();
   if (g.canUseMo() && (alive >= 10 || g.boss)) g.useMo();
+  if (g.canUseRain() && (alive >= 8 || g.boss || g.enemies.some((e) => !e.dead && e.def.flying))) g.useRain();
   if (g.canUseTrau()) {
     // Gọi trâu vào chỗ đông quái đất nhất (≥ 5 con trong vùng), ưu tiên quái gần đình
     const r2 = SKILL_TRAU.radius * SKILL_TRAU.radius;

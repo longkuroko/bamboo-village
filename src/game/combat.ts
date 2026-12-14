@@ -77,6 +77,10 @@ export class Combat {
       s.beatT += dt;
       return;
     }
+    if ((s.disabledT ?? 0) > 0) {
+      s.disabledT = Math.max(0, (s.disabledT ?? 0) - dt);
+      return;
+    }
     if (kind === 'forge' && Math.random() < dt * 2.5) {
       this.ctx.fx.smoke(s.x + 0.67, s.y + 0.5, 0.5 + (s.level > 1 ? 0.02 : 0));
     }
@@ -92,10 +96,11 @@ export class Combat {
     if (s.cd > 0) return;
     s.cd = 1 / st.rate;
     s.fireT = 0;
+    const dmg = Math.round(st.damage * this.ctx.blessings.towerDamageMul);
     if (kind === 'archer') {
       this.projectiles.push({
         kind: 'arrow', x: cx, y: cy - 0.1, sx: cx, sy: cy - 0.1, ex: target.x, ey: target.y, t: 0, dur: 0,
-        target, damage: st.damage, splash: 0, angle: ang, level: s.level, done: false,
+        target, damage: dmg, splash: 0, angle: ang, level: s.level, done: false,
       });
       this.ctx.emit({ type: 'arrow' });
     } else if (kind === 'catapult') {
@@ -103,7 +108,7 @@ export class Combat {
       const ey = target.y + target.oy;
       this.projectiles.push({
         kind: 'stone', x: cx, y: cy, sx: cx, sy: cy, ex, ey, t: 0, dur: def.flightSec ?? 0.6,
-        target: null, damage: st.damage, splash: st.splash ?? 1, angle: ang, level: s.level, done: false,
+        target: null, damage: dmg, splash: st.splash ?? 1, angle: ang, level: s.level, done: false,
       });
       this.ctx.emit({ type: 'stoneLaunch' });
     } else if (kind === 'forge') {
@@ -115,12 +120,12 @@ export class Combat {
         const dx = e.x + e.ox - cx;
         const dy = e.y + e.oy - cy;
         if (dx * dx + dy * dy > r2) continue;
-        if (!e.def.burnImmune) {
+        if (!e.def.burnImmune && this.ctx.rainActive <= 0) {
           const dps = st.burnDps ?? 0;
           e.burnDps = e.burnT > 0 ? Math.max(e.burnDps, dps) : dps;
           e.burnT = def.burnSec ?? 3;
         }
-        this.ctx.damage(e, st.damage);
+        this.ctx.damage(e, dmg);
       }
       this.ctx.fx.embers(cx, cy - 0.1, 3);
       this.ctx.emit({ type: 'forge' });
@@ -145,7 +150,8 @@ export class Combat {
         if (d <= step + ARROW_HIT_SLACK) {
           p.done = true;
           if (tgt && !tgt.dead) {
-            this.ctx.damage(tgt, p.damage);
+            const slip = tgt.def.slipperyArrowMul !== undefined && tgt.bossPhase === 1 ? tgt.def.slipperyArrowMul : 1;
+            this.ctx.damage(tgt, Math.max(1, Math.round(p.damage * slip)));
             this.ctx.fx.sparks(p.ex, p.ey, 2, '#FFF1C9');
             this.ctx.emit({ type: 'hit' });
           }

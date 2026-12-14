@@ -56,7 +56,7 @@ export class MilitiaSystem {
     if (s.kind !== 'barracks') return;
     const st = TOWERS.barracks.levels[s.level - 1];
     const count = st.militiaCount ?? 3;
-    const hp = st.militiaHp ?? 90;
+    const hp = Math.round((st.militiaHp ?? 90) * this.ctx.blessings.militiaStatMul);
     const [rx, ry] = this.rallyPoint(s);
     for (let k = 0; k < count; k++) {
       const [ox, oy] = SLOT_OFFSETS[k % SLOT_OFFSETS.length];
@@ -85,7 +85,7 @@ export class MilitiaSystem {
   onUpgraded(s: Structure): void {
     if (s.kind !== 'barracks') return;
     const st = TOWERS.barracks.levels[s.level - 1];
-    const hp = st.militiaHp ?? 90;
+    const hp = Math.round((st.militiaHp ?? 90) * this.ctx.blessings.militiaStatMul);
     const [rx, ry] = this.rallyPoint(s);
     for (const u of this.units) {
       if (u.barracksId !== s.id) continue;
@@ -248,7 +248,7 @@ export class MilitiaSystem {
           if (u.attackCd <= 0) {
             u.attackCd = 1 / st.rate;
             u.swingT = 0;
-            this.ctx.damage(target, st.damage);
+            this.ctx.damage(target, Math.round(st.damage * this.ctx.blessings.militiaStatMul));
             this.ctx.fx.sparks(tx0, ty0 - 0.1, 2, '#FFF1C9');
             this.ctx.emit({ type: 'militiaHit' });
             if (target.dead) {

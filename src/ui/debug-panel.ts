@@ -11,6 +11,7 @@ export interface DebugHost {
   unlockNightmare(): void;
   setDifficulty(d: Difficulty): void;
   resetSeenFlags(): void;
+  addIncense?(n: number): void;
   /** vẽ lại thẻ Chọn màn nếu đang ở màn đó */
   refreshLevels(): void;
   toast(msg: string): void;
@@ -56,6 +57,10 @@ export class DebugPanel {
       }),
       btn('+500 tre', () => g()?.debugAddBamboo(500)),
       btn('+100 lúa', () => g()?.debugAddRice(100)),
+      btn('+20 Hương khói', () => {
+        host.addIncense?.(20);
+        host.toast('+20 Hương khói (Cây Phúc Làng)');
+      }),
       btn('Hồi chiêu kỹ năng ngay', () => g()?.debugResetCooldowns()),
       btn('Đặt lại cờ đã xem', () => {
         host.resetSeenFlags();
@@ -70,7 +75,9 @@ export class DebugPanel {
       btn('Sinh 10 Rắn độc', () => g()?.debugSpawn('venom', 10)),
       btn('Sinh 5 Lợn lòi', () => g()?.debugSpawn('boar', 5)),
       btn('Sinh 3 Gấu + 8 Ong', () => { g()?.debugSpawn('bear', 3); g()?.debugSpawn('wasp', 8); }),
+      btn('Sinh 8 Tôm binh', () => g()?.debugSpawn('shrimp', 8)),
       btn('Sinh Cọp Ba Móng', () => g()?.debugSpawn('boss-tiger', 1)),
+      btn('Sinh Cá Trê Tinh', () => g()?.debugSpawn('boss-catfish', 1)),
       btn('Sinh Chuột Chúa (Yếu)', () => g()?.debugSpawn('boss-rat-king', 1)),
       btn('Sinh Chúa Ong (Vừa)', () => g()?.debugSpawn('boss-wasp-queen', 1)),
       btn('Sinh Heo Nanh Bạc (Vừa)', () => g()?.debugSpawn('boss-silver-boar', 1)),

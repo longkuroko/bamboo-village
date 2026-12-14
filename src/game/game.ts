@@ -1,3 +1,4 @@
+import { BlessingId, BlessingModifiers, compileBlessings } from '../data/blessings';
 import { GAME, RICE } from '../data/config';
 import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data/difficulty';
 import { BOSS_PHASE2, EnemyKind, bossTierOf } from '../data/enemies';
@@ -31,6 +32,8 @@ export class Game implements BattleContext {
   readonly level: LevelDef;
   readonly difficulty: Difficulty;
   readonly diff: DifficultyDef;
+  readonly blessings: BlessingModifiers;
+  readonly maxShrineHp: number;
   readonly grid: Grid;
   readonly fx = new Fx();
   private readonly skills = new SkillSystem(this);
@@ -47,6 +50,7 @@ export class Game implements BattleContext {
   rice: number;
   repairCd = 0;
   shrineHp: number = GAME.shrineHp;
+  private firstShrineHitUsed = false;
   waveIndex = 0;
   waveActive = false;
   intermission: number | null = null;
@@ -79,13 +83,16 @@ export class Game implements BattleContext {
     },
   };
 
-  constructor(level: LevelDef, difficulty: Difficulty = 'normal') {
+  constructor(level: LevelDef, difficulty: Difficulty = 'normal', unlockedBlessings: readonly BlessingId[] = []) {
     this.level = level;
     this.difficulty = difficulty;
     this.diff = DIFFICULTIES[difficulty];
+    this.blessings = compileBlessings(unlockedBlessings);
+    this.maxShrineHp = GAME.shrineHp + this.blessings.bonusShrineHp;
+    this.shrineHp = this.maxShrineHp;
     this.grid = parseMap(level.map);
-    this.bamboo = startBambooFor(level.startBamboo, difficulty);
-    this.rice = level.region >= 2 ? RICE.startRice : 0;
+    this.bamboo = startBambooFor(level.startBamboo, difficulty) + this.blessings.bonusStartBamboo;
+    this.rice = level.region >= 2 ? RICE.startRice + this.blessings.bonusStartRice : 0;
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.navigator = new Navigator(this);
     this.combat = new Combat(this, this.navigator, this.skills);
@@ -137,17 +144,25 @@ export class Game implements BattleContext {
     return this.militiaSystem.aliveFor(barracksId);
   }
 
-  canRepairShrine(): boolean {
-    return this.hasEconomy && !this.isOver && this.repairCd <= 0
-      && this.rice >= RICE.repairCost && this.shrineHp < GAME.shrineHp;
+  get repairCost(): number {
+    return Math.max(5, RICE.repairCost - this.blessings.repairCostDiscount);
   }
 
-  /** Sửa đình làng bằng Lúa (Vùng 2+): tốn 25 lúa hồi +3 máu đình, hồi chiêu 10 s. */
+  get repairHeal(): number {
+    return RICE.repairHeal + this.blessings.bonusRepairHeal;
+  }
+
+  canRepairShrine(): boolean {
+    return this.hasEconomy && !this.isOver && this.repairCd <= 0
+      && this.rice >= this.repairCost && this.shrineHp < this.maxShrineHp;
+  }
+
+  /** Sửa đình làng bằng Lúa (Vùng 2+): tốn 25 lúa hồi +3 máu đình (có cộng hưởng Cây Phúc Làng), hồi chiêu 10 s. */
   repairShrine(): boolean {
     if (!this.canRepairShrine()) return false;
-    this.rice -= RICE.repairCost;
+    this.rice -= this.repairCost;
     const before = this.shrineHp;
-    this.shrineHp = Math.min(GAME.shrineHp, this.shrineHp + RICE.repairHeal);
+    this.shrineHp = Math.min(this.maxShrineHp, this.shrineHp + this.repairHeal);
     const heal = this.shrineHp - before;
     this.repairCd = RICE.repairCooldownSec;
     const c = this.grid.shrineCenter;
@@ -162,7 +177,8 @@ export class Game implements BattleContext {
     let total = 0;
     for (const s of this.structures) {
       if (s.kind !== 'farm') continue;
-      const yieldRice = TOWERS.farm.levels[s.level - 1].ricePerWave ?? 0;
+      const baseRice = TOWERS.farm.levels[s.level - 1].ricePerWave ?? 0;
+      const yieldRice = Math.round(baseRice * this.blessings.farmRiceMul);
       if (yieldRice <= 0) continue;
       total += yieldRice;
       this.fx.sparks(s.x + 0.5, s.y + 0.3, 8, '#F3CB6B');
@@ -255,11 +271,21 @@ export class Game implements BattleContext {
   set trauCd(v: number) { this.skills.trauCd = v; }
   get trauHits(): number { return this.skills.trauHits; }
   get hasTrau(): boolean { return this.skills.hasTrau; }
+  get rainActive(): number { return this.skills.rainActive; }
+  set rainActive(v: number) { this.skills.rainActive = v; }
+  get rainCd(): number { return this.skills.rainCd; }
+  set rainCd(v: number) { this.skills.rainCd = v; }
+  get hasRain(): boolean { return this.skills.hasRain; }
+  get moCooldownMax(): number { return this.skills.moCooldownMax; }
+  get trauCooldownMax(): number { return this.skills.trauCooldownMax; }
+  get rainCooldownMax(): number { return this.skills.rainCooldownMax; }
 
   canUseMo(): boolean { return this.skills.canUseMo(); }
   useMo(): boolean { return this.skills.useMo(); }
   canUseTrau(): boolean { return this.skills.canUseTrau(); }
   useTrau(tileX: number, tileY: number): boolean { return this.skills.useTrau(tileX, tileY); }
+  canUseRain(): boolean { return this.skills.canUseRain(); }
+  useRain(): boolean { return this.skills.useRain(); }
 
   // ───────────────────────── Xây dựng (uỷ quyền cho BuildSystem) ─────────────────────────
 
@@ -346,12 +372,17 @@ export class Game implements BattleContext {
   reachShrine(e: Enemy): void {
     e.dead = true;
     e.deathT = 0.45; // biến mất ngay, không hoạt ảnh chết
-    this.shrineHp = Math.max(0, this.shrineHp - e.def.shrineDamage);
+    let dmg = e.def.shrineDamage;
+    if (this.blessings.firstShrineHitHalf && !this.firstShrineHitUsed) {
+      this.firstShrineHitUsed = true;
+      dmg = Math.max(1, Math.floor(dmg / 2));
+    }
+    this.shrineHp = Math.max(0, this.shrineHp - dmg);
     this.shrineHitT = 0;
     const c = this.grid.shrineCenter;
     this.fx.ink(c.x, c.y, 6, '#B33A2B');
-    this.fx.text(c.x, c.y - 1.1, `-${e.def.shrineDamage}`, '#FF6B55', 22, 1.0, true);
-    this.emit({ type: 'shrineHit', kind: e.kind, damage: e.def.shrineDamage });
+    this.fx.text(c.x, c.y - 1.1, `-${dmg}`, '#FF6B55', 22, 1.0, true);
+    this.emit({ type: 'shrineHit', kind: e.kind, damage: dmg });
     if (this.shrineHp <= 0) {
       this.phase = 'lost';
       this.loseT = 0;
@@ -444,9 +475,10 @@ export class Game implements BattleContext {
           this.dawnT = 0;
           this.emit({ type: 'dawn' });
         } else {
-          this.bamboo += GAME.waveBonus;
+          const bonus = GAME.waveBonus + this.blessings.bonusWaveBamboo;
+          this.bamboo += bonus;
           this.intermission = GAME.waveCountdown;
-          this.emit({ type: 'waveClear', bonus: GAME.waveBonus });
+          this.emit({ type: 'waveClear', bonus });
           this.harvestFarms();
         }
       } else if (this.intermission !== null) {

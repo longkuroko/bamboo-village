@@ -136,7 +136,7 @@ describe('validateV2 như cổng vào của server (T7)', () => {
   const bad: [string, unknown][] = [
     ['mảng sao sai độ dài', { version: 2, stars: { easy: [1, 2] } }],
     ['số ngoài miền', { version: 2, stars: { normal: [4, 0, 0, 0] } }],
-    ['unlocked ngoài miền', { version: 2, unlocked: 9 }],
+    ['unlocked ngoài miền', { version: 2, unlocked: LEVEL_COUNT + 1 }],
     ['kiểu sai', { version: 2, muted: 'yes' }],
     ['không phải object', 'abc'],
     ['sai version', { version: 3 }],

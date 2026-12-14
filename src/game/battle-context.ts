@@ -1,3 +1,4 @@
+import type { BlessingModifiers } from '../data/blessings';
 import type { DifficultyDef } from '../data/difficulty';
 import type { LevelDef } from '../data/levels';
 import type { Fx } from './fx';
@@ -27,6 +28,8 @@ export interface BattleContext {
   readonly phase: Phase;
   readonly waveIndex: number;
   readonly hasEconomy: boolean;
+  readonly blessings: BlessingModifiers;
+  readonly rainActive: number;
   bamboo: number;
   rice: number;
   allocId(): number;

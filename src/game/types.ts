@@ -22,6 +22,8 @@ export interface Structure {
   hitT: number;
   /** buff trống đang nhận (0 nếu không) */
   drumBuff: number;
+  /** thời gian bị bùn lấp ngưng bắn (giây — Cá Trê Tinh Pha 2) */
+  disabledT?: number;
   bornT: number;
   beatT: number;
 }
@@ -147,7 +149,9 @@ export type GameEvent =
   | { type: 'wallsChanged' }
   | { type: 'harvest'; rice: number }
   | { type: 'repair'; heal: number }
-  | { type: 'militiaHit' };
+  | { type: 'militiaHit' }
+  | { type: 'rain' }
+  | { type: 'mudTower'; x: number; y: number };
 
 export interface PlaceCheck {
   ok: boolean;

@@ -51,4 +51,9 @@ export const ENEMY_INTROS: Record<EnemyCardKey, EnemyIntro> = {
     story: 'Tổ bị nổ tung trên núi, cả đàn bay vù vù xuống tìm kẻ trả thù.',
     tip: 'Bay nhanh qua bẫy — đặt Chòi cung nỏ cấp cao hoặc Trống đồng.',
   },
+  shrimp: {
+    name: 'Tôm binh',
+    story: 'Tôm sông khoác vỏ giáp lội ngược dòng, cắt ngang ao nước vào sân đình.',
+    tip: 'Lội tắt qua nước — đón đầu bằng Lưới đánh cá và Máy bắn đá.',
+  },
 };

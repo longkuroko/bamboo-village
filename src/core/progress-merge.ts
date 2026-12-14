@@ -7,8 +7,9 @@
  *  - Tuỳ chọn (độ khó, tắt tiếng, giảm hiệu ứng): chỉ đổi khi bên gửi nói "tuỳ chọn của tôi là mới nhất".
  *  - Sau khi gộp chạy lại luật nhất quán của validateV2 (màn có sao ⇒ màn kế đã mở).
  */
+import { BONUS_INCENSE_CAP, sanitizeBlessings } from '../data/blessings';
 import { DIFFICULTY_ORDER } from '../data/difficulty';
-import { SaveData, defaultSave, validateV2 } from './save';
+import { SaveData, defaultSave, totalIncenseEarned, validateV2 } from './save';
 
 /** Số lần thử tối đa chấp nhận (chặn số rác phình dữ liệu). */
 export const ATTEMPTS_CAP = 1_000_000;
@@ -70,6 +71,8 @@ export function mergeSaves(base: SaveData, incoming: SaveData, opts: MergeOption
   out.hintsSeen = orFlags(base.hintsSeen, incoming.hintsSeen);
   out.enemyCardsSeen = orFlags(base.enemyCardsSeen, incoming.enemyCardsSeen);
   out.easySuggested = orArr(base.easySuggested, incoming.easySuggested);
+  out.bonusIncense = Math.min(BONUS_INCENSE_CAP, Math.max(base.bonusIncense, incoming.bonusIncense));
+  out.blessings = sanitizeBlessings([...base.blessings, ...incoming.blessings], totalIncenseEarned(out));
 
   const pref = opts.settingsFromIncoming ? incoming : base;
   const other = opts.settingsFromIncoming ? base : incoming;

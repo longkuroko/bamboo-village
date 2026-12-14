@@ -3,12 +3,15 @@
  * v2 = 4 màn × 3 độ khó. Chuyển một chiều v1 → v2, không xoá key v1 (để quay lui được).
  * Không phụ thuộc DOM: kho lưu được truyền vào (localStorage trên trình duyệt, kho giả trong Vitest).
  */
+import {
+  BLESSING_BY_ID, BONUS_INCENSE_CAP, BlessingId, isBlessingId, sanitizeBlessings, spentIncense,
+} from '../data/blessings';
 import { DIFFICULTY_ORDER, Difficulty, isDifficulty } from '../data/difficulty';
 import type { ReducedSetting } from '../game/effects';
 
 export const SAVE_KEY = 'thu-thanh-lang-tre:save:v2';
 export const SAVE_KEY_V1 = 'thu-thanh-lang-tre:save:v1';
-export const LEVEL_COUNT = 8;
+export const LEVEL_COUNT = 12;
 const MIN_V2_LEVEL_COUNT = 4;
 const V1_LEVEL_COUNT = 3;
 
@@ -17,12 +20,13 @@ export const STORY_KEYS = [
   'intro', 'painting3',
   'level1', 'level2', 'level3', 'level4', 'ending',
   'level5', 'level6', 'level7', 'level8', 'ending2',
+  'level9', 'level10', 'level11', 'level12', 'ending3',
 ] as const;
 export type StoryKey = (typeof STORY_KEYS)[number];
-export const HINT_KEYS = ['trau', 'boss'] as const;
+export const HINT_KEYS = ['trau', 'boss', 'rain'] as const;
 export type HintKey = (typeof HINT_KEYS)[number];
 /** Loại quái có thẻ giới thiệu lần đầu (V1-ENM-04); boss có giới thiệu riêng. */
-export const ENEMY_CARD_KEYS = ['rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'bear', 'wasp'] as const;
+export const ENEMY_CARD_KEYS = ['rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'bear', 'wasp', 'shrimp'] as const;
 export type EnemyCardKey = (typeof ENEMY_CARD_KEYS)[number];
 export const isEnemyCardKey = (k: string): k is EnemyCardKey => (ENEMY_CARD_KEYS as readonly string[]).includes(k);
 
@@ -50,6 +54,10 @@ export interface SaveData {
   attempts: PerDifficulty<number[]>;
   /** đã gợi ý "Chơi ở Dễ" ở màn nào [màn-1] (V1-GPL-06): mỗi màn chỉ một lần */
   easySuggested: boolean[];
+  /** Hương khói thưởng thêm khi chơi lại màn đã thắng (ngoài phần 1 sao = 1 Hương khói) */
+  bonusIncense: number;
+  /** Các nút đã mở trên Cây Phúc Làng (đổi điểm miễn phí 100%) */
+  blessings: BlessingId[];
 }
 
 export interface SaveDataV1 {
@@ -85,7 +93,23 @@ export function defaultSave(): SaveData {
     enemyCardsSeen: flags(ENEMY_CARD_KEYS),
     attempts: perDiff(zeros),
     easySuggested: new Array<boolean>(LEVEL_COUNT).fill(false),
+    bonusIncense: 0,
+    blessings: [],
   };
+}
+
+/** Tổng Hương khói đã tích luỹ = tổng sao mọi độ khó + Hương khói thưởng chơi lại. */
+export function totalIncenseEarned(save: Pick<SaveData, 'stars' | 'bonusIncense'>): number {
+  let starsSum = 0;
+  for (const k of DIFFICULTY_ORDER) {
+    for (const s of save.stars[k]) starsSum += s;
+  }
+  return starsSum + save.bonusIncense;
+}
+
+/** Hương khói còn dư để nâng Cây Phúc Làng. */
+export function availableIncense(save: Pick<SaveData, 'stars' | 'bonusIncense' | 'blessings'>): number {
+  return Math.max(0, totalIncenseEarned(save) - spentIncense(save.blessings));
 }
 
 function isInt(v: unknown, min: number, max: number): v is number {
@@ -182,6 +206,14 @@ export function validateV2(raw: unknown): SaveData | null {
       (v as boolean[]).forEach((val, i) => { out[i] = val; });
       d.easySuggested = out;
     }
+    if (raw.bonusIncense !== undefined) {
+      if (!isInt(raw.bonusIncense, 0, Number.MAX_SAFE_INTEGER)) throw new Invalid();
+      d.bonusIncense = Math.min(BONUS_INCENSE_CAP, raw.bonusIncense);
+    }
+    if (raw.blessings !== undefined) {
+      if (!Array.isArray(raw.blessings) || !raw.blessings.every(isBlessingId)) throw new Invalid();
+      d.blessings = sanitizeBlessings(raw.blessings, totalIncenseEarned(d));
+    }
   } catch (e) {
     if (e instanceof Invalid) return null;
     throw e;
@@ -222,6 +254,8 @@ export interface WinResult {
   unlockedLevel: number | null;
   /** vừa mở Ác mộng */
   unlockedNightmare: boolean;
+  /** Hương khói vừa nhận được từ trận thắng này */
+  incenseGained: number;
 }
 
 export class SaveStore {
@@ -285,8 +319,15 @@ export class SaveStore {
   recordWin(level: number, d: Difficulty, stars: number): WinResult {
     const s = this.data;
     const arr = s.stars[d];
-    arr[level - 1] = Math.max(arr[level - 1], stars);
-    const res: WinResult = { unlockedLevel: null, unlockedNightmare: false };
+    const prev = arr[level - 1] ?? 0;
+    arr[level - 1] = Math.max(prev, stars);
+    let incenseGained = Math.max(0, arr[level - 1] - prev);
+    // Chơi lại màn đã có sao đủ (hoặc không vượt kỷ lục sao cũ) vẫn thưởng +1 Hương khói khích lệ chơi lại
+    if (incenseGained === 0 && stars > 0 && s.bonusIncense < BONUS_INCENSE_CAP) {
+      s.bonusIncense++;
+      incenseGained = 1;
+    }
+    const res: WinResult = { unlockedLevel: null, unlockedNightmare: false, incenseGained };
     if (level < LEVEL_COUNT && s.unlocked < level + 1) {
       s.unlocked = level + 1;
       res.unlockedLevel = level + 1;
@@ -297,6 +338,40 @@ export class SaveStore {
     }
     this.persist();
     return res;
+  }
+
+  /** Kiểm tra có mở được nút Cây Phúc Làng không. */
+  canUnlockBlessing(id: BlessingId): { ok: boolean; reason?: string } {
+    const node = BLESSING_BY_ID[id];
+    if (!node) return { ok: false, reason: 'Không tồn tại nút phúc lành' };
+    if (this.data.blessings.includes(id)) return { ok: false, reason: 'Đã mở phúc lành này' };
+    if (node.requires && !this.data.blessings.includes(node.requires)) {
+      return { ok: false, reason: `Cần mở "${BLESSING_BY_ID[node.requires].name}" trước` };
+    }
+    if (availableIncense(this.data) < node.cost) {
+      return { ok: false, reason: `Cần ${node.cost} Hương khói` };
+    }
+    return { ok: true };
+  }
+
+  /** Mở 1 nút trên Cây Phúc Làng bằng Hương khói. */
+  unlockBlessing(id: BlessingId): boolean {
+    if (!this.canUnlockBlessing(id).ok) return false;
+    this.data.blessings = sanitizeBlessings([...this.data.blessings, id], totalIncenseEarned(this.data));
+    this.persist();
+    return true;
+  }
+
+  /** Đổi điểm miễn phí 100%: hoàn trả toàn bộ Hương khói đã cộng trên Cây Phúc Làng. */
+  resetBlessings(): void {
+    if (!this.data.blessings.length) return;
+    this.data.blessings = [];
+    this.persist();
+  }
+
+  debugAddIncense(n: number): void {
+    this.data.bonusIncense = Math.max(0, Math.min(BONUS_INCENSE_CAP, this.data.bonusIncense + n));
+    this.persist();
   }
 
   /** Đếm một lần bắt đầu màn; trả về số lần (1-based). */

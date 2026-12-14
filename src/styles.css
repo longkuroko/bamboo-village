@@ -2731,3 +2731,229 @@ img {
     font-size: 11.5px;
   }
 }
+
+/* ───────────── Vùng 3: Mưa rào & Cây Phúc Làng ───────────── */
+.rain-btn.active {
+  background: #2f5d7c;
+  color: var(--paper);
+  box-shadow: 0 0 0 3px rgba(143, 212, 244, 0.55);
+}
+
+.levels-head-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.blessing-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.blessing-entry-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.blessing-btn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  font: 800 12.5px/1 var(--font-ui);
+  color: var(--paper);
+  background: var(--red);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+}
+
+.blessing-modal {
+  width: min(980px, 95vw);
+  max-height: min(88vh, 720px);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+.blessing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed rgba(42, 31, 23, 0.25);
+}
+.blessing-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.blessing-head-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+.blessing-title {
+  margin: 0;
+  font-size: 24px;
+}
+.blessing-lore {
+  margin: 2px 0 0;
+  font: 400 13px/1.35 var(--font-ui);
+  color: var(--ink-soft);
+}
+.blessing-budget-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.blessing-budget-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  background: rgba(227, 167, 47, 0.2);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+}
+.blessing-budget-pill img {
+  width: 22px;
+  height: 22px;
+}
+.blessing-budget-val {
+  font: 800 15px var(--font-ui);
+  color: var(--ink);
+}
+.blessing-budget-sub {
+  font: 600 12px var(--font-ui);
+  color: var(--ink-soft);
+}
+
+.blessing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+@media (max-width: 780px) {
+  .blessing-grid {
+    grid-template-columns: 1fr;
+  }
+  .blessing-budget-sub {
+    display: none;
+  }
+}
+.blessing-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  background: rgba(255, 248, 234, 0.55);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+.blessing-branch-head {
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--branch-accent, var(--ink));
+}
+.blessing-branch-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 400 17px/1.2 var(--font-title);
+  color: var(--ink);
+}
+.blessing-branch-count {
+  padding: 1px 7px;
+  font: 800 12px/1.4 var(--font-ui);
+  color: var(--paper);
+  background: var(--branch-accent, var(--ink));
+  border-radius: 999px;
+}
+.blessing-branch-patron {
+  margin-top: 2px;
+  font: 600 12px/1.3 var(--font-ui);
+  color: var(--ink-soft);
+}
+.blessing-node-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.blessing-node {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.blessing-node.is-ready:hover {
+  transform: translateY(-1px);
+  background: #fff8e6;
+}
+.blessing-node.is-unlocked {
+  background: #e7f2d6;
+  border-color: #3e6426;
+}
+.blessing-node.is-locked {
+  opacity: 0.58;
+  background: rgba(215, 200, 172, 0.5);
+}
+.blessing-node.is-poor {
+  opacity: 0.85;
+}
+.blessing-node-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.blessing-tier {
+  padding: 1px 6px;
+  font: 800 11px/1.4 var(--font-ui);
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.blessing-name {
+  flex: 1;
+  font: 800 13.5px/1.2 var(--font-ui);
+}
+.blessing-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 800 13px/1 var(--font-ui);
+  flex-shrink: 0;
+}
+.blessing-cost img {
+  width: 16px;
+  height: 16px;
+}
+.blessing-cost.poor {
+  color: var(--red);
+}
+.blessing-cost.done {
+  color: #2f611b;
+  font-size: 12px;
+}
+.blessing-desc {
+  font: 400 12.2px/1.35 var(--font-ui);
+  color: var(--ink-soft);
+}

@@ -1,6 +1,6 @@
 import { GAME } from '../data/config';
 import { PAL } from '../data/palette';
-import { BuildKind, SPIKE, TOWERS, isTowerKind } from '../data/towers';
+import { BuildKind, NET, SPIKE, TOWERS, isTowerKind } from '../data/towers';
 import { Enemy, Game, PlaceCheck, Structure } from './game';
 import { tx, ty } from './grid';
 import {
@@ -23,6 +23,9 @@ import {
   drawBossWaterSnake,
 } from './boss-sprites';
 import { drawBarracks, drawFarm, drawMilitiaUnit, drawRiceIcon } from './village-sprites';
+import {
+  drawBossCatfish, drawIncenseIcon, drawMudDisabledBadge, drawNetTrap, drawRainIcon, drawRainOverlay, drawShrimp,
+} from './river-sprites';
 import { drawBoss, drawSnake } from './serpent-sprites';
 import { EffectsProfile, NORMAL_EFFECTS } from './effects';
 import { borderAlpha, shakeOffset } from './screen-feedback';
@@ -191,6 +194,7 @@ export class Renderer {
       const cy = s.y * T + T / 2;
       if (s.kind === 'spike') drawSpike(ctx, cx, cy, s.durability, SPIKE.durability, s.hitT);
       else if (s.kind === 'pit') drawPit(ctx, cx, cy, s.id);
+      else if (s.kind === 'net') drawNetTrap(ctx, cx, cy, s.durability, NET.durability, s.hitT);
     }
 
     // Cửa rừng
@@ -205,7 +209,7 @@ export class Renderer {
     const list: D[] = [];
     const inWall = venomsInWalls(game);
     for (const s of game.structures) {
-      if (s.kind === 'spike' || s.kind === 'pit') continue;
+      if (s.kind === 'spike' || s.kind === 'pit' || s.kind === 'net') continue;
       const hidden = inWall.get(s);
       list.push({
         y: s.y * T + T * 0.8,
@@ -244,6 +248,7 @@ export class Renderer {
 
     this.drawProjectiles(game);
     this.drawParticles(game);
+    if (game.rainActive > 0) drawRainOverlay(ctx, W, H, rt, game.rainActive, fx.reduced);
     drawAmbientLayer(ctx, ambient, 'high');
     this.drawLighting(game, rt);
     if (this.rimOn) {
@@ -317,6 +322,7 @@ export class Renderer {
       default: break;
     }
     if (isTowerKind(s.kind) && s.level === 3) this.drawTier3Crest(ctx, cx, cy - 28);
+    if (isTowerKind(s.kind) && (s.disabledT ?? 0) > 0) drawMudDisabledBadge(ctx, cx, cy, t);
     ctx.restore();
   }
 
@@ -380,7 +386,9 @@ export class Renderer {
         c.scale(sc, sc);
         c.translate(-x, -y);
       }
-      if (e.kind === 'boss' || e.kind === 'boss-water-snake') drawWaterRipple(c, x, y, t);
+      if (e.kind === 'boss' || e.kind === 'boss-water-snake' || e.kind === 'boss-catfish' || e.kind === 'shrimp') {
+        drawWaterRipple(c, x, y, t);
+      }
       const bob = Math.abs(Math.sin(e.walk * 2)) * 1.5;
       switch (e.kind) {
         case 'rat': drawRat(c, x, y - bob, e.angle, e.walk, flash); break;
@@ -389,7 +397,9 @@ export class Renderer {
         case 'boar': drawBoar(c, x, y - bob * 0.6, e.angle, e.walk, flash, e.charging, e.stumbleT > 0); break;
         case 'bear': drawBear(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
         case 'wasp': drawWasp(c, x, y, e.angle, t + e.id, flash); break;
+        case 'shrimp': drawShrimp(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
         case 'boss-tiger': drawBossTiger(c, x, y - bob * 0.7, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-catfish': drawBossCatfish(c, x, y - bob * 0.4, e.angle, e.walk, flash, e.bossPhase >= 2); break;
         case 'boss-rat-king': drawBossRatKing(c, x, y - bob, e.angle, e.walk, flash); break;
         case 'boss-water-snake': drawBossWaterSnake(c, e.trail, T, t + e.id, flash); break;
         case 'boss-rock-lizard': drawBossRockLizard(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
@@ -1020,6 +1030,7 @@ export class Renderer {
     };
     if (kind === 'spike') drawSpike(ctx, cx, cy, SPIKE.durability, SPIKE.durability, 9);
     else if (kind === 'pit') drawPit(ctx, cx, cy, 3);
+    else if (kind === 'net') drawNetTrap(ctx, cx, cy, NET.durability, NET.durability, 9);
     else this.drawStructure(ghost, rt);
     ctx.restore();
     ctx.beginPath();
@@ -1140,7 +1151,10 @@ function easeOutBack(k: number): number {
 }
 
 /** Vẽ biểu tượng một mục xây dựng / quái ra canvas nhỏ (dùng cho UI HTML). */
-export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo' | 'rice' | 'mo', size = 64): HTMLCanvasElement {
+export function renderIcon(
+  kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo' | 'rice' | 'mo' | 'rain' | 'incense',
+  size = 64,
+): HTMLCanvasElement {
   const c = document.createElement('canvas');
   const dpr = 2;
   c.width = c.height = size * dpr;
@@ -1157,6 +1171,7 @@ export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo'
     case 'barracks': ctx.translate(0, 8); ctx.scale(0.88, 0.88); ctx.translate(4, 0); drawBarracks(ctx, cx, cy, 1, 0); break;
     case 'spike': ctx.translate(0, 6); drawSpike(ctx, cx, cy, SPIKE.durability, SPIKE.durability, 9); break;
     case 'pit': drawPit(ctx, cx, cy, 3); break;
+    case 'net': ctx.translate(0, 2); drawNetTrap(ctx, cx, cy, NET.durability, NET.durability, 9); break;
     case 'wall': ctx.translate(0, 12); ctx.scale(0.85, 0.85); ctx.translate(5, 0); drawBambooClump(ctx, cx, cy, 0, 11, {}); break;
     case 'rat': drawRat(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'tiger': ctx.scale(0.72, 0.72); ctx.translate(14, 12); drawTiger(ctx, cx - 4, cy, 0, 0, 0); break;
@@ -1164,7 +1179,9 @@ export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo'
     case 'boar': ctx.scale(0.82, 0.82); ctx.translate(7, 7); drawBoar(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'bear': ctx.scale(0.75, 0.75); ctx.translate(10, 10); drawBear(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'wasp': ctx.translate(0, 14); drawWasp(ctx, cx, cy, 0, 0, 0); break;
+    case 'shrimp': ctx.scale(0.88, 0.88); ctx.translate(4, 5); drawShrimp(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'boss-tiger': ctx.scale(0.54, 0.54); ctx.translate(27, 26); drawBossTiger(ctx, cx - 4, cy, 0, 0, 0); break;
+    case 'boss-catfish': ctx.scale(0.56, 0.56); ctx.translate(25, 25); drawBossCatfish(ctx, cx, cy, 0, 0, 0, false); break;
     case 'boss-rat-king': ctx.scale(0.74, 0.74); ctx.translate(10, 10); drawBossRatKing(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'boss-rock-lizard': ctx.scale(0.62, 0.62); ctx.translate(18, 18); drawBossRockLizard(ctx, cx, cy, 0, 0, 0); break;
     case 'boss-wasp-scout': ctx.scale(0.76, 0.76); ctx.translate(10, 18); drawBossWaspScout(ctx, cx, cy, 0, 0, 0); break;
@@ -1243,6 +1260,8 @@ export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo'
     }
     case 'rice': drawRiceIcon(ctx); break;
     case 'mo': drawMo(ctx); break;
+    case 'rain': drawRainIcon(ctx); break;
+    case 'incense': drawIncenseIcon(ctx); break;
   }
   return c;
 }

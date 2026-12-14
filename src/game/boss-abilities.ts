@@ -1,9 +1,10 @@
 import { GAME } from '../data/config';
 import { BOSS_PHASE2, BossAbility, BossPhaseDef } from '../data/enemies';
+import { isTowerKind } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import type { EnemyFactory } from './enemy-factory';
 import { idx, inBounds, isWalkable, tx, ty } from './grid';
-import type { Enemy, MilitiaUnit } from './types';
+import type { Enemy, MilitiaUnit, Structure } from './types';
 
 /** Lấy cấu hình pha hiện tại của boss (nếu đã qua pha 1). */
 export function activeBossPhaseDef(e: Enemy): BossPhaseDef | null {
@@ -74,6 +75,7 @@ export function initBossAbilityCds(e: Enemy): number[] {
       case 'spawnBrood': return ab.intervalSec;
       case 'leapWall': return ab.cooldownSec * 0.45;
       case 'stunMilitia': return ab.cooldownSec * 0.5;
+      case 'mudDisableTower': return ab.cooldownSec * 0.4;
       default: return 0;
     }
   });
@@ -89,7 +91,7 @@ export function onBossPhaseAdvanced(e: Enemy): void {
       const cap = ab.intervalSec * cdMul;
       e.abilityCds[i] = Math.min(e.abilityCds[i] ?? cap, cap);
       e.broodT = Math.min(e.broodT, cap);
-    } else if (ab.type === 'leapWall' || ab.type === 'stunMilitia') {
+    } else if (ab.type === 'leapWall' || ab.type === 'stunMilitia' || ab.type === 'mudDisableTower') {
       const cap = ab.cooldownSec * cdMul;
       e.abilityCds[i] = Math.min(e.abilityCds[i] ?? cap, cap);
     }
@@ -156,6 +158,31 @@ function tryStunMilitia(ctx: BattleContext, militia: readonly MilitiaUnit[], e: 
   return false;
 }
 
+/** Quẫy bùn (Cá Trê Tinh Pha 2): phủ bùn tạm tắt 1 tháp tấn công gần nhất trong bán kính. */
+function tryMudDisableTower(ctx: BattleContext, e: Enemy, radius: number, disableSec: number): boolean {
+  const r2 = radius * radius;
+  let best: Structure | null = null;
+  let bestD2 = Infinity;
+  for (const s of ctx.structures) {
+    if (!isTowerKind(s.kind) || s.kind === 'drum' || s.kind === 'farm') continue;
+    if ((s.disabledT ?? 0) > 0.2) continue;
+    const dx = s.x + 0.5 - e.x;
+    const dy = s.y + 0.5 - e.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= r2 && d2 < bestD2) {
+      bestD2 = d2;
+      best = s;
+    }
+  }
+  if (!best) return false;
+  best.disabledT = Math.max(best.disabledT ?? 0, disableSec);
+  ctx.fx.ring(e.x, e.y, 0.25, 1.4, 0.4, 'rgba(92,70,46,0.85)', 4);
+  ctx.fx.dust(best.x + 0.5, best.y + 0.4, 10, '#6B5238', 0.55);
+  ctx.fx.text(best.x + 0.5, best.y + 0.05, 'Bùn lấp!', '#E0B884', 15, 0.9, true);
+  ctx.emit({ type: 'mudTower', x: best.x, y: best.y });
+  return true;
+}
+
 /** Cập nhật toàn bộ kỹ năng định kỳ của boss trong khung hình dt. */
 export function tickBossAbilities(
   ctx: BattleContext,
@@ -202,6 +229,13 @@ export function tickBossAbilities(
       const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
       e.abilityCds[i] = cur;
       if (cur <= 0 && tryStunMilitia(ctx, militia, e, ab.radius, ab.stunSec)) {
+        e.abilityCds[i] = ab.cooldownSec * cdMul;
+      }
+    } else if (ab.type === 'mudDisableTower') {
+      if (ab.minPhase && e.bossPhase < ab.minPhase) continue;
+      const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
+      e.abilityCds[i] = cur;
+      if (cur <= 0 && tryMudDisableTower(ctx, e, ab.radius, ab.disableSec)) {
         e.abilityCds[i] = ab.cooldownSec * cdMul;
       }
     }

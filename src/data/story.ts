@@ -13,13 +13,16 @@ export const NAMES = {
   sen: 'Bé Sen',
   mong: 'Mộng',
   thach: 'Bác Thạch',
+  nhan: 'Bà Nhàn',
+  baLoc: 'Bá Lộc',
   diep: 'Cô Điệp',
   vung2: 'Núi rừng',
   vung3: 'Sông nước',
+  vung4: 'Đình làng cổ',
 } as const;
 
 export type NameKey = keyof typeof NAMES;
-export type SpeakerId = 'moc' | 'cuTu' | 'sen' | 'thach';
+export type SpeakerId = 'moc' | 'cuTu' | 'sen' | 'thach' | 'nhan';
 
 export interface DialogueLine {
   speaker: SpeakerId;
@@ -119,6 +122,22 @@ export const LEVEL_DIALOGUES: Record<number, DialogueLine[]> = {
     { speaker: 'thach', text: 'Cọp Ba Móng giữ cửa hang nổ đá rồi! Tiếng gầm của nó làm bầy thú hoảng loạn ùa ra theo.' },
     { speaker: 'moc', text: 'Trống hội nổi lên, dốc hết sức giữ đình — ta mở lối tới đầu nguồn!' },
   ],
+  9: [
+    { speaker: 'nhan', text: 'Xuống tới bãi bồi {vung3} rồi {moc} ơi! Đám tôm binh lội tắt qua vũng nước đấy, chớ có chủ quan.' },
+    { speaker: 'nhan', text: 'Giăng Lưới đánh cá trên lối về đình, hễ mây kéo thì gọi Mưa rào dập cánh ong và giữ chân chúng!' },
+  ],
+  10: [
+    { speaker: 'moc', text: 'Bến đò của {nhan} có hai cầu gỗ qua sông, mà nước sông cứ sủi bọt đục ngầu!' },
+    { speaker: 'nhan', text: 'Dưới đáy sông bị chấn động nên thuỷ tộc trồi cả lên bờ. Dựng luỹ tre ở đầu cầu mà kìm chúng lại!' },
+  ],
+  11: [
+    { speaker: 'sen', text: 'Bãi sậy rậm rì thế này, tôm binh cứ rẽ nước băng qua đầm nhanh lắm anh {moc} ơi!' },
+    { speaker: 'nhan', text: 'Đặt Lưới đánh cá ngay cửa đầm rồi cho Pháo đá hộc giã xuống — một mẻ lưới bắt cả đàn!' },
+  ],
+  12: [
+    { speaker: 'nhan', text: 'Tới Cửa vực rồi! Cá Trê Tinh trăm tuổi giữ vực bị tiếng nổ làm điếc đặc, nó đang quẫy tung cả bờ sông!' },
+    { speaker: 'moc', text: 'Da nó trơn trượt tên bắn khó xuyên — ta dồn Pháo đá hộc và Lò ba ống bễ giữ vững sân đình!' },
+  ],
 };
 
 /** Thoại kết vùng sau khi thắng Màn 4 lần đầu (hiện trước Tranh 2). */
@@ -147,6 +166,18 @@ export const ENDING_CONTINUE_R2 = {
   body: 'Khe núi đã mở, Cọp Ba Móng rút lui. Chặng kế tiếp sẽ đưa {moc}, {sen} và {thach} xuôi về miền {vung3}.',
 } as const;
 
+/** Thoại kết Vùng 3 sau khi thắng Màn 12 lần đầu. */
+export const ENDING_DIALOGUE_R3: DialogueLine[] = [
+  { speaker: 'nhan', text: 'Cá Trê Tinh lặn xuống rồi… Nhìn kìa {moc}, đáy Vực Ngân bị ai nổ toang, bệ đá giữ Ngọc Vực trống rỗng!' },
+  { speaker: 'moc', text: 'Mảnh bao tải thêu chữ "{baLoc}" còn vướng ở vách đá! Nước sông đang dâng ngược về {vung4} rồi — mau quay về cứu làng!' },
+];
+
+export const ENDING_CONTINUE_R3 = {
+  seal: 'Hết Vùng 3 · Sông nước',
+  title: 'Còn tiếp: {vung4}',
+  body: 'Sự thật đã rõ: phú hộ {baLoc} nổ Vực Ngân đánh cắp Ngọc Vực. Nước lũ bắt đầu dâng ngược về gò {vung4}.',
+} as const;
+
 /** Thoại ngắn trong trận (V1-STORY-06, V1-SKL-08): tự tắt, không tạm dừng game. */
 export const BATTLE_CALLOUTS = {
   trauIntro: {
@@ -163,6 +194,16 @@ export const BATTLE_CALLOUTS = {
     speaker: 'thach' as SpeakerId,
     text: 'Cọp Ba Móng nổi điên rồi {moc}! Nó vồ luỹ đơn và gầm choáng dân quân!',
     durationSec: 3.5,
+  },
+  rainIntro: {
+    speaker: 'nhan' as SpeakerId,
+    text: 'Bấm Mưa rào (phím R) khi đông quái — mưa làm chậm quái đất và quét sạch ong, ma trơi trên trời!',
+    durationSec: 6,
+  },
+  bossCatfishPhase2: {
+    speaker: 'nhan' as SpeakerId,
+    text: 'Coi chừng {moc}! Cá Trê Tinh quẫy bùn lấp tháp quanh nó đấy!',
+    durationSec: 3.8,
   },
   bossGenericPhase2: {
     speaker: 'cuTu' as SpeakerId,

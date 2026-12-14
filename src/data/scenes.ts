@@ -5,6 +5,7 @@
  */
 
 import { MOUNTAIN_SCENES } from './scenes-mountain';
+import { RIVER_SCENES } from './scenes-river';
 
 /** Loại vật trang trí mới (mỗi loại một hàm vẽ trong `src/game/scenery/`). */
 export type DecorKind =
@@ -174,6 +175,7 @@ export const SCENES: SceneDef[] = [
     ],
   },
   ...MOUNTAIN_SCENES,
+  ...RIVER_SCENES,
 ];
 
 export function sceneFor(levelId: number): SceneDef | undefined {

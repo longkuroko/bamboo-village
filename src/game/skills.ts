@@ -1,9 +1,9 @@
-import { GAME, SKILL_MO, SKILL_TRAU } from '../data/config';
+import { GAME, SKILL_MO, SKILL_RAIN, SKILL_TRAU } from '../data/config';
 import { isUnstoppableBoss } from '../data/enemies';
 import type { BattleContext } from './battle-context';
 import { pushBack } from './knockback';
 
-/** Kỹ năng chủ động của người chơi: Gõ mõ báo động và Gọi trâu (V1-SKL). Giữ trạng thái hồi chiêu. */
+/** Kỹ năng chủ động của người chơi: Gõ mõ báo động, Gọi trâu và Mưa rào. Giữ trạng thái hồi chiêu. */
 export class SkillSystem {
   moActive = 0;
   moCd = 0;
@@ -12,11 +12,31 @@ export class SkillSystem {
   trauCd = 0;
   /** số quái đã bị trâu húc trong trận (số liệu màn kết trận) */
   trauHits = 0;
+  /** thời lượng Mưa rào còn lại (giây); > 0 = trời đang mưa */
+  rainActive = 0;
+  /** hồi chiêu Mưa rào còn lại (giây); 0 = sẵn sàng */
+  rainCd = 0;
 
   constructor(private readonly ctx: BattleContext) {}
 
   get hasTrau(): boolean {
     return !!this.ctx.level.skills?.trau;
+  }
+
+  get hasRain(): boolean {
+    return !!this.ctx.level.skills?.rain;
+  }
+
+  get moCooldownMax(): number {
+    return SKILL_MO.cooldownSec * this.ctx.blessings.skillCooldownMul;
+  }
+
+  get trauCooldownMax(): number {
+    return SKILL_TRAU.cooldownSec * this.ctx.blessings.skillCooldownMul;
+  }
+
+  get rainCooldownMax(): number {
+    return SKILL_RAIN.cooldownSec * this.ctx.blessings.skillCooldownMul;
   }
 
   canUseMo(): boolean {
@@ -26,8 +46,8 @@ export class SkillSystem {
   useMo(): boolean {
     if (!this.canUseMo()) return false;
     const { ctx } = this;
-    this.moActive = SKILL_MO.durationSec;
-    this.moCd = SKILL_MO.cooldownSec;
+    this.moActive = SKILL_MO.durationSec + ctx.blessings.bonusMoDurationSec;
+    this.moCd = this.moCooldownMax;
     this.moT = 0;
     const c = ctx.grid.shrineCenter;
     ctx.fx.ring(c.x, c.y, 0.5, 9, 1.4, 'rgba(227,167,47,0.9)', 5);
@@ -67,7 +87,7 @@ export class SkillSystem {
       const cap = e.def.boss?.pushCapTiles ?? SKILL_TRAU.pushTiles;
       pushBack(ctx, e, cap);
     }
-    this.trauCd = SKILL_TRAU.cooldownSec;
+    this.trauCd = this.trauCooldownMax;
     this.trauHits += hits;
     const sc = ctx.grid.shrineCenter;
     const dir = Math.atan2(cy - sc.y, cx - sc.x);
@@ -78,11 +98,44 @@ export class SkillSystem {
     return true;
   }
 
-  /** Giảm hồi chiêu/thời lượng theo thời gian (gọi một lần mỗi bước, sau khi tháp đã đọc `moActive`). */
+  canUseRain(): boolean {
+    return this.hasRain && this.ctx.phase === 'night' && this.rainCd <= 0;
+  }
+
+  /**
+   * Mưa rào toàn bản đồ (v1.5 Sông nước — PRD §3.2):
+   *  - Kéo dài 7s: làm chậm 40% mọi quái đất, dập hiệu ứng Bỏng, và gây sát thương liên tục lên quái bay (Ma trơi, Ong).
+   */
+  useRain(): boolean {
+    if (!this.canUseRain()) return false;
+    const { ctx } = this;
+    this.rainActive = SKILL_RAIN.durationSec;
+    this.rainCd = this.rainCooldownMax;
+    for (const e of ctx.enemies) {
+      if (!e.dead && e.burnT > 0) e.burnT = 0;
+    }
+    const c = ctx.grid.shrineCenter;
+    ctx.fx.ring(c.x, c.y, 0.6, 11, 1.1, 'rgba(92,168,214,0.85)', 4);
+    ctx.emit({ type: 'rain' });
+    return true;
+  }
+
+  /** Giảm hồi chiêu/thời lượng theo thời gian và áp sát thương mưa lên quái bay. */
   tick(dt: number): void {
     if (this.moActive > 0) this.moActive = Math.max(0, this.moActive - dt);
     if (this.moCd > 0) this.moCd = Math.max(0, this.moCd - dt);
     if (this.trauCd > 0) this.trauCd = Math.max(0, this.trauCd - dt);
+    if (this.rainCd > 0) this.rainCd = Math.max(0, this.rainCd - dt);
+    if (this.rainActive > 0) {
+      this.rainActive = Math.max(0, this.rainActive - dt);
+      for (const e of this.ctx.enemies) {
+        if (e.dead) continue;
+        if (e.burnT > 0) e.burnT = 0;
+        if (e.def.flying) {
+          this.ctx.damage(e, SKILL_RAIN.airDps * dt, { ignoreArmor: true, silent: true });
+        }
+      }
+    }
   }
 
   /** Mốc thời gian từ lần Gõ mõ gần nhất (cho phần vẽ). */
@@ -93,5 +146,6 @@ export class SkillSystem {
   debugResetCooldowns(): void {
     this.moCd = 0;
     this.trauCd = 0;
+    this.rainCd = 0;
   }
 }

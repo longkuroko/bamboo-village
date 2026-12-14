@@ -27,4 +27,6 @@ export const LOSS_TIPS: Record<EnemyKind, string> = {
   'boss-iron-tiger': 'Cọp Rừng Chúa vồ qua luỹ đơn — dùng Gọi trâu và luỹ dày.',
   'boss-python': 'Mãng Xà luồn qua luỹ tre — rải tháp mạnh dọc toàn tuyến đường.',
   'boss-alpha-bear': 'Hắc Hùng tăng tốc cả bầy — kích Gõ mõ dồn sát thương sớm.',
+  shrimp: 'Tôm binh lội tắt qua vũng nước — rải Lưới đánh cá và tháp đón bờ.',
+  'boss-catfish': 'Cá Trê Tinh da trơn kháng tên và quẫy bùn tắt tháp — dùng Pháo đá hộc và Lò rèn.',
 };

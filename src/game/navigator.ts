@@ -15,10 +15,12 @@ const PATH_KINDS: readonly EnemyKind[] = ALL_ENEMY_KINDS;
 export class Navigator {
   /** số bước tới đình, bỏ qua luỹ — dùng xếp ưu tiên mục tiêu */
   readonly steps: Float64Array;
+  private readonly waterSteps: Float64Array;
   private readonly fields = new Map<EnemyKind, Float64Array>();
 
   constructor(private readonly ctx: BattleContext) {
-    this.steps = stepField(ctx.grid);
+    this.steps = stepField(ctx.grid, false);
+    this.waterSteps = stepField(ctx.grid, true);
     this.recomputeFields();
   }
 
@@ -103,7 +105,8 @@ export class Navigator {
 
   /** Quãng đường còn lại tới đình — nhỏ hơn = đã đi xa hơn (TB-14). */
   remaining(e: Enemy): number {
-    if (e.state !== 'move' || e.to === e.from) return this.steps[e.from];
-    return this.steps[e.to] + (1 - e.t);
+    const st = e.def.waterCost !== undefined ? this.waterSteps : this.steps;
+    if (e.state !== 'move' || e.to === e.from) return st[e.from];
+    return st[e.to] + (1 - e.t);
   }
 }

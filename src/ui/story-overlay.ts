@@ -56,6 +56,16 @@ export function portraitSvg(speaker: SpeakerId): string {
         <circle cx="27.5" cy="30.5" r="1.5" fill="#2A1F17"/><circle cx="36.5" cy="30.5" r="1.5" fill="#2A1F17"/>
         <path d="M28 36.5h8" stroke="#2A1F17" stroke-width="2" stroke-linecap="round"/>
       </svg>`;
+    case 'nhan':
+      return `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="30" fill="#F2E3C6" stroke="#B33A2B" stroke-width="4"/>
+        <path d="M15 58c3-11 9-15 17-15s14 4 17 15" fill="#2B5470" stroke="#2A1F17" stroke-width="2.4"/>
+        <circle cx="32" cy="30.5" r="11" fill="#ECC9A2" stroke="#2A1F17" stroke-width="2.4"/>
+        <path d="M18 27c2-9 8-13 14-13s12 4 14 13L32 21z" fill="#1F3648" stroke="#2A1F17" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M25 29c1.6-1 3.4-1 5 0M34 29c1.6-1 3.4-1 5 0" stroke="#2A1F17" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+        <circle cx="27.5" cy="31.5" r="1.4" fill="#2A1F17"/><circle cx="36.5" cy="31.5" r="1.4" fill="#2A1F17"/>
+        <path d="M28 36c2.2 1.5 5.8 1.5 8 0" stroke="#2A1F17" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      </svg>`;
   }
 }
 

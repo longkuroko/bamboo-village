@@ -2,8 +2,9 @@ import { ENEMIES, EnemyKind } from './enemies';
 import { FEATURES } from './features';
 import { AssignedBossSlot, buildCampaignBossPlan } from '../game/boss-scheduler';
 import { MOUNTAIN_LEVELS } from './levels-mountain';
+import { RIVER_LEVELS } from './levels-river';
 
-export type RegionId = 1 | 2;
+export type RegionId = 1 | 2 | 3;
 
 export interface RegionMeta {
   id: RegionId;
@@ -15,6 +16,7 @@ export interface RegionMeta {
 export const REGIONS: readonly RegionMeta[] = [
   { id: 1, name: 'Vùng 1 · Đồng bằng', shortName: 'Đồng bằng', rangeLabel: 'Màn 1–4' },
   { id: 2, name: 'Vùng 2 · Núi rừng', shortName: 'Núi rừng', rangeLabel: 'Màn 5–8' },
+  { id: 3, name: 'Vùng 3 · Sông nước', shortName: 'Sông nước', rangeLabel: 'Màn 9–12' },
 ];
 
 /**
@@ -55,8 +57,8 @@ export interface LevelDef {
   pinnedFinalBoss?: EnemyKind;
   /** Lịch các mốc Boss đã phân bổ đều cho màn (sinh bởi BossScheduler) */
   bossSlots?: AssignedBossSlot[];
-  /** kỹ năng có ở màn này ngoài Gõ mõ (V1-SKL-01: Gọi trâu ở Màn 3, 4) */
-  skills?: { trau?: boolean };
+  /** kỹ năng có ở màn này ngoài Gõ mõ (Gọi trâu từ Màn 3; Mưa rào từ Màn 9) */
+  skills?: { trau?: boolean; rain?: boolean };
   /** ô gợi ý cho hướng dẫn (chỉ Màn 1) */
   tutorial?: { towerTile: [number, number]; wallTile: [number, number] };
 }
@@ -216,7 +218,7 @@ const LOWLAND_LEVELS: LevelDef[] = [
   },
 ];
 
-const BASE_LEVELS: LevelDef[] = [...LOWLAND_LEVELS, ...MOUNTAIN_LEVELS];
+const BASE_LEVELS: LevelDef[] = [...LOWLAND_LEVELS, ...MOUNTAIN_LEVELS, ...RIVER_LEVELS];
 
 /**
  * Dựng danh sách màn theo cờ Rắn độc, Lợn lòi và lịch phân bổ Boss đều (V1-MAP-04, V1-SNK-05, V1-ENM-10).

@@ -6,7 +6,7 @@
 export type Sfx =
   | 'click' | 'build' | 'upgrade' | 'sell' | 'deny' | 'arrow' | 'launch' | 'boom' | 'forge' | 'hit'
   | 'kill' | 'shrine' | 'wave' | 'clear' | 'mo' | 'trau' | 'boss' | 'wallBreak' | 'trap' | 'win' | 'lose' | 'coin'
-  | 'harvest' | 'repair' | 'militiaHit';
+  | 'harvest' | 'repair' | 'militiaHit' | 'rain' | 'mud';
 
 // Ngũ cung (hò xự xang xê cống) quanh Rê
 const SCALE = [293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0];
@@ -242,6 +242,19 @@ export class Audio {
         if (this.ok(name, 0.09)) {
           this.noise(0.05, 0.16, 'bandpass', 1700, { q: 3 });
           this.tone(240, 0.05, 'triangle', 0.12, { slideTo: 140 });
+        }
+        break;
+      case 'rain':
+        if (this.ok(name, 0.5)) {
+          this.noise(1.1, 0.34, 'bandpass', 1900, { q: 0.8, slideTo: 1200 });
+          this.noise(0.85, 0.22, 'highpass', 2800, { delay: 0.15 });
+          [6, 4, 2].forEach((k, i) => this.tone(SCALE[k], 0.22, 'sine', 0.16, { delay: i * 0.09 }));
+        }
+        break;
+      case 'mud':
+        if (this.ok(name, 0.25)) {
+          this.noise(0.24, 0.35, 'lowpass', 520, { slideTo: 180 });
+          this.tone(135, 0.22, 'sine', 0.35, { slideTo: 65 });
         }
         break;
     }

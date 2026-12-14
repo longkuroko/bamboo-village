@@ -5,7 +5,7 @@ import { HttpAccountApi } from './core/account-api';
 import { AccountSession, createAccountSession } from './core/account-session';
 import { guestStorage } from './core/guest-storage';
 import { browserClock } from './core/progress-sync';
-import { SaveStore } from './core/save';
+import { SaveStore, availableIncense } from './core/save';
 import { SyncStateStore } from './core/sync-state';
 import { DIFFICULTY_ORDER, Difficulty } from './data/difficulty';
 import { FEATURES } from './data/features';
@@ -20,12 +20,14 @@ import { AccountMenuAction, accountChip, accountControlView, logoutNotice, maskE
 import { createDiffButton } from './ui/difficulty-ui';
 import { DebugPanel } from './ui/debug-panel';
 import { showDecorSheet } from './ui/decor-sheet';
+import { showBlessingModal } from './ui/blessing-modal';
 import { showConfirmReset, showInfo, showPickDifficulty } from './ui/dialogs';
 import { GameScreen } from './ui/game-screen';
 import { showHowToPlay } from './ui/how-to-play';
+import { iconUrl } from './ui/icon-url';
 import { buildLevelMapView } from './ui/level-map';
 import { drawLevelThumb } from './ui/level-thumb';
-import { ENDING_CONTINUE_R2, ENDING_DIALOGUE, ENDING_DIALOGUE_R2, PAINTINGS } from './data/story';
+import { ENDING_CONTINUE_R3, ENDING_DIALOGUE, ENDING_DIALOGUE_R2, ENDING_DIALOGUE_R3, PAINTINGS } from './data/story';
 import { showDialogue, showEndingContinue, showPainting } from './ui/story-overlay';
 import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
@@ -47,6 +49,8 @@ class App {
   private gameScreen: GameScreen;
   private menuMuteBtn!: HTMLButtonElement;
   private menuReducedBtn!: HTMLButtonElement;
+  private menuBlessingBadge!: HTMLElement;
+  private levelsBlessingBadge!: HTMLElement;
   private readonly effects = new EffectsGovernor({
     setting: () => this.save.data.reducedEffects,
     prefersReducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -80,8 +84,10 @@ class App {
       recordWin: (lvl, diff, stars) => {
         this.lossStreak.reset();
         const res = this.save.recordWin(lvl, diff, stars);
+        this.syncBlessingBadges();
         if (res.unlockedLevel) this.toast(`Đã mở khoá Màn ${res.unlockedLevel}`);
         if (res.unlockedNightmare && FEATURES.nightmareEnabled) this.toast('Đã mở độ khó Ác mộng');
+        if (res.incenseGained > 0) this.toast(`+${res.incenseGained} Hương khói (Cây Phúc Làng)`);
       },
       recordLoss: (lvl, diff) => this.recordLoss(lvl, diff),
       playEasy: (lvl) => {
@@ -99,6 +105,7 @@ class App {
       markStorySeen: (k) => this.save.setStorySeen(k),
       hintSeen: (k) => this.save.data.hintsSeen[k],
       markHintSeen: (k) => this.save.setHintSeen(k),
+      blessings: () => this.save.data.blessings,
       playEndingSequence: (levelId) => void this.playEndingSequence(levelId),
     });
 
@@ -119,6 +126,7 @@ class App {
     activateScreen(this.screens, INITIAL_SCREEN);
     this.syncMute();
     this.syncReducedEffects();
+    this.syncBlessingBadges();
     this.setupAccount();
 
     this.bindGlobal();
@@ -185,7 +193,7 @@ class App {
     this.show('game', () => this.gameScreen.start(id, diff));
   }
 
-  /** V1-STORY-05: thắng Màn 4 lần đầu → thoại kết + Tranh 2 → mở Vùng 2; thắng Màn 8 → thoại kết Vùng 2 + Còn tiếp Vùng 3. */
+  /** Thắng Màn 4 → mở Vùng 2; thắng Màn 8 → mở Vùng 3; thắng Màn 12 → thoại kết Vùng 3 + Còn tiếp Vùng 4. */
   private async playEndingSequence(levelId: number): Promise<void> {
     if (levelId === 4) {
       this.save.setStorySeen('ending');
@@ -196,10 +204,33 @@ class App {
       this.show('levels');
       return;
     }
-    this.save.setStorySeen('ending2');
-    await showDialogue(this.root, ENDING_DIALOGUE_R2);
-    await showEndingContinue(this.root, ENDING_CONTINUE_R2);
+    if (levelId === 8) {
+      this.save.setStorySeen('ending2');
+      await showDialogue(this.root, ENDING_DIALOGUE_R2);
+      this.selectedRegion = 3;
+      this.toast('Đã mở Vùng 3 · Sông nước!');
+      this.show('levels');
+      return;
+    }
+    this.save.setStorySeen('ending3');
+    await showDialogue(this.root, ENDING_DIALOGUE_R3);
+    await showEndingContinue(this.root, ENDING_CONTINUE_R3);
     this.show('menu');
+  }
+
+  private openBlessingModal(): void {
+    audio.play('click');
+    showBlessingModal(this.root, {
+      save: this.save,
+      toast: (m) => this.toast(m),
+      onChange: () => this.syncBlessingBadges(),
+    });
+  }
+
+  private syncBlessingBadges(): void {
+    const avail = `${availableIncense(this.save.data)}`;
+    if (this.menuBlessingBadge) this.menuBlessingBadge.textContent = avail;
+    if (this.levelsBlessingBadge) this.levelsBlessingBadge.textContent = avail;
   }
 
   /** Từ hộp thoại Cách chơi: vào Màn 1 và chạy lại hướng dẫn từng bước dù đã xem. */
@@ -269,9 +300,17 @@ class App {
       h('p', { class: 'tagline' }, 'Dựng tre, giăng luỹ, giữ đình làng qua một đêm trăng tròn'),
       this.accountChipEl,
     );
+    this.menuBlessingBadge = h('span', { class: 'blessing-btn-badge' }, '0');
+    const menuBlessingBtn = button('', 'secondary blessing-entry-btn', () => this.openBlessingModal());
+    menuBlessingBtn.append(
+      h('img', { class: 'blessing-entry-icon', src: iconUrl('incense', 32), alt: '' }),
+      h('span', {}, 'Cây Phúc Làng'),
+      this.menuBlessingBadge,
+    );
     const actions = h('div', { class: 'menu-actions' },
       button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
+      menuBlessingBtn,
       h('div', { class: 'menu-tools' },
         button(`${ICON.help}<span>Cách chơi</span>`, 'tool', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() })),
         button(`${ICON.info}<span>Thông tin</span>`, 'tool', () => showInfo(this.root)),
@@ -299,6 +338,13 @@ class App {
       audio.play('click');
       this.renderLevelCards();
     });
+    this.levelsBlessingBadge = h('span', { class: 'blessing-btn-badge' }, '0');
+    const levelsBlessingBtn = button('', 'secondary small blessing-entry-btn', () => this.openBlessingModal());
+    levelsBlessingBtn.append(
+      h('img', { class: 'blessing-entry-icon', src: iconUrl('incense', 28), alt: '' }),
+      h('span', {}, 'Cây Phúc Làng'),
+      this.levelsBlessingBadge,
+    );
     return h('section', { class: 'screen screen-levels', 'aria-label': 'Chọn màn' },
       h('div', { class: 'scene dim', html: villageScene() }),
       h('div', { class: 'scene-paper' }),
@@ -306,7 +352,10 @@ class App {
         h('div', { class: 'levels-head' },
           button(`${ICON.back}<span>Menu chính</span>`, 'secondary small', () => this.show('menu')),
           h('h2', { class: 'levels-title' }, 'Chọn màn'),
-          FEATURES.mapSelectPainting ? this.levelViewToggle : h('span', { class: 'levels-spacer' }),
+          h('div', { class: 'levels-head-right' },
+            levelsBlessingBtn,
+            FEATURES.mapSelectPainting ? this.levelViewToggle : null,
+          ),
         ),
         this.diffBar,
         this.regionBar,
@@ -356,6 +405,7 @@ class App {
 
   private renderLevelCards(): void {
     const d = this.save.data;
+    this.syncBlessingBadges();
     const diffStars = d.stars[this.difficulty()];
     this.renderDiffBar();
     this.renderRegionBar(diffStars);
@@ -445,6 +495,7 @@ class App {
     showConfirmReset(this.root, () => {
       this.save.reset();
       this.syncMute();
+      this.syncBlessingBadges();
       if (this.current === 'levels') this.renderLevelCards();
       this.toast('Đã xoá tiến trình');
     }, this.account.state.kind === 'user');
@@ -514,6 +565,7 @@ class App {
     audio.setMuted(this.save.data.muted);
     this.syncMute();
     this.syncReducedEffects();
+    this.syncBlessingBadges();
     if (this.current === 'levels') this.renderLevelCards();
   }
 
@@ -576,6 +628,10 @@ class App {
       unlockNightmare: () => this.save.unlockNightmare(),
       setDifficulty: (d) => this.save.setDifficulty(d),
       resetSeenFlags: () => this.save.resetSeenFlags(),
+      addIncense: (n) => {
+        this.save.debugAddIncense(n);
+        this.syncBlessingBadges();
+      },
       refreshLevels: () => {
         if (this.current === 'levels') this.renderLevelCards();
       },

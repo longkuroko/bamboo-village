@@ -51,8 +51,8 @@ describe('Thuật toán rút Boss không lặp lại (BossScheduler)', () => {
     }
   });
 
-  it('không lặp lại bất kỳ Boss nào xuyên suốt cả 4 màn trong cùng một Vùng (Vùng 1 và Vùng 2)', () => {
-    for (const regionId of [1, 2] as const) {
+  it('không lặp lại bất kỳ Boss nào xuyên suốt cả 4 màn trong cùng một Vùng (Vùng 1, Vùng 2, Vùng 3)', () => {
+    for (const regionId of [1, 2, 3] as const) {
       const regionLevels = LEVELS.filter((l) => l.region === regionId);
       const seen: EnemyKind[] = [];
       for (const lv of regionLevels) {
@@ -63,17 +63,22 @@ describe('Thuật toán rút Boss không lặp lại (BossScheduler)', () => {
     }
   });
 
-  it('giữ nguyên Boss cốt truyện ghim ở đợt cuối Màn 4 (Thuồng luồng con) và Màn 8 (Cọp Ba Móng)', () => {
+  it('giữ nguyên Boss cốt truyện ghim ở đợt cuối Màn 4 (Thuồng luồng con), Màn 8 (Cọp Ba Móng) và Màn 12 (Cá Trê Tinh)', () => {
     const l4 = LEVELS.find((l) => l.id === 4)!;
     const l8 = LEVELS.find((l) => l.id === 8)!;
+    const l12 = LEVELS.find((l) => l.id === 12)!;
     expect(l4.waves[l4.waves.length - 1].some((g) => g.kind === 'boss')).toBe(true);
     expect(l8.waves[l8.waves.length - 1].some((g) => g.kind === 'boss-tiger')).toBe(true);
+    expect(l12.waves[l12.waves.length - 1].some((g) => g.kind === 'boss-catfish')).toBe(true);
     // Đảm bảo boss ghim không xuất hiện sớm ở các đợt trước
     for (let i = 0; i < l4.waves.length - 1; i++) {
       expect(l4.waves[i].some((g) => g.kind === 'boss')).toBe(false);
     }
     for (let i = 0; i < l8.waves.length - 1; i++) {
       expect(l8.waves[i].some((g) => g.kind === 'boss-tiger')).toBe(false);
+    }
+    for (let i = 0; i < l12.waves.length - 1; i++) {
+      expect(l12.waves[i].some((g) => g.kind === 'boss-catfish')).toBe(false);
     }
   });
 

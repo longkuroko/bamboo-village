@@ -1,14 +1,15 @@
 import { art } from '../art';
 import { audio } from '../core/audio';
 import type { EnemyCardKey, HintKey, StoryKey } from '../core/save';
+import type { BlessingId } from '../data/blessings';
 import { BATTLE_CALLOUTS, LEVEL_DIALOGUES, LoiLangPicker, PAINTINGS } from '../data/story';
 import { ART } from '../data/art';
-import { GAME, RICE, SKILL_MO, SKILL_TRAU } from '../data/config';
+import { GAME, RICE, SKILL_MO, SKILL_RAIN, SKILL_TRAU } from '../data/config';
 import { DIFFICULTIES, Difficulty } from '../data/difficulty';
 import { BOSS_TIER_LABEL, ENEMIES, EnemyKind, bossTierOf } from '../data/enemies';
 import { LEVELS } from '../data/levels';
 import {
-  BUILD_ORDER, BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isRegion2Build, isTowerKind,
+  BUILD_ORDER, BuildKind, NET, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isRegion2Build, isRegion3Build, isTowerKind,
 } from '../data/towers';
 import type { EffectsGovernor } from '../game/effects';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
@@ -53,6 +54,7 @@ export interface GameHost {
   markStorySeen(key: StoryKey): void;
   hintSeen(key: HintKey): boolean;
   markHintSeen(key: HintKey): void;
+  blessings(): readonly BlessingId[];
   playEndingSequence(levelId: number): void;
 }
 
@@ -93,6 +95,9 @@ export class GameScreen {
   private trauBtn: HTMLButtonElement;
   private trauFan: HTMLElement;
   private trauTime: HTMLElement;
+  private rainBtn: HTMLButtonElement;
+  private rainFan: HTMLElement;
+  private rainTime: HTMLElement;
   private speedBtn: HTMLButtonElement;
   private pauseBtn: HTMLButtonElement;
   private buildItems = new Map<BuildKind, HTMLButtonElement>();
@@ -184,6 +189,14 @@ export class GameScreen {
     this.trauBtn.append(h('span', { class: 'skill-svg', html: ICON.buffalo }), this.trauFan, this.trauTime,
       h('span', { class: 'key-hint' }, SKILL_TRAU.key.toUpperCase()));
 
+    this.rainFan = h('span', { class: 'mo-fan' });
+    this.rainTime = h('span', { class: 'mo-time' });
+    this.rainBtn = button('', 'hud-btn mo-btn rain-btn hidden', () => this.useRain(), {
+      title: `${SKILL_RAIN.name} (${SKILL_RAIN.key.toUpperCase()})`, 'aria-label': SKILL_RAIN.name,
+    });
+    this.rainBtn.append(h('img', { src: iconUrl('rain'), alt: '' }), this.rainFan, this.rainTime,
+      h('span', { class: 'key-hint' }, SKILL_RAIN.key.toUpperCase()));
+
     this.waveLabel = h('span', { class: 'wave-label' });
     this.waveSub = h('span', { class: 'wave-sub' });
     this.waveIcons = h('span', { class: 'wave-icons' });
@@ -196,17 +209,18 @@ export class GameScreen {
     const top = this.hudTop = h('header', { class: 'hud-top' },
       h('div', { class: 'hud-group' }, this.hpPill, this.bambooPill, this.ricePill, this.repairBtn, wavePill),
       this.levelName,
-      h('div', { class: 'hud-group hud-right' }, this.moBtn, this.trauBtn, this.waveBtn, this.speedBtn, this.pauseBtn),
+      h('div', { class: 'hud-group hud-right' }, this.moBtn, this.trauBtn, this.rainBtn, this.waveBtn, this.speedBtn, this.pauseBtn),
     );
 
     // Thanh xây dựng
     const bar = h('nav', { class: 'buildbar scrollable', 'aria-label': 'Thanh xây dựng' });
     BUILD_ORDER.forEach((kind, i) => {
+      const keyLabel = i === 9 ? '0' : `${i + 1}`;
       const b = h('button', { type: 'button', class: 'build-item', 'data-kind': kind, 'aria-label': buildName(kind) },
         h('img', { class: 'build-icon', src: iconUrl(kind), alt: '' }),
         h('span', { class: 'build-name' }, buildName(kind)),
         h('span', { class: 'build-cost' }, h('img', { src: iconUrl('bamboo', 24), alt: '' }), `${buildCost(kind)}`),
-        h('span', { class: 'key-hint' }, `${i + 1}`),
+        h('span', { class: 'key-hint' }, keyLabel),
       );
       b.addEventListener('click', () => this.pickBuild(kind));
       b.addEventListener('mouseenter', () => this.showTooltip(kind, b));
@@ -290,7 +304,7 @@ export class GameScreen {
     this.tutorial = null;
     this.enemyCards.reset();
     this.enemyCards.prepare(def.waves.flat().map((x) => x.kind));
-    this.game = new Game(def, difficulty);
+    this.game = new Game(def, difficulty, this.host.blessings());
     this.host.levelStarted(def.id, difficulty);
     this.host.effects.resetAuto();
     // V1-DIFF-04: nhãn độ khó trên HUD; không đổi được giữa trận
@@ -307,10 +321,13 @@ export class GameScreen {
     this.selected = null;
     this.speed = 1;
     toggleClass(this.trauBtn, 'hidden', !this.game.hasTrau);
+    toggleClass(this.rainBtn, 'hidden', !this.game.hasRain);
     toggleClass(this.ricePill, 'hidden', !this.game.hasEconomy);
     toggleClass(this.repairBtn, 'hidden', !this.game.hasEconomy);
     for (const [kind, btn] of this.buildItems) {
-      toggleClass(btn, 'hidden', isRegion2Build(kind) && !this.game.hasEconomy);
+      const lockedByRegion = (isRegion2Build(kind) && !this.game.hasEconomy)
+        || (isRegion3Build(kind) && this.game.level.region < 3);
+      toggleClass(btn, 'hidden', lockedByRegion);
     }
     this.acc = 0;
     this.resultShown = false;
@@ -318,7 +335,7 @@ export class GameScreen {
     this.pathCache = null;
     this.wallsVersion++;
     this.waveIconsFor = -2;
-    this.lastHp = GAME.shrineHp;
+    this.lastHp = this.game.maxShrineHp;
     this.infoKey = '';
     this.setPaused(false, true);
     this.hideInfo();
@@ -328,6 +345,7 @@ export class GameScreen {
     this.resultOverlay.classList.add('hidden');
     this.callout.hide();
     this.trauBtn.classList.remove('hint-pulse');
+    this.rainBtn.classList.remove('hint-pulse');
     this.levelName.innerHTML = `<span class="lvl-no">Màn ${def.id}</span><span class="lvl-name">${def.name}</span>`;
     audio.setMood('day');
     this.layout();
@@ -495,7 +513,7 @@ export class GameScreen {
 
   private updateHud(): void {
     const g = this.game!;
-    setText(this.hpText, `${Math.max(0, g.shrineHp)}/${GAME.shrineHp}`);
+    setText(this.hpText, `${Math.max(0, g.shrineHp)}/${g.maxShrineHp}`);
     if (g.shrineHp < this.lastHp) {
       this.hpPill.classList.remove('hit');
       void this.hpPill.offsetWidth;
@@ -509,7 +527,7 @@ export class GameScreen {
       const canRepair = g.canRepairShrine() && !this.paused;
       this.repairBtn.setAttribute('aria-disabled', String(!canRepair));
       toggleClass(this.repairBtn, 'ready', canRepair);
-      setText(this.repairLabel, g.repairCd > 0 ? `${Math.ceil(g.repairCd)}s` : `Sửa +${RICE.repairHeal}`);
+      setText(this.repairLabel, g.repairCd > 0 ? `${Math.ceil(g.repairCd)}s` : `Sửa +${g.repairHeal}`);
     }
     // Tiến độ đợt + báo mốc Boss sắp tới
     const nextBossSlot = g.level.bossSlots?.find((s) => s.waveIndex >= g.waveIndex);
@@ -564,7 +582,7 @@ export class GameScreen {
     // Gõ mõ
     const night = g.phase === 'night';
     const cd = g.moCd;
-    this.moFan.style.setProperty('--cd', `${(cd / SKILL_MO.cooldownSec) * 360}deg`);
+    this.moFan.style.setProperty('--cd', `${(cd / g.moCooldownMax) * 360}deg`);
     setText(this.moTime, cd > 0 ? `${Math.ceil(cd)}` : '');
     const moReady = night && cd <= 0 && !this.paused;
     this.moBtn.setAttribute('aria-disabled', String(!moReady));
@@ -575,7 +593,7 @@ export class GameScreen {
     // Gọi trâu (V1-SKL-01, 06)
     if (g.hasTrau) {
       const tcd = g.trauCd;
-      this.trauFan.style.setProperty('--cd', `${(tcd / SKILL_TRAU.cooldownSec) * 360}deg`);
+      this.trauFan.style.setProperty('--cd', `${(tcd / g.trauCooldownMax) * 360}deg`);
       setText(this.trauTime, tcd > 0 ? `${Math.ceil(tcd)}` : '');
       const trauReady = g.canUseTrau() && !this.paused;
       if (this.targeting && !trauReady) this.targeting = false;
@@ -584,6 +602,18 @@ export class GameScreen {
       toggleClass(this.trauBtn, 'ready', trauReady && !this.targeting);
       toggleClass(this.trauBtn, 'active', this.targeting);
       toggleClass(this.trauBtn, 'cooling', tcd > 0);
+    }
+
+    // Mưa rào (Vùng 3+)
+    if (g.hasRain) {
+      const rcd = g.rainCd;
+      this.rainFan.style.setProperty('--cd', `${(rcd / g.rainCooldownMax) * 360}deg`);
+      setText(this.rainTime, rcd > 0 ? `${Math.ceil(rcd)}` : '');
+      const rainReady = g.canUseRain() && !this.paused;
+      this.rainBtn.setAttribute('aria-disabled', String(!rainReady));
+      toggleClass(this.rainBtn, 'ready', rainReady);
+      toggleClass(this.rainBtn, 'active', g.rainActive > 0);
+      toggleClass(this.rainBtn, 'cooling', rcd > 0);
     }
 
     // Tốc độ / tạm dừng
@@ -665,6 +695,13 @@ export class GameScreen {
         audio.play('trau');
         this.trauBtn.classList.remove('hint-pulse');
         break;
+      case 'rain':
+        audio.play('rain');
+        this.rainBtn.classList.remove('hint-pulse');
+        break;
+      case 'mudTower':
+        audio.play('mud');
+        break;
       case 'wallsChanged':
         this.wallsVersion++;
         break;
@@ -681,6 +718,11 @@ export class GameScreen {
           this.host.markHintSeen('trau');
           this.trauBtn.classList.add('hint-pulse');
           this.callout.show(BATTLE_CALLOUTS.trauIntro.speaker, BATTLE_CALLOUTS.trauIntro.text, BATTLE_CALLOUTS.trauIntro.durationSec);
+        }
+        if (g.level.id === 9 && e.wave === 1 && g.hasRain && !this.host.hintSeen('rain')) {
+          this.host.markHintSeen('rain');
+          this.rainBtn.classList.add('hint-pulse');
+          this.callout.show(BATTLE_CALLOUTS.rainIntro.speaker, BATTLE_CALLOUTS.rainIntro.text, BATTLE_CALLOUTS.rainIntro.durationSec);
         }
         break;
       }
@@ -723,6 +765,8 @@ export class GameScreen {
           sub = 'Tốc nhanh hơn · Gọi Rắn mỗi 3 giây!';
         } else if (e.kind === 'boss-tiger') {
           sub = 'Vồ qua luỹ đơn · Gầm choáng dân quân!';
+        } else if (e.kind === 'boss-catfish') {
+          sub = 'Tốc nhanh hơn · Quẫy bùn tạm tắt tháp 3 giây!';
         } else if (e.kind === 'boss-stone-bear') {
           sub = 'Giáp nứt đá · Phá luỹ cực mạnh!';
         } else if (bdef.broodKind) {
@@ -731,9 +775,11 @@ export class GameScreen {
         this.showBanner(`${bdef.name} nổi giận!`, sub, 'boss');
         const callout = e.kind === 'boss-tiger'
           ? BATTLE_CALLOUTS.bossTigerPhase2
-          : e.kind === 'boss'
-            ? BATTLE_CALLOUTS.bossPhase2
-            : BATTLE_CALLOUTS.bossGenericPhase2;
+          : e.kind === 'boss-catfish'
+            ? BATTLE_CALLOUTS.bossCatfishPhase2
+            : e.kind === 'boss'
+              ? BATTLE_CALLOUTS.bossPhase2
+              : BATTLE_CALLOUTS.bossGenericPhase2;
         this.callout.show(callout.speaker, callout.text, callout.durationSec);
         break;
       }
@@ -765,6 +811,7 @@ export class GameScreen {
     const endingNext = g.phase === 'won' && (
       (g.level.id === 4 && !this.host.storySeen('ending'))
       || (g.level.id === 8 && !this.host.storySeen('ending2'))
+      || (g.level.id === 12 && !this.host.storySeen('ending3'))
     );
     this.resultOverlay.replaceChildren(buildResultModal({
       won: g.phase === 'won',
@@ -812,14 +859,23 @@ export class GameScreen {
     }
   }
 
+  private useRain(): void {
+    const g = this.game;
+    if (!g || this.paused || !g.hasRain) return;
+    if (!g.useRain()) {
+      if (g.phase === 'day') this.host.toast('Chỉ gọi mưa rào được khi đêm xuống');
+      else audio.play('deny');
+    }
+  }
+
   private useRepair(): void {
     const g = this.game;
     if (!g || this.paused || !g.hasEconomy) return;
     if (g.repairShrine()) return;
     audio.play('deny');
-    if (g.shrineHp >= GAME.shrineHp) this.host.toast('Máu đình đã đầy');
+    if (g.shrineHp >= g.maxShrineHp) this.host.toast('Máu đình đã đầy');
     else if (g.repairCd > 0) this.host.toast(`Chờ ${Math.ceil(g.repairCd)} giây để sửa tiếp`);
-    else if (g.rice < RICE.repairCost) this.host.toast(`Cần ${RICE.repairCost} lúa để sửa đình`);
+    else if (g.rice < g.repairCost) this.host.toast(`Cần ${g.repairCost} lúa để sửa đình`);
   }
 
   /** Bấm nút Gọi trâu / phím W: vào hoặc huỷ chế độ chọn vùng (V1-SKL-02). */
@@ -1001,7 +1057,7 @@ export class GameScreen {
     const up = g.upgradeCost(s);
     const sell = g.sellValue(s);
     const militiaSig = s.kind === 'barracks' ? g.militiaAliveFor(s.id).join('/') : '';
-    const key = [s.level, Math.ceil(s.hp), s.durability, g.bamboo >= (up ?? 0), sell, s.drumBuff, g.moActive > 0, militiaSig].join('|');
+    const key = [s.level, Math.ceil(s.hp), s.durability, g.bamboo >= (up ?? 0), sell, s.drumBuff, g.moActive > 0, (s.disabledT ?? 0) > 0, militiaSig].join('|');
     if (key !== this.infoKey) {
       this.infoKey = key;
       this.renderInfo(s, up, sell);
@@ -1054,18 +1110,23 @@ export class GameScreen {
         if (s.drumBuff > 0) buffs.push(`Trống +${Math.round(s.drumBuff * 100)}%`);
         if (g.moActive > 0) buffs.push(`Mõ +${Math.round(SKILL_MO.attackSpeedBonus * 100)}%`);
         if (buffs.length) rows.push(['Đang buff', buffs.join(' · ')]);
+        if ((s.disabledT ?? 0) > 0) rows.push(['Trạng thái', `Bùn lấp (${Math.ceil(s.disabledT ?? 0)}s)`]);
       }
     } else if (s.kind === 'wall') {
       title = WALL.name;
       rows.push(['Máu', `${Math.ceil(s.hp)}/${s.maxHp}`]);
       rows.push(['Ghi chú', 'Không nâng cấp, không sửa']);
     } else if (s.kind === 'spike') {
-      rows.push(['Độ bền', `${s.durability}/${SPIKE.durability} lần`]);
+      rows.push(['Độ bền', `${s.durability}/${SPIKE.durability + g.blessings.trapBonusDurability} lần`]);
       rows.push(['Dame', `${SPIKE.damage} mỗi lần`]);
     } else if (s.kind === 'pit') {
       rows.push(['Độ bền', 'Dùng 1 lần']);
-      rows.push(['Dame', `${PIT.damage} (bỏ qua giáp)`]);
+      rows.push(['Dame', `${PIT.damage + g.blessings.pitBonusDamage} (bỏ qua giáp)`]);
       rows.push(['Quái nhỏ', 'Chết ngay']);
+    } else if (s.kind === 'net') {
+      rows.push(['Độ bền', `${s.durability}/${NET.durability + g.blessings.trapBonusDurability} lần`]);
+      rows.push(['Khống chế', `Trói ${NET.rootSec}s (trùm chậm ${NET.bossSlowSec}s)`]);
+      rows.push(['Dame', `${NET.damage} (${NET.shrimpDamage} lên Tôm binh)`]);
     }
     const iconImg = h('img', { class: 'info-icon', src: iconUrl(s.kind), alt: '' });
     if (isTowerKind(s.kind)) {
@@ -1168,6 +1229,10 @@ export class GameScreen {
       desc = PIT.desc;
       stats.push(`Dame ${PIT.damage} (bỏ qua giáp)`, 'Giết ngay quái nhỏ');
       target = 'Mục tiêu: mặt đất · đặt trên Đường';
+    } else if (kind === 'net') {
+      desc = NET.desc;
+      stats.push(`Trói ${NET.rootSec}s`, `Độ bền ${NET.durability} lần`, `Tôm binh ${NET.shrimpDamage} dame`);
+      target = 'Mục tiêu: mặt đất · đặt trên Đường (từ Vùng 3)';
     } else {
       desc = WALL.desc;
       stats.push(`Máu ${WALL.hp}`, 'Không chặn kín lối');
@@ -1268,14 +1333,25 @@ export class GameScreen {
       if (this.game?.hasTrau) this.toggleTrau();
       return true;
     }
+    if (k === SKILL_RAIN.key) {
+      if (this.game?.hasRain) this.useRain();
+      return true;
+    }
     if (k === RICE.repairKey) {
       if (this.game?.hasEconomy) this.useRepair();
       return true;
     }
+    if (k === '0' && BUILD_ORDER[9]) {
+      const kind = BUILD_ORDER[9];
+      if (!isRegion3Build(kind) || g.level.region >= 3) this.pickBuild(kind);
+      return true;
+    }
     const n = Number(k);
-    if (Number.isInteger(n) && n >= 1 && n <= BUILD_ORDER.length) {
+    if (Number.isInteger(n) && n >= 1 && n <= Math.min(9, BUILD_ORDER.length)) {
       const kind = BUILD_ORDER[n - 1];
-      if (!isRegion2Build(kind) || g.hasEconomy) this.pickBuild(kind);
+      if ((!isRegion2Build(kind) || g.hasEconomy) && (!isRegion3Build(kind) || g.level.region >= 3)) {
+        this.pickBuild(kind);
+      }
       return true;
     }
     return false;
