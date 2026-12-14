@@ -1,4 +1,4 @@
-import { GAME, SKILL_MO, SKILL_TRAU } from './config';
+import { GAME, RICE, SKILL_MO, SKILL_TRAU } from './config';
 import { DIFFICULTIES, DIFFICULTY_ORDER, NIGHTMARE_LOCK_HINT } from './difficulty';
 import { ENEMIES, EnemyKind } from './enemies';
 import { ENEMY_INTROS } from './enemy-intros';
@@ -21,13 +21,30 @@ export interface HowToSection {
   entries: HowToEntry[];
 }
 
-/** Thứ tự các loại quái trong mục "Các loại quái": từ dễ gặp đến khó. */
-export const HOWTO_ENEMY_ORDER: EnemyKind[] = ['rat', 'wisp', 'tiger', 'lizard', 'venom', 'snake', 'boss'];
+/** Thứ tự các loại quái trong mục "Các loại quái": quái thường trước, sau đó đến Boss theo 3 bậc Yếu → Vừa → Mạnh. */
+export const HOWTO_ENEMY_ORDER: EnemyKind[] = [
+  'rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'snake', 'bear', 'wasp',
+  'boss-rat-king', 'boss-water-snake', 'boss-rock-lizard', 'boss-wasp-scout',
+  'boss-silver-boar', 'boss-great-wisp', 'boss-wasp-queen', 'boss-stone-bear',
+  'boss', 'boss-iron-tiger', 'boss-python', 'boss-alpha-bear', 'boss-tiger',
+];
 
-/** Mẹo cho loại quái không có thẻ giới thiệu (enemy-intros.ts chỉ có 5 loại). */
+/** Mẹo cho loại quái không có thẻ giới thiệu. */
 const EXTRA_ENEMY_TIPS: Partial<Record<EnemyKind, string>> = {
   snake: 'Boss đẻ ra đàn rắn con — để tháp lan (Máy bắn đá) dọn.',
-  boss: 'Rất dai máu, đi chậm — dồn tháp mạnh dọc đường và giữ tre để nâng cấp.',
+  boss: 'Trùm Đồng bằng (2 pha): dai máu, đẻ rắn con nhanh ở pha 2 — dùng Gọi trâu làm chậm và dồn tháp lan.',
+  'boss-tiger': 'Trùm Núi rừng (2 pha): vồ vượt luỹ đơn và gầm choáng dân quân — đặt luỹ 2 lớp và nâng tháp cấp 3.',
+  'boss-rat-king': 'Tiểu trùm: tăng tốc đàn Chuột quanh mình và không chết ngay khi sập hố — dọn bằng Lò rèn hoặc Máy bắn đá.',
+  'boss-water-snake': 'Tiểu trùm: luồn thẳng qua luỹ tre và đẻ rắn con — bố trí tháp dọc hành lang luỹ.',
+  'boss-rock-lizard': 'Tiểu trùm: giáp dày 7 và miễn nhiễm cháy — ưu tiên Máy bắn đá và Hố chông xuyên giáp.',
+  'boss-wasp-scout': 'Tiểu trùm bay: né bẫy và luỹ, gọi thêm Ong vò vẽ — cần Chòi cung nỏ + Trống đồng.',
+  'boss-silver-boar': 'Trung trùm: chạy thẳng 4 ô húc vỡ ngay luỹ tre — uốn đường ngoằn ngoèo để nó tự choáng 1.2 giây.',
+  'boss-great-wisp': 'Trung trùm bay: khi bị hạ tách thành 3 Ma trơi — dồn Nỏ liên châu dọc lối ra.',
+  'boss-wasp-queen': 'Trung trùm bay (2 pha): thả đàn Ong liên tục và tăng tốc khi dưới nửa máu — nâng Nỏ liên châu.',
+  'boss-stone-bear': 'Trung trùm: giáp 8, miễn nhiễm cháy và đập đất choáng dân quân — dưới 40% máu nứt giáp nhưng phá luỹ mạnh.',
+  'boss-iron-tiger': 'Trùm cuối: vồ qua luỹ đơn và cào luỹ mạnh — xây luỹ 2 lớp và dùng Gọi trâu làm chậm.',
+  'boss-python': 'Trùm cuối: thân dài luồn qua luỹ tre và gọi Rắn độc — rải hỏa lực đều dọc đường đi.',
+  'boss-alpha-bear': 'Trùm cuối: tăng tốc quái đất xung quanh và gầm choáng dân quân — dồn Máy bắn đá cấp 3 + Gõ mõ.',
 };
 
 /** Phím tắt trong trận (khớp xử lý ở GameScreen.key). */
@@ -35,6 +52,7 @@ export const HOWTO_HOTKEYS: ReadonlyArray<{ key: string; action: string }> = [
   { key: `1–${BUILD_ORDER.length}`, action: 'Chọn tháp, bẫy hoặc luỹ trên thanh xây dựng' },
   { key: 'Q', action: SKILL_MO.name },
   { key: SKILL_TRAU.key.toUpperCase(), action: `${SKILL_TRAU.name} (từ Màn 3)` },
+  { key: RICE.repairKey.toUpperCase(), action: `Sửa đình (+${RICE.repairHeal} máu · ${RICE.repairCost} lúa, từ Vùng 2)` },
   { key: 'F', action: 'Tua nhanh x2 / về bình thường' },
   { key: 'P', action: 'Tạm dừng / tiếp tục' },
   { key: 'Esc', action: 'Bỏ chọn việc đang làm dở; không còn gì để bỏ thì Tạm dừng' },
@@ -88,8 +106,11 @@ export function buildHowToPlay(): HowToSection[] {
       entries: [{ text: `Giữ đình làng. Đình có ${GAME.shrineHp} máu, quái lọt tới đình sẽ làm mất máu. Hết máu là thua; sống sót qua hết các đợt quái là thắng.` }],
     },
     {
-      id: 'bamboo', title: 'Tre là tiền',
-      entries: [{ text: 'Hạ quái được tre, tre dùng để xây và nâng cấp. Bắt đầu sớm một đợt còn được thưởng thêm tre.' }],
+      id: 'bamboo', title: 'Tre là tiền · Lúa sửa đình',
+      entries: [
+        { text: 'Hạ quái được tre, tre dùng để xây và nâng cấp (cả cấp 3). Bắt đầu sớm một đợt còn được thưởng thêm tre.' },
+        { text: `Từ Vùng 2 (Núi rừng): xây Ruộng lúa để thu hoạch Lúa cuối mỗi đợt, dùng ${RICE.repairCost} lúa (phím ${RICE.repairKey.toUpperCase()}) sửa lại +${RICE.repairHeal} máu đình.` },
+      ],
     },
     {
       id: 'build', title: 'Cách xây',

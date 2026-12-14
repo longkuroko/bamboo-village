@@ -4,7 +4,7 @@ import { SKILL_TRAU } from '../src/data/config';
 import { LEVELS } from '../src/data/levels';
 import { Game } from '../src/game/game';
 import { turnToward } from '../src/game/geometry';
-import { WaveSpawner } from '../src/game/wave-spawner';
+import { BOSS_ENTRANCE_GAP_SEC, WaveSpawner } from '../src/game/wave-spawner';
 
 const level = (id: number) => LEVELS.find((l) => l.id === id)!;
 
@@ -20,6 +20,18 @@ describe('WaveSpawner', () => {
     const rest = sp.takeDue(10);
     expect(rest.map((o) => o.kind)).toEqual(['rat', 'tiger']);
     expect(sp.pending).toBe(false);
+  });
+
+  it('mọi Boss (Thuồng luồng con, Cọp Ba Móng…) luôn xuất hiện SAU toàn bộ quái thường trong cùng đợt', () => {
+    for (const bossKind of ['boss', 'boss-tiger'] as const) {
+      const sp = new WaveSpawner();
+      sp.begin([{ kind: bossKind, count: 1 }, { kind: 'rat', count: 3 }, { kind: 'tiger', count: 2 }], 2);
+      const all = sp.takeDue(100);
+      expect(all.map((o) => o.kind)).toEqual(['rat', 'rat', 'rat', 'tiger', 'tiger', bossKind]);
+      const lastRegular = all[all.length - 2];
+      const bossOrder = all[all.length - 1];
+      expect(bossOrder.at - lastRegular.at).toBeGreaterThanOrEqual(BOSS_ENTRANCE_GAP_SEC);
+    }
   });
 
   it('hàng đợi debug độc lập hàng đợi đợt', () => {

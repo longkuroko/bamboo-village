@@ -17,6 +17,20 @@ export const FEATURES = {
   sceneAmbient: true,
   /** H16 — tắt: không gợi ý "Chơi ở Dễ" sau khi thua (V1-GPL-06) */
   easySuggest: true,
+  /** H7 — tắt: boss Thuồng luồng con 1 pha như MVP (V1-ENM-06, 07) */
+  bossPhase2: true,
+  /** H8 — tắt: đợt Màn 3, 4 không có Lợn lòi (V1-ENM-10) */
+  boarEnabled: true,
+  /** Hệ thống phân bổ Boss đều qua các vòng & không lặp lại (Yếu → Vừa → Mạnh) */
+  bossScheduleEnabled: true,
+  /** C2 — tắt: thay tranh Đông Hồ bằng màn chữ trên nền giấy + lục bát (V1-STORY-09) */
+  storyPaintings: true,
+  /** H15 — tắt: bỏ Tranh 3 trước Màn 3 (V1-STORY-12) */
+  painting3: true,
+  /** H9 — tắt: ẩn câu ca dao "Lời làng" ở màn Thua và Tạm dừng (V1-STORY-11) */
+  loiLang: true,
+  /** H14 — tắt mặc định theo góp ý người dùng: giữ màn Chọn màn dạng thẻ lưới dễ dùng hơn */
+  mapSelectPainting: false,
   /** Tài khoản + đồng bộ tiến trình (cần dịch vụ api cùng origin). Tắt = chỉ chơi Khách, menu không có nút Đăng nhập (vd bản đưa lên hosting tĩnh không kèm api). */
   accounts: true,
 };

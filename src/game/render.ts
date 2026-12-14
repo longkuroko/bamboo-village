@@ -7,7 +7,22 @@ import {
   ClumpLayer, drawArcher, drawBambooClump, drawCatapult, drawDrum, drawForge, drawGate,
   drawPit, drawPitHole, drawShrine, drawSpike, groundShadow, makeGlow,
 } from './sprites';
-import { drawLizard, drawRat, drawTiger, drawWisp } from './enemy-sprites';
+import { drawBoar, drawLizard, drawRat, drawTiger, drawWisp } from './enemy-sprites';
+import { drawBear, drawBossTiger, drawWasp } from './mountain-sprites';
+import {
+  drawBossAlphaBear,
+  drawBossGreatWisp,
+  drawBossIronTiger,
+  drawBossPython,
+  drawBossRatKing,
+  drawBossRockLizard,
+  drawBossSilverBoar,
+  drawBossStoneBear,
+  drawBossWaspQueen,
+  drawBossWaspScout,
+  drawBossWaterSnake,
+} from './boss-sprites';
+import { drawBarracks, drawFarm, drawMilitiaUnit, drawRiceIcon } from './village-sprites';
 import { drawBoss, drawSnake } from './serpent-sprites';
 import { EffectsProfile, NORMAL_EFFECTS } from './effects';
 import { borderAlpha, shakeOffset } from './screen-feedback';
@@ -21,6 +36,7 @@ import { AmbientField, buildAmbientField } from './scenery/ambient-model';
 import { drawAmbientLayer } from './scenery/ambient-draw';
 import { sceneMetrics } from './scenery/scene-metrics';
 import { drawShrineTwoTier } from './scenery/shrine-two-tier';
+import { drawBuffaloCharging } from './scenery/mong-buffalo';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
 import { VENOM_BODY_POINTS, drawVenom } from './venom-sprite';
@@ -207,6 +223,16 @@ export class Renderer {
       if (e.def.flying || isInsideWall(game, e)) continue;
       list.push({ y: (e.y + e.oy) * T, fn: () => this.drawEnemy(e, t) });
     }
+    const barracksLevel = new Map<number, number>();
+    for (const s of game.structures) if (s.kind === 'barracks') barracksLevel.set(s.id, s.level);
+    for (const u of game.militia) {
+      if (u.dead) continue;
+      const lvl = barracksLevel.get(u.barracksId) ?? 1;
+      list.push({
+        y: u.y * T,
+        fn: () => drawMilitiaUnit(ctx, u.x * T, u.y * T, u.facing, u.swingT, u.flashT > 0 ? 1 : 0, lvl),
+      });
+    }
     const sh = game.grid.shrine;
     const paintShrine = sceneFor(game.level.id)?.shrineStyle === 'twoTier' ? drawShrineTwoTier : drawShrine;
     list.push({ y: (sh.y + 2) * T - 18, fn: () => paintShrine(ctx, sh.x * T, sh.y * T, rt, game.shrineHitT) });
@@ -285,9 +311,34 @@ export class Renderer {
       case 'catapult': drawCatapult(ctx, cx, cy, s.level, s.angle, s.fireT); break;
       case 'drum': drawDrum(ctx, cx, cy, s.level, s.beatT, t); break;
       case 'forge': drawForge(ctx, cx, cy, s.level, s.angle, s.fireT, t); break;
+      case 'farm': drawFarm(ctx, cx, cy, s.level, t); break;
+      case 'barracks': drawBarracks(ctx, cx, cy, s.level, t); break;
       case 'wall': drawBambooClump(ctx, cx, cy, t, s.id, { hpRatio: s.hp / s.maxHp, hitT: s.hitT, layer }); break;
       default: break;
     }
+    if (isTowerKind(s.kind) && s.level === 3) this.drawTier3Crest(ctx, cx, cy - 28);
+    ctx.restore();
+  }
+
+  /** Huy hiệu ấn đỏ viền vàng cho tháp cấp 3 (gộp Đá vào Tre). */
+  private drawTier3Crest(ctx: Ctx, x: number, y: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(7, -1);
+    ctx.lineTo(0, 6);
+    ctx.lineTo(-7, -1);
+    ctx.closePath();
+    ctx.fillStyle = PAL.red;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = PAL.ink;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -1, 2.3, 0, TAU);
+    ctx.fillStyle = PAL.goldLight;
+    ctx.fill();
     ctx.restore();
   }
 
@@ -296,7 +347,7 @@ export class Renderer {
     let x = (e.x + e.ox) * T;
     let y = (e.y + e.oy) * T;
     let alpha = 1;
-    let sc = e.kind === 'rat' || e.kind === 'tiger' || e.kind === 'lizard' ? 1.15 : 1;
+    let sc = e.kind === 'rat' || e.kind === 'tiger' || e.kind === 'lizard' || e.kind === 'boar' || e.kind === 'bear' ? 1.15 : 1;
     sc *= 1 + NIGHT_ENEMY_SCALE * this.rimAlpha;
     if (e.spawnT < 0.35) alpha = e.spawnT / 0.35;
     if (e.dead) {
@@ -329,16 +380,31 @@ export class Renderer {
         c.scale(sc, sc);
         c.translate(-x, -y);
       }
-      if (e.kind === 'boss') drawWaterRipple(c, x, y, t);
+      if (e.kind === 'boss' || e.kind === 'boss-water-snake') drawWaterRipple(c, x, y, t);
       const bob = Math.abs(Math.sin(e.walk * 2)) * 1.5;
       switch (e.kind) {
         case 'rat': drawRat(c, x, y - bob, e.angle, e.walk, flash); break;
         case 'tiger': drawTiger(c, x, y - bob, e.angle, e.walk, flash); break;
         case 'lizard': drawLizard(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
+        case 'boar': drawBoar(c, x, y - bob * 0.6, e.angle, e.walk, flash, e.charging, e.stumbleT > 0); break;
+        case 'bear': drawBear(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
+        case 'wasp': drawWasp(c, x, y, e.angle, t + e.id, flash); break;
+        case 'boss-tiger': drawBossTiger(c, x, y - bob * 0.7, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-rat-king': drawBossRatKing(c, x, y - bob, e.angle, e.walk, flash); break;
+        case 'boss-water-snake': drawBossWaterSnake(c, e.trail, T, t + e.id, flash); break;
+        case 'boss-rock-lizard': drawBossRockLizard(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
+        case 'boss-wasp-scout': drawBossWaspScout(c, x, y, e.angle, t + e.id, flash); break;
+        case 'boss-silver-boar': drawBossSilverBoar(c, x, y - bob * 0.6, e.angle, e.walk, flash, e.charging, e.stumbleT > 0); break;
+        case 'boss-great-wisp': drawBossGreatWisp(c, x, y, t + e.id, flash, glow ? this.glowWisp : null, e.bossPhase >= 2); break;
+        case 'boss-wasp-queen': drawBossWaspQueen(c, x, y, e.angle, t + e.id, flash, e.bossPhase >= 2); break;
+        case 'boss-stone-bear': drawBossStoneBear(c, x, y - bob * 0.5, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-iron-tiger': drawBossIronTiger(c, x, y - bob * 0.7, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-python': drawBossPython(c, e.trail, T, t + e.id, flash, e.bossPhase >= 2); break;
+        case 'boss-alpha-bear': drawBossAlphaBear(c, x, y - bob * 0.5, e.angle, e.walk, flash, e.bossPhase >= 2); break;
         case 'wisp': drawWisp(c, x, y, t + e.id, flash, glow ? this.glowWisp : null); break;
         case 'venom': drawVenom(c, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
         case 'snake': drawSnake(c, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
-        case 'boss': drawBoss(c, e.trail, T, t, flash); break;
+        case 'boss': drawBoss(c, e.trail, T, t, flash, e.bossPhase >= 2); break;
       }
       if (e.burnT > 0 && !e.def.burnImmune && !e.dead) this.drawBurn(c, x, y, t + e.id);
       c.restore();
@@ -364,7 +430,7 @@ export class Renderer {
     sx.clearRect(0, 0, w, hgt);
     sx.setTransform(k, 0, 0, k, -dx0, -dy0);
     paint(sx, false);
-    if (e.kind === 'wisp') paint(ctx, true);
+    if (e.kind === 'wisp' || e.kind === 'boss-great-wisp') paint(ctx, true);
     else {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(this.spr, 0, 0, w, hgt, dx0, dy0, w, hgt);
@@ -379,11 +445,15 @@ export class Renderer {
     let y0 = y;
     let x1 = x;
     let y1 = y;
-    let margin = e.kind === 'tiger' ? 48 : e.kind === 'wisp' ? 30 : 40;
-    if (e.kind === 'snake' || e.kind === 'venom' || e.kind === 'boss') {
-      const n = Math.min(e.trail.length / 2, e.kind === 'boss' ? 26 : e.kind === 'venom' ? VENOM_BODY_POINTS : 12);
-      const ox = e.kind === 'boss' ? 0 : e.ox;
-      const oy = e.kind === 'boss' ? 0 : e.oy;
+    let margin = e.kind === 'tiger' || e.def.isBoss ? 52 : e.kind === 'wisp' ? 30 : 40;
+    const isLong = e.kind === 'snake' || e.kind === 'venom' || e.kind === 'boss' || e.kind === 'boss-water-snake' || e.kind === 'boss-python';
+    if (isLong) {
+      const n = Math.min(
+        e.trail.length / 2,
+        e.kind === 'boss' ? 26 : e.kind === 'boss-python' ? 22 : e.kind === 'boss-water-snake' ? 16 : e.kind === 'venom' ? VENOM_BODY_POINTS : 12,
+      );
+      const ox = e.def.isBoss ? 0 : e.ox;
+      const oy = e.def.isBoss ? 0 : e.oy;
       for (let i = 0; i < n; i++) {
         const px = (e.trail[i * 2] + ox) * T;
         const py = (e.trail[i * 2 + 1] + oy) * T;
@@ -392,9 +462,9 @@ export class Renderer {
         if (py < y0) y0 = py;
         if (py > y1) y1 = py;
       }
-      margin = e.kind === 'boss' ? 44 : e.kind === 'venom' ? 22 : 18;
-    } else if (e.kind === 'wisp') {
-      y0 -= 20;
+      margin = e.def.isBoss ? 44 : e.kind === 'venom' ? 22 : 18;
+    } else if (e.kind === 'wisp' || e.kind === 'boss-great-wisp') {
+      y0 -= 26;
     }
     // co giãn quanh (x, y) như lúc vẽ
     return [
@@ -619,6 +689,33 @@ export class Renderer {
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    }
+    // đàn trâu Gọi trâu (V1-SKL-07: ≥ 3 con, trâu Mộng dẫn đầu buộc khăn đỏ)
+    for (const st of fx.stampedes) {
+      const k = st.life / st.max;
+      const alpha = k < 0.15 ? k / 0.15 : k > 0.78 ? (1 - k) / 0.22 : 1;
+      const dx = Math.cos(st.angle);
+      const dy = Math.sin(st.angle);
+      const px = -dy;
+      const py = dx;
+      const flipX = dx < 0;
+      const travel = (st.radius * 2.1) * T;
+      const herd: { lag: number; side: number; mong: boolean; scale: number }[] = [
+        { lag: -0.22, side: 0, mong: true, scale: 0.78 },
+        { lag: 0.04, side: -0.78, mong: false, scale: 0.64 },
+        { lag: 0.08, side: 0.75, mong: false, scale: 0.64 },
+        { lag: 0.26, side: -0.25, mong: false, scale: 0.58 },
+      ];
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      for (let i = 0; i < herd.length; i++) {
+        const b = herd[i];
+        const prog = (k - b.lag - 0.5) * travel;
+        const bx = st.x * T + dx * prog + px * b.side * T;
+        const by = st.y * T + dy * prog + py * b.side * T;
+        drawBuffaloCharging(ctx, bx, by, st.life * 18 + i * 1.9, b.mong, flipX, b.scale);
+      }
+      ctx.restore();
     }
     for (const p of fx.particles) {
       const k = p.life / p.max;
@@ -849,11 +946,15 @@ export class Renderer {
   private drawBars(game: Game): void {
     const ctx = this.ctx;
     for (const e of game.enemies) {
-      if (e.dead || e.hp >= e.maxHp || e.kind === 'boss') continue;
-      const w = e.kind === 'tiger' || e.kind === 'lizard' ? 34 : 24;
+      if (e.dead || e.hp >= e.maxHp || e.def.isBoss) continue;
+      const w = e.kind === 'tiger' || e.kind === 'lizard' || e.kind === 'bear' || e.kind === 'boar' ? 34 : 24;
       const x = (e.x + e.ox) * T - w / 2;
       const y = (e.y + e.oy) * T - (e.def.flying ? 46 : 24);
       bar(ctx, x, y, w, 5, e.hp / e.maxHp, e.hp / e.maxHp > 0.4 ? '#7FB24A' : PAL.red);
+    }
+    for (const u of game.militia) {
+      if (u.dead || u.hp >= u.maxHp) continue;
+      bar(ctx, u.x * T - 10, u.y * T - 22, 20, 4, u.hp / u.maxHp, '#5CC8FF');
     }
     for (const s of game.structures) {
       if (s.kind !== 'wall' || s.hp >= s.maxHp) continue;
@@ -909,7 +1010,7 @@ export class Renderer {
     const cy = h.y * T + T / 2;
     if (isTowerKind(kind)) {
       const st = TOWERS[kind].levels[0];
-      this.rangeRing(cx, cy, st.range, kind === 'drum' ? 'drum' : ok ? 'ok' : 'bad');
+      if (st.range > 0) this.rangeRing(cx, cy, st.range, kind === 'drum' ? 'drum' : ok ? 'ok' : 'bad');
     }
     ctx.save();
     ctx.globalAlpha = 0.6;
@@ -956,7 +1057,7 @@ export class Renderer {
     const cy = s.y * T + T / 2;
     if (isTowerKind(s.kind)) {
       const st = TOWERS[s.kind].levels[s.level - 1];
-      this.rangeRing(cx, cy, st.range, s.kind === 'drum' ? 'drum' : 'sel');
+      if (st.range > 0) this.rangeRing(cx, cy, st.range, s.kind === 'drum' ? 'drum' : 'sel');
     }
     const p = 0.5 + 0.5 * Math.sin(rt * 5);
     ctx.beginPath();
@@ -1039,7 +1140,7 @@ function easeOutBack(k: number): number {
 }
 
 /** Vẽ biểu tượng một mục xây dựng / quái ra canvas nhỏ (dùng cho UI HTML). */
-export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo' | 'mo', size = 64): HTMLCanvasElement {
+export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo' | 'rice' | 'mo', size = 64): HTMLCanvasElement {
   const c = document.createElement('canvas');
   const dpr = 2;
   c.width = c.height = size * dpr;
@@ -1052,12 +1153,41 @@ export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo'
     case 'catapult': ctx.translate(0, 4); drawCatapult(ctx, cx, cy, 1, -0.3, 9); break;
     case 'drum': ctx.translate(0, 4); drawDrum(ctx, cx, cy, 1, 0.5, 0); break;
     case 'forge': ctx.translate(0, 4); drawForge(ctx, cx, cy, 1, 0.3, 9, 0.2); break;
+    case 'farm': ctx.translate(0, 4); drawFarm(ctx, cx, cy, 2, 0); break;
+    case 'barracks': ctx.translate(0, 8); ctx.scale(0.88, 0.88); ctx.translate(4, 0); drawBarracks(ctx, cx, cy, 1, 0); break;
     case 'spike': ctx.translate(0, 6); drawSpike(ctx, cx, cy, SPIKE.durability, SPIKE.durability, 9); break;
     case 'pit': drawPit(ctx, cx, cy, 3); break;
     case 'wall': ctx.translate(0, 12); ctx.scale(0.85, 0.85); ctx.translate(5, 0); drawBambooClump(ctx, cx, cy, 0, 11, {}); break;
     case 'rat': drawRat(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'tiger': ctx.scale(0.72, 0.72); ctx.translate(14, 12); drawTiger(ctx, cx - 4, cy, 0, 0, 0); break;
     case 'lizard': ctx.scale(0.8, 0.8); ctx.translate(10, 8); drawLizard(ctx, cx, cy, 0, 0, 0); break;
+    case 'boar': ctx.scale(0.82, 0.82); ctx.translate(7, 7); drawBoar(ctx, cx - 2, cy, 0, 0, 0); break;
+    case 'bear': ctx.scale(0.75, 0.75); ctx.translate(10, 10); drawBear(ctx, cx - 2, cy, 0, 0, 0); break;
+    case 'wasp': ctx.translate(0, 14); drawWasp(ctx, cx, cy, 0, 0, 0); break;
+    case 'boss-tiger': ctx.scale(0.54, 0.54); ctx.translate(27, 26); drawBossTiger(ctx, cx - 4, cy, 0, 0, 0); break;
+    case 'boss-rat-king': ctx.scale(0.74, 0.74); ctx.translate(10, 10); drawBossRatKing(ctx, cx - 2, cy, 0, 0, 0); break;
+    case 'boss-rock-lizard': ctx.scale(0.62, 0.62); ctx.translate(18, 18); drawBossRockLizard(ctx, cx, cy, 0, 0, 0); break;
+    case 'boss-wasp-scout': ctx.scale(0.76, 0.76); ctx.translate(10, 18); drawBossWaspScout(ctx, cx, cy, 0, 0, 0); break;
+    case 'boss-silver-boar': ctx.scale(0.62, 0.62); ctx.translate(18, 18); drawBossSilverBoar(ctx, cx - 2, cy, 0, 0, 0, false, false); break;
+    case 'boss-great-wisp': ctx.scale(0.7, 0.7); ctx.translate(14, 24); drawBossGreatWisp(ctx, cx, cy, 0, 0, null, false); break;
+    case 'boss-wasp-queen': ctx.scale(0.66, 0.66); ctx.translate(16, 22); drawBossWaspQueen(ctx, cx, cy, 0, 0, 0, false); break;
+    case 'boss-stone-bear': ctx.scale(0.58, 0.58); ctx.translate(22, 22); drawBossStoneBear(ctx, cx - 2, cy, 0, 0, 0, false); break;
+    case 'boss-iron-tiger': ctx.scale(0.56, 0.56); ctx.translate(24, 24); drawBossIronTiger(ctx, cx - 4, cy, 0, 0, 0, false); break;
+    case 'boss-alpha-bear': ctx.scale(0.54, 0.54); ctx.translate(26, 26); drawBossAlphaBear(ctx, cx - 2, cy, 0, 0, 0, false); break;
+    case 'boss-water-snake': {
+      const tr: number[] = [];
+      for (let k = 0; k < 16; k++) tr.push((46 - k * 2.2) / 64, (32 + Math.sin(k * 0.55) * 5) / 64);
+      drawBossWaterSnake(ctx, tr, 64, 0, 0);
+      break;
+    }
+    case 'boss-python': {
+      const tr: number[] = [];
+      for (let k = 0; k < 22; k++) tr.push((44 - k * 1.8) / 64, (32 + Math.sin(k * 0.5) * 6) / 64);
+      ctx.scale(0.84, 0.84);
+      ctx.translate(4, 6);
+      drawBossPython(ctx, tr, 64, 0, 0, false);
+      break;
+    }
     case 'wisp': ctx.translate(0, 14); drawWisp(ctx, cx, cy, 0, 0, null); break;
     case 'snake': {
       const tr: number[] = [];
@@ -1111,6 +1241,7 @@ export function renderIcon(kind: BuildKind | Enemy['kind'] | 'shrine' | 'bamboo'
       ctx.stroke();
       break;
     }
+    case 'rice': drawRiceIcon(ctx); break;
     case 'mo': drawMo(ctx); break;
   }
   return c;

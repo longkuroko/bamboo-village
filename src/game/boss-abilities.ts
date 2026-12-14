@@ -1,0 +1,226 @@
+import { GAME } from '../data/config';
+import { BOSS_PHASE2, BossAbility, BossPhaseDef } from '../data/enemies';
+import type { BattleContext } from './battle-context';
+import type { EnemyFactory } from './enemy-factory';
+import { idx, inBounds, isWalkable, tx, ty } from './grid';
+import type { Enemy, MilitiaUnit } from './types';
+
+/** Lấy cấu hình pha hiện tại của boss (nếu đã qua pha 1). */
+export function activeBossPhaseDef(e: Enemy): BossPhaseDef | null {
+  const phases = e.def.boss?.phases;
+  if (!phases || e.bossPhase <= 1) return null;
+  return phases[Math.min(e.bossPhase - 2, phases.length - 1)] ?? null;
+}
+
+/** Hệ số tốc độ do pha boss hiện tại. */
+export function bossPhaseSpeedMul(e: Enemy): number {
+  const ph = activeBossPhaseDef(e);
+  if (ph?.speedMul !== undefined) return ph.speedMul;
+  return e.def.isBoss && e.bossPhase >= 2 ? BOSS_PHASE2.speedMul : 1;
+}
+
+/** Hệ số phá luỹ do pha boss hiện tại. */
+export function bossPhaseBreakMul(e: Enemy): number {
+  return activeBossPhaseDef(e)?.breakRateMul ?? 1;
+}
+
+/** Giáp hiệu lực của quái (có tính trường hợp pha 2 làm nứt đá giảm giáp như Gấu Đá Tảng). */
+export function effectiveArmor(e: Enemy): number {
+  const ph = activeBossPhaseDef(e);
+  if (ph?.armorOverride !== undefined) return ph.armorOverride;
+  return e.def.armor;
+}
+
+/** Hệ số giảm hồi chiêu kỹ năng khi boss sang pha cao hơn. */
+export function bossAbilityCdMul(e: Enemy): number {
+  const ph = activeBossPhaseDef(e);
+  if (ph?.abilityCdMul !== undefined) return ph.abilityCdMul;
+  return e.bossPhase >= 2 ? 0.5 : 1;
+}
+
+/** Hệ số tăng tốc từ hào quang Boss (vd Chuột Chúa Kho Thóc buff Chuột đồng, Sơn Lâm Hắc Hùng buff quái đất). */
+export function bossAuraSpeedMul(ctx: BattleContext, target: Enemy): number {
+  let mul = 1;
+  for (const b of ctx.enemies) {
+    if (b.dead || b === target || !b.def.boss) continue;
+    for (const ab of b.def.boss.abilities) {
+      if (ab.type !== 'auraHaste') continue;
+      if (ab.targetKind && target.kind !== ab.targetKind) continue;
+      if (!ab.targetKind && target.def.flying) continue;
+      const dx = target.x - b.x;
+      const dy = target.y - b.y;
+      if (dx * dx + dy * dy <= ab.radius * ab.radius) {
+        mul = Math.max(mul, ab.speedMul);
+      }
+    }
+  }
+  return mul;
+}
+
+/** Kiểm tra xem quái có kỹ năng húc vỡ luỹ khi lao không (Heo Rừng Nanh Bạc). */
+export function getRamBreakAbility(e: Enemy): Extract<BossAbility, { type: 'ramBreakWall' }> | null {
+  const list = e.def.boss?.abilities;
+  if (!list) return null;
+  for (const ab of list) if (ab.type === 'ramBreakWall') return ab;
+  return null;
+}
+
+/** Khởi tạo thời gian hồi chiêu ban đầu cho các kỹ năng định kỳ của boss. */
+export function initBossAbilityCds(e: Enemy): number[] {
+  const list = e.def.boss?.abilities;
+  if (!list) return [];
+  return list.map((ab) => {
+    switch (ab.type) {
+      case 'spawnBrood': return ab.intervalSec;
+      case 'leapWall': return ab.cooldownSec * 0.45;
+      case 'stunMilitia': return ab.cooldownSec * 0.5;
+      default: return 0;
+    }
+  });
+}
+
+/** Đồng bộ hồi chiêu khi boss vừa chuyển pha (giữ tương thích broodT cho test cũ). */
+export function onBossPhaseAdvanced(e: Enemy): void {
+  const cdMul = bossAbilityCdMul(e);
+  const list = e.def.boss?.abilities ?? [];
+  for (let i = 0; i < list.length; i++) {
+    const ab = list[i];
+    if (ab.type === 'spawnBrood') {
+      const cap = ab.intervalSec * cdMul;
+      e.abilityCds[i] = Math.min(e.abilityCds[i] ?? cap, cap);
+      e.broodT = Math.min(e.broodT, cap);
+    } else if (ab.type === 'leapWall' || ab.type === 'stunMilitia') {
+      const cap = ab.cooldownSec * cdMul;
+      e.abilityCds[i] = Math.min(e.abilityCds[i] ?? cap, cap);
+    }
+  }
+}
+
+/**
+ * Thử vồ vượt qua 1 ô luỹ đơn (Cọp Ba Móng / Cọp Rừng Chúa):
+ * Chỉ nhảy được khi ô kế trước là luỹ tre và ô ngay sau luỹ theo đúng hướng đó là ô đi được KHÔNG có luỹ.
+ * Luỹ 2 lớp liền nhau hoặc ô Cản sẽ chặn cú vồ.
+ */
+function tryLeapWall(ctx: BattleContext, e: Enemy): boolean {
+  if (e.state !== 'break' || e.wall < 0) return false;
+  const fx = tx(e.from);
+  const fy = ty(e.from);
+  const wx = tx(e.wall);
+  const wy = ty(e.wall);
+  const dx = wx - fx;
+  const dy = wy - fy;
+  const lx = wx + dx;
+  const ly = wy + dy;
+  if (!inBounds(lx, ly)) return false;
+  const land = idx(lx, ly);
+  if (!isWalkable(ctx.grid, land)) return false;
+  const afterWall = ctx.structAt[land];
+  if (afterWall && afterWall.kind === 'wall' && afterWall.hp > 0) return false;
+
+  // Thực hiện cú vồ qua luỹ
+  e.from = land;
+  e.to = land;
+  e.t = 0;
+  e.entered = true;
+  e.state = 'move';
+  e.wall = -1;
+  e.x = lx + 0.5;
+  e.y = ly + 0.5;
+  e.hist.push(land);
+  if (e.hist.length > 64) e.hist.splice(0, e.hist.length - 64);
+  ctx.fx.dust(wx + 0.5, wy + 0.5, 8, '#C9A877', 0.5);
+  ctx.fx.ring(lx + 0.5, ly + 0.5, 0.15, 0.85, 0.35, 'rgba(227,167,47,0.9)', 3);
+  ctx.fx.text(lx + 0.5, ly + 0.1, 'Vồ luỹ!', '#F3CB6B', 14, 0.75, true);
+  return true;
+}
+
+/** Đập đất / gầm làm choáng Dân quân trong bán kính. */
+function tryStunMilitia(ctx: BattleContext, militia: readonly MilitiaUnit[], e: Enemy, radius: number, stunSec: number): boolean {
+  const r2 = radius * radius;
+  let hit = 0;
+  for (const u of militia) {
+    if (u.dead) continue;
+    const dx = u.x - e.x;
+    const dy = u.y - e.y;
+    if (dx * dx + dy * dy <= r2) {
+      u.stunT = Math.max(u.stunT, stunSec);
+      hit++;
+    }
+  }
+  if (hit > 0) {
+    ctx.fx.ring(e.x, e.y, 0.2, radius, 0.45, 'rgba(179,58,43,0.85)', 3);
+    ctx.fx.dust(e.x, e.y, 8, '#C9A877', 0.45);
+    ctx.fx.text(e.x, e.y - 0.55, 'Choáng!', '#FF8A65', 14, 0.7, true);
+    return true;
+  }
+  return false;
+}
+
+/** Cập nhật toàn bộ kỹ năng định kỳ của boss trong khung hình dt. */
+export function tickBossAbilities(
+  ctx: BattleContext,
+  factory: EnemyFactory,
+  militia: readonly MilitiaUnit[],
+  e: Enemy,
+  dt: number,
+): void {
+  if (!e.def.isBoss) return;
+  const cfg = e.def.boss;
+  if (!cfg) {
+    // Fallback cho boss cũ chưa gắn BossConfig
+    const interval = e.bossPhase >= 2 ? BOSS_PHASE2.broodIntervalSec : GAME.bossSpawnIntervalSec;
+    e.broodT -= dt;
+    if (e.broodT <= 0) {
+      e.broodT += interval;
+      factory.spawnBrood(e, 2);
+    }
+    return;
+  }
+
+  const cdMul = bossAbilityCdMul(e);
+  for (let i = 0; i < cfg.abilities.length; i++) {
+    const ab = cfg.abilities[i];
+    if (ab.type === 'spawnBrood') {
+      const interval = ab.intervalSec * cdMul;
+      const cur = (e.abilityCds[i] ?? interval) - dt;
+      if (cur <= 0) {
+        e.abilityCds[i] = cur + interval;
+        e.broodT = e.abilityCds[i];
+        factory.spawnBrood(e, ab.count, ab.kind);
+      } else {
+        e.abilityCds[i] = cur;
+        e.broodT = cur;
+      }
+    } else if (ab.type === 'leapWall') {
+      const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
+      e.abilityCds[i] = cur;
+      if (cur <= 0 && e.state === 'break' && tryLeapWall(ctx, e)) {
+        e.abilityCds[i] = ab.cooldownSec * cdMul;
+      }
+    } else if (ab.type === 'stunMilitia') {
+      if (ab.minPhase && e.bossPhase < ab.minPhase) continue;
+      const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
+      e.abilityCds[i] = cur;
+      if (cur <= 0 && tryStunMilitia(ctx, militia, e, ab.radius, ab.stunSec)) {
+        e.abilityCds[i] = ab.cooldownSec * cdMul;
+      }
+    }
+  }
+  if (e.bossPhase >= 2 && Math.random() < dt * 6) ctx.fx.smoke(e.x, e.y, 0.35);
+}
+
+/** Kích hoạt hiệu ứng khi boss bị hạ (đẻ bầy cuối hoặc tách thân). */
+export function onBossDefeated(factory: EnemyFactory, e: Enemy): void {
+  const cfg = e.def.boss;
+  if (!cfg) {
+    if (e.def.isBoss) factory.spawnBrood(e, 4);
+    return;
+  }
+  for (const ab of cfg.abilities) {
+    if (ab.type === 'spawnBrood' && ab.onDeath && ab.onDeath > 0) {
+      factory.spawnBrood(e, ab.onDeath, ab.kind);
+    } else if (ab.type === 'splitOnDeath' && ab.count > 0) {
+      factory.spawnBrood(e, ab.count, ab.kind);
+    }
+  }
+}

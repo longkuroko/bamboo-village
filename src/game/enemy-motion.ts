@@ -37,26 +37,55 @@ export const TIGER_POUNCE_SEC = 0.3;
  */
 export function enemyMotion(kind: EnemyKind, t: number, angle: number, moving: boolean): Motion {
   switch (kind) {
-    case 'rat': {
+    case 'rat':
+    case 'boss-rat-king': {
       if (!moving) return NO_MOTION;
       const hop = Math.abs(Math.sin(Math.PI * RAT_HOP_HZ * t));
       return { dx: 0, dy: -hop * 3, rot: Math.sin(TAU * RAT_HOP_HZ * t) * 0.07, alpha: 1, scale: 1 };
     }
-    case 'wisp': {
+    case 'wisp':
+    case 'boss-great-wisp': {
       const fade = 0.5 + 0.5 * Math.sin((TAU * t) / WISP_FADE_PERIOD_SEC);
       return { dx: 0, dy: Math.sin((TAU * t) / WISP_BOB_PERIOD_SEC) * 5, rot: 0, alpha: 0.6 + 0.4 * fade, scale: 1 };
     }
-    case 'tiger': {
+    case 'tiger':
+    case 'boss-iron-tiger': {
       if (!moving) return NO_MOTION;
       const phase = t % TIGER_POUNCE_PERIOD_SEC;
       if (phase >= TIGER_POUNCE_SEC) return NO_MOTION;
       const k = Math.sin((Math.PI * phase) / TIGER_POUNCE_SEC);
       return { dx: Math.cos(angle) * 6 * k, dy: Math.sin(angle) * 6 * k - 2 * k, rot: 0, alpha: 1, scale: 1 + 0.12 * k };
     }
-    case 'lizard': {
+    case 'lizard':
+    case 'boss-rock-lizard': {
       if (!moving) return NO_MOTION;
       const sway = Math.sin(t * 6.5);
       return { dx: -Math.sin(angle) * sway * 3, dy: Math.cos(angle) * sway * 3, rot: sway * 0.06, alpha: 1, scale: 1 };
+    }
+    case 'boar':
+    case 'boss-silver-boar': {
+      if (!moving) return NO_MOTION;
+      const bob = Math.abs(Math.sin(t * 9));
+      return { dx: 0, dy: -bob * 2.2, rot: Math.sin(t * 9) * 0.04, alpha: 1, scale: 1 };
+    }
+    case 'bear':
+    case 'boss-stone-bear':
+    case 'boss-alpha-bear': {
+      if (!moving) return NO_MOTION;
+      const lumber = Math.sin(t * 5);
+      return { dx: 0, dy: -Math.abs(lumber) * 2.5, rot: lumber * 0.05, alpha: 1, scale: 1 };
+    }
+    case 'wasp':
+    case 'boss-wasp-scout':
+    case 'boss-wasp-queen': {
+      return { dx: Math.cos(t * 9) * 2.5, dy: Math.sin(t * 11) * 3.5, rot: Math.sin(t * 12) * 0.06, alpha: 1, scale: 1 };
+    }
+    case 'boss-tiger': {
+      if (!moving) return NO_MOTION;
+      const phase = t % TIGER_POUNCE_PERIOD_SEC;
+      if (phase >= TIGER_POUNCE_SEC) return NO_MOTION;
+      const k = Math.sin((Math.PI * phase) / TIGER_POUNCE_SEC);
+      return { dx: Math.cos(angle) * 7 * k, dy: Math.sin(angle) * 7 * k - 2.5 * k, rot: 0, alpha: 1, scale: 1 + 0.1 * k };
     }
     default:
       return NO_MOTION;

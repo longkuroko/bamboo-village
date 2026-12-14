@@ -9,6 +9,7 @@
  */
 import { SKILL_MO, SKILL_TRAU } from '../src/data/config';
 import { DIFFICULTIES, DIFFICULTY_ORDER, Difficulty } from '../src/data/difficulty';
+import { ENEMIES } from '../src/data/enemies';
 import { LEVELS, LevelDef } from '../src/data/levels';
 import { BuildKind, TOWERS, TowerKind, buildCost, isTowerKind } from '../src/data/towers';
 import { Game, Structure } from '../src/game/game';
@@ -71,8 +72,8 @@ function airCoverage(i: number, pts: [number, number][], range: number): number 
   return n;
 }
 
-function hasWisps(g: Game): boolean {
-  return g.level.waves.some((w) => w.some((grp) => grp.kind === 'wisp'));
+function hasAir(g: Game): boolean {
+  return g.level.waves.some((w) => w.some((grp) => !!ENEMIES[grp.kind].flying));
 }
 
 function distToPath(i: number, path: number[]): number {
@@ -177,7 +178,7 @@ function goodBuild(g: Game, st: GoodState): void {
     const kind = GOOD_PLAN[Math.min(count, GOOD_PLAN.length - 1)];
     if (count >= GOOD_PLAN.length * 2 || g.bamboo < buildCost(kind)) return;
     const path = pathTiles(g);
-    const air = kind === 'archer' && hasWisps(g) ? flightPoints(g) : [];
+    const air = kind === 'archer' && hasAir(g) ? flightPoints(g) : [];
     const range = kind === 'drum' ? 2.5 : TOWERS[kind].levels[0].range;
     let best = -1;
     let bestScore = 0;
@@ -204,7 +205,7 @@ function goodSkills(g: Game): void {
   if (g.canUseTrau()) {
     // Gọi trâu vào chỗ đông quái đất nhất (≥ 5 con trong vùng), ưu tiên quái gần đình
     const r2 = SKILL_TRAU.radius * SKILL_TRAU.radius;
-    const ground = g.enemies.filter((e) => !e.dead && !e.def.flying && e.kind !== 'boss' && e.state === 'move');
+    const ground = g.enemies.filter((e) => !e.dead && !e.def.flying && !e.def.isBoss && e.state === 'move');
     let best: { x: number; y: number; n: number } | null = null;
     for (const c of ground) {
       const cx = Math.floor(c.x);

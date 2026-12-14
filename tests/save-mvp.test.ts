@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_KEY, SAVE_KEY_V1, SaveStore, StorageLike } from '../src/core/save';
+import { LEVEL_COUNT, SAVE_KEY, SAVE_KEY_V1, SaveStore, StorageLike } from '../src/core/save';
+
+const pad = (a: number[]): number[] => [...a, ...new Array<number>(LEVEL_COUNT - a.length).fill(0)];
 
 class MemStorage implements StorageLike {
   map = new Map<string, string>();
@@ -23,7 +25,7 @@ describe('Người chơi MVP lên v1.0 giữ tiến trình (V1-SAVE-02, đầu-c
 
     const a = new SaveStore(m);
     expect(a.source).toBe('v1');
-    expect(a.data.stars.normal).toEqual([3, 2, 0, 0]);
+    expect(a.data.stars.normal).toEqual(pad([3, 2, 0, 0]));
     expect(a.data.unlocked).toBe(3);
     expect(a.data.muted).toBe(true);
     expect(a.data.tutorialSeen).toBe(true);
@@ -37,8 +39,8 @@ describe('Người chơi MVP lên v1.0 giữ tiến trình (V1-SAVE-02, đầu-c
     const b = new SaveStore(m);
     expect(b.source).toBe('v2');
     expect(b.data.unlocked).toBe(4);
-    expect(b.data.stars.easy).toEqual([0, 0, 2, 0]);
-    expect(b.data.stars.normal).toEqual([3, 2, 0, 0]);
+    expect(b.data.stars.easy).toEqual(pad([0, 0, 2, 0]));
+    expect(b.data.stars.normal).toEqual(pad([3, 2, 0, 0]));
   });
 
   it('v2 đã có thì v1 (cũ hơn hay bị sửa) không bao giờ đè lại', () => {
@@ -61,7 +63,7 @@ describe('Người chơi MVP lên v1.0 giữ tiến trình (V1-SAVE-02, đầu-c
     const b = new SaveStore(m);
     expect(b.source).toBe('v2');
     expect(b.data.unlocked).toBe(1);
-    expect(b.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(b.data.stars.normal).toEqual(pad([]));
     expect(b.data.muted).toBe(true);
     expect(b.data.difficulty).toBeNull();
   });
@@ -71,7 +73,7 @@ describe('Người chơi MVP lên v1.0 giữ tiến trình (V1-SAVE-02, đầu-c
     m.setItem(SAVE_KEY_V1, mvpSave(3, [3, 3, 1]));
     const s = new SaveStore(m);
     expect(s.data.unlocked).toBe(4);
-    expect(s.data.stars.normal).toEqual([3, 3, 0, 1]);
+    expect(s.data.stars.normal).toEqual(pad([3, 3, 0, 1]));
     expect(s.data.nightmareUnlocked).toBe(false);
     expect(s.recordWin(4, 'easy', 3).unlockedNightmare).toBe(false);
     expect(s.recordWin(4, 'normal', 1).unlockedNightmare).toBe(true);
@@ -83,7 +85,7 @@ describe('Người chơi MVP lên v1.0 giữ tiến trình (V1-SAVE-02, đầu-c
     m.setItem(SAVE_KEY_V1, mvpSave(2, [3, 0, 0]));
     const s = new SaveStore(m);
     expect(s.data.unlocked).toBe(2);
-    expect(s.data.stars.normal).toEqual([3, 0, 0, 0]);
+    expect(s.data.stars.normal).toEqual(pad([3, 0, 0, 0]));
   });
 
   it('kho lưu chặn ghi: vẫn chuyển được trong bộ nhớ ở mỗi lần mở, không ném lỗi', () => {
@@ -93,7 +95,7 @@ describe('Người chơi MVP lên v1.0 giữ tiến trình (V1-SAVE-02, đầu-c
     };
     let s!: SaveStore;
     expect(() => { s = new SaveStore(blocked); }).not.toThrow();
-    expect(s.data.stars.normal).toEqual([3, 2, 0, 0]);
+    expect(s.data.stars.normal).toEqual(pad([3, 2, 0, 0]));
     expect(() => s.recordWin(3, 'normal', 1)).not.toThrow();
   });
 

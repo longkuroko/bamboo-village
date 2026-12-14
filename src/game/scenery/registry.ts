@@ -12,6 +12,7 @@ import {
   drawFerryBoat, drawFerryPier, drawFishNet, drawKapokTree, drawReeds, drawWaterJar,
 } from './river-decor';
 import { drawBambooFence, drawBanyan, drawCourtWell, drawFlagPole, drawPondLotus } from './village-decor';
+import { drawMountainRock, drawPineTree, drawStoneCairn } from './mountain-decor';
 
 export interface Overhang {
   left: number;
@@ -58,4 +59,7 @@ export const DECOR_REGISTRY: Record<DecorKind, DecorSpec> = {
   flagPole: { w: 1, h: 1, grounds: LAND, volume: true, overhang: oh(0, 0, 15, 0), draw: drawFlagPole },
   courtWell: { w: 1, h: 1, grounds: LAND, volume: true, overhang: oh(0, 0, 0, 0), draw: drawCourtWell },
   bambooFence: { w: 1, h: 1, grounds: LAND, volume: true, overhang: oh(5, 5, 0, 0), draw: drawBambooFence },
+  pineTree: { w: 1, h: 1, grounds: LAND, volume: true, overhang: oh(2, 2, 6, 0), draw: drawPineTree },
+  mountainRock: { w: 1, h: 1, grounds: ['dryfield', ...LAND], volume: true, overhang: oh(2, 2, 2, 0), draw: drawMountainRock },
+  stoneCairn: { w: 1, h: 1, grounds: ['dryfield', ...LAND], volume: true, overhang: oh(0, 0, 4, 0), draw: drawStoneCairn },
 };

@@ -9,7 +9,7 @@ export interface Structure {
   i: number;
   x: number;
   y: number;
-  level: 1 | 2;
+  level: 1 | 2 | 3;
   spent: number;
   cd: number;
   angle: number;
@@ -65,6 +65,42 @@ export interface Enemy {
   stunT: number;
   /** chậm còn lại (giây) — boss trúng Gọi trâu */
   slowT: number;
+  /** pha của boss (1 = bình thường, 2 = nổi giận, 3 = cao trào) */
+  bossPhase: 1 | 2 | 3;
+  /** hồi chiêu còn lại của từng kỹ năng trong def.boss.abilities */
+  abilityCds: number[];
+  /** hướng ô hiện tại (dx, dy ∈ {-1,0,1}) và số ô đi thẳng liên tiếp (Lợn lòi, V1-ENM-09) */
+  dirX: number;
+  dirY: number;
+  straightCount: number;
+  /** Lợn lòi đang lao (tốc ×1.8, húc luỹ −60) */
+  charging: boolean;
+  /** thời gian khựng lại ở khúc cua (giây) */
+  stumbleT: number;
+  /** id Dân quân đang chặn đánh cận chiến (null = không bị chặn) */
+  engagedBy: number | null;
+}
+
+/** Dân quân cận chiến do Điếm canh gọi ra giữ đường (Vùng 2). */
+export interface MilitiaUnit {
+  id: number;
+  barracksId: number;
+  slot: 0 | 1 | 2;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  hp: number;
+  maxHp: number;
+  dead: boolean;
+  respawnT: number;
+  targetId: number | null;
+  attackCd: number;
+  swingT: number;
+  flashT: number;
+  facing: number;
+  /** thời gian bị choáng bởi kỹ năng boss (giây) */
+  stunT: number;
 }
 
 export interface Projectile {
@@ -101,13 +137,17 @@ export type GameEvent =
   | { type: 'earlyBonus'; bonus: number }
   | { type: 'mo' }
   | { type: 'trau'; x: number; y: number; hits: number }
-  | { type: 'boss' }
+  | { type: 'boss'; kind: EnemyKind }
+  | { type: 'bossPhase2'; kind: EnemyKind }
   | { type: 'wallBreak' }
   | { type: 'trap' }
   | { type: 'dawn' }
   | { type: 'win'; stars: number }
   | { type: 'lose' }
-  | { type: 'wallsChanged' };
+  | { type: 'wallsChanged' }
+  | { type: 'harvest'; rice: number }
+  | { type: 'repair'; heal: number }
+  | { type: 'militiaHit' };
 
 export interface PlaceCheck {
   ok: boolean;

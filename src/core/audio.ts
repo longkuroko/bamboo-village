@@ -5,7 +5,8 @@
 
 export type Sfx =
   | 'click' | 'build' | 'upgrade' | 'sell' | 'deny' | 'arrow' | 'launch' | 'boom' | 'forge' | 'hit'
-  | 'kill' | 'shrine' | 'wave' | 'clear' | 'mo' | 'boss' | 'wallBreak' | 'trap' | 'win' | 'lose' | 'coin';
+  | 'kill' | 'shrine' | 'wave' | 'clear' | 'mo' | 'trau' | 'boss' | 'wallBreak' | 'trap' | 'win' | 'lose' | 'coin'
+  | 'harvest' | 'repair' | 'militiaHit';
 
 // Ngũ cung (hò xự xang xê cống) quanh Rê
 const SCALE = [293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0];
@@ -201,6 +202,18 @@ export class Audio {
           }
         }
         break;
+      case 'trau':
+        // V1-SKL-07: tiếng tù và gọi đàn + tiếng chân trâu chạy rầm rập (Web Audio thuần)
+        if (this.ok(name, 0.4)) {
+          this.tone(196, 0.48, 'sawtooth', 0.22, { slideTo: 247, attack: 0.07 });
+          this.tone(392, 0.44, 'triangle', 0.16, { slideTo: 494, attack: 0.08 });
+          for (let i = 0; i < 6; i++) {
+            const d = 0.08 + i * 0.095;
+            this.tone(82 - (i % 2) * 10, 0.12, 'sine', 0.42, { delay: d, slideTo: 48 });
+            this.noise(0.09, 0.32, 'lowpass', 420, { delay: d });
+          }
+        }
+        break;
       case 'boss':
         if (this.ok(name, 1)) {
           this.tone(55, 1.6, 'sawtooth', 0.25, { slideTo: 45, attack: 0.2 });
@@ -218,6 +231,18 @@ export class Audio {
         break;
       case 'lose':
         if (this.ok(name, 1)) [5, 4, 2, 1, 0].forEach((k, i) => this.tone(SCALE[k] / 2, 0.6, 'triangle', 0.25, { delay: i * 0.2 }));
+        break;
+      case 'harvest':
+        if (this.ok(name, 0.25)) [3, 5, 7].forEach((k, i) => this.tone(SCALE[k], 0.16, 'triangle', 0.22, { delay: i * 0.06 }));
+        break;
+      case 'repair':
+        if (this.ok(name, 0.3)) [2, 4, 5, 7].forEach((k, i) => this.tone(SCALE[k], 0.22, 'sine', 0.24, { delay: i * 0.07 }));
+        break;
+      case 'militiaHit':
+        if (this.ok(name, 0.09)) {
+          this.noise(0.05, 0.16, 'bandpass', 1700, { q: 3 });
+          this.tone(240, 0.05, 'triangle', 0.12, { slideTo: 140 });
+        }
         break;
     }
   }

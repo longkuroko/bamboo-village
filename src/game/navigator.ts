@@ -1,12 +1,12 @@
-import { ENEMIES, EnemyKind } from '../data/enemies';
+import { ALL_ENEMY_KINDS, ENEMIES, EnemyKind } from '../data/enemies';
 import { WALL } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { idx, tx, ty } from './grid';
 import { WallInfo, bestNext, costField, stepField, tracePath } from './path';
 import type { Enemy } from './types';
 
-/** mọi loại quái đều đi theo đường (kể cả Ma trơi — chỉ khác hình dáng và luật bẫy/tháp) */
-const PATH_KINDS: readonly EnemyKind[] = ['rat', 'wisp', 'tiger', 'lizard', 'boss', 'snake', 'venom'];
+/** mọi loại quái đều đi theo đường (kể cả quái bay — chỉ khác hình dáng và luật bẫy/tháp) */
+const PATH_KINDS: readonly EnemyKind[] = ALL_ENEMY_KINDS;
 
 /**
  * Tìm đường cho quái: giữ trường chi phí của từng loại quái, chọn ô kế tiếp, tính lại khi luỹ đổi,
@@ -47,6 +47,10 @@ export class Navigator {
           e.to = a;
           e.t = 1 - e.t;
           e.entered = e.t >= 0.5;
+          e.charging = false;
+          e.straightCount = 0;
+          e.dirX = tx(e.to) - tx(e.from);
+          e.dirY = ty(e.to) - ty(e.from);
         }
       }
     }

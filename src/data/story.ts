@@ -1,0 +1,200 @@
+/**
+ * Cốt truyện Vùng 1 "Đồng bằng", tranh Đông Hồ, thoại nhân vật và "Lời làng" (V1-STORY-01..12).
+ *
+ * MỌI tên riêng (làng, nhân vật, trâu, vùng kế tiếp) chỉ khai báo một chỗ trong `NAMES`.
+ * Thoại và lời đề dùng mã giữ chỗ `{moc}`, `{cuTu}`, `{sen}`, `{mong}`, `{thach}`, `{diep}`, `{lang}`, `{vung2}`
+ * để đổi tên ở đây sẽ đổi ở mọi nơi hiển thị mà không phải sửa file nào khác.
+ */
+
+export const NAMES = {
+  lang: 'Trúc Nguyệt',
+  moc: 'Mộc',
+  cuTu: 'Cụ Từ',
+  sen: 'Bé Sen',
+  mong: 'Mộng',
+  thach: 'Bác Thạch',
+  diep: 'Cô Điệp',
+  vung2: 'Núi rừng',
+  vung3: 'Sông nước',
+} as const;
+
+export type NameKey = keyof typeof NAMES;
+export type SpeakerId = 'moc' | 'cuTu' | 'sen' | 'thach';
+
+export interface DialogueLine {
+  speaker: SpeakerId;
+  text: string;
+}
+
+export interface PaintingDef {
+  id: 'intro' | 'painting3' | 'ending';
+  /** id trong manifest `src/data/art.ts` */
+  artId: string;
+  title: string;
+  /** lời đề 2 câu lục bát dưới tranh */
+  couplet: [string, string];
+  /** đoạn chữ tóm tắt dùng khi tắt cờ `storyPaintings` (điểm cắt C2) hoặc lỗi ảnh */
+  fallbackCaption: string;
+  fallbackSpeaker: SpeakerId;
+}
+
+/** Thay mọi mã giữ chỗ `{id}` bằng tên hiển thị trong `NAMES`. */
+export function resolveStoryText(raw: string, names: Readonly<Record<string, string>> = NAMES): string {
+  return raw.replace(/\{([a-zA-Z0-9_]+)\}/g, (m, k: string) => (k in names ? names[k] : m));
+}
+
+export function speakerName(id: SpeakerId, names: Readonly<Record<string, string>> = NAMES): string {
+  return names[id] ?? id;
+}
+
+export const PAINTINGS: Record<PaintingDef['id'], PaintingDef> = {
+  intro: {
+    id: 'intro',
+    artId: 'story-01-mo-dau',
+    title: 'Đêm trăng đầu mùa khô',
+    couplet: [
+      'Làng tre trăng sáng đầu đình,',
+      'Mùa khô ai nổ vực xanh, hoạ về?',
+    ],
+    fallbackCaption: 'Giữa mùa khô, dân làng {lang} bầu {moc} làm trưởng làng. Đêm rằm đầu tiên, đàn chuột đồng to như mèo kéo xuống sân đình.',
+    fallbackSpeaker: 'cuTu',
+  },
+  painting3: {
+    id: 'painting3',
+    artId: 'story-03-sen-trau-mong',
+    title: '{sen} và trâu {mong}',
+    couplet: [
+      'Đồng khô nứt nẻ trăng lên,',
+      'Huýt sáo một tiếng, trâu hiền hoá giông.',
+    ],
+    fallbackCaption: 'Trên cánh đồng nứt nẻ lúc chạng vạng, {sen} huýt sáo dắt trâu {mong} buộc khăn đỏ ra đồng, xa xa muông thú chạy từ núi xuống.',
+    fallbackSpeaker: 'sen',
+  },
+  ending: {
+    id: 'ending',
+    artId: 'story-02-ket-vung-1',
+    title: 'Bình minh bến sông',
+    couplet: [
+      'Trăng tàn sóng lắng bến sông,',
+      'Núi cao ai phá đầu nguồn nước ơi?',
+    ],
+    fallbackCaption: 'Thuồng luồng con trườn về sông. {thach} từ núi xuống báo tin: có kẻ nổ đá trên rừng đầu nguồn khiến suối cạn, muông thú hoảng loạn.',
+    fallbackSpeaker: 'thach',
+  },
+};
+
+/** Thoại trước mỗi màn (2–4 câu, gọn ≤ 2 dòng ở 844×390). */
+export const LEVEL_DIALOGUES: Record<number, DialogueLine[]> = {
+  1: [
+    { speaker: 'cuTu', text: 'Luỹ tre không giết ai cả, {moc} ạ. Nó chỉ bảo lũ quái: lối này không phải của mày.' },
+    { speaker: 'moc', text: 'Thế… nó có bảo được ma trơi không, {cuTu}?' },
+    { speaker: 'cuTu', text: 'Ma trơi bay qua bẫy — cháu dựng Chòi cung nỏ mà đón nó!' },
+  ],
+  2: [
+    { speaker: 'moc', text: 'Bến sông có tới hai ngả đường vào đình, mà nước sông cạn thấy đáy rồi!' },
+    { speaker: 'cuTu', text: 'Cháu cứ giăng luỹ uốn hai ngả về một chỗ, để máy bắn đá quét cả đôi đường.' },
+  ],
+  3: [
+    { speaker: 'sen', text: 'Anh {moc} ơi! Em dắt trâu {mong} tới rồi, huýt một tiếng là cả đàn húc lùi hết!' },
+    { speaker: 'moc', text: 'Cẩn thận nhé {sen}, đồng khô nứt nẻ nên rắn độc luồn thẳng qua khe tre đấy!' },
+    { speaker: 'sen', text: 'Để em lo đẩy quái lùi lại — anh cứ bẻ đường cho thật dài vào!' },
+  ],
+  4: [
+    { speaker: 'cuTu', text: 'Sông dậy sóng rồi, Thuồng luồng con kéo thẳng lên Gò đình!' },
+    { speaker: 'moc', text: 'Giữ vững sân đình đêm nay — còn tre là còn làng {lang}!' },
+  ],
+  5: [
+    { speaker: 'thach', text: 'Lên tới {vung2} rồi! Gấu ngựa mình dày giáp cứng, cháu nâng tháp lên cấp 3 mà đón.' },
+    { speaker: 'sen', text: 'Coi chừng đàn ong vò vẽ bay nhanh lắm — nhớ dựng Nỏ liên châu quanh lối mòn!' },
+  ],
+  6: [
+    { speaker: 'thach', text: 'Đây là bản thợ đá. Mấy hôm nay tiếng nổ mìn vang suốt khe núi, thú dữ dồn cả về đây.' },
+    { speaker: 'moc', text: 'Hai ngả đường đá có sẵn lối vòng — cháu sẽ dựng luỹ tre gom chúng vào giữa bản!' },
+  ],
+  7: [
+    { speaker: 'sen', text: 'Suối đầu nguồn cạn trơ đáy rồi anh {moc} ơi, chỉ còn hai cây cầu gỗ bắc qua khe!' },
+    { speaker: 'moc', text: 'Giữ chặt đầu cầu bằng Pháo đá hộc và Lò ba ống bễ — đừng để chúng tràn qua.' },
+  ],
+  8: [
+    { speaker: 'thach', text: 'Cọp Ba Móng giữ cửa hang nổ đá rồi! Tiếng gầm của nó làm bầy thú hoảng loạn ùa ra theo.' },
+    { speaker: 'moc', text: 'Trống hội nổi lên, dốc hết sức giữ đình — ta mở lối tới đầu nguồn!' },
+  ],
+};
+
+/** Thoại kết vùng sau khi thắng Màn 4 lần đầu (hiện trước Tranh 2). */
+export const ENDING_DIALOGUE: DialogueLine[] = [
+  { speaker: 'moc', text: 'Thuồng luồng con rút về sông rồi… hình như chúng đang chạy trốn thứ gì đó.' },
+  { speaker: 'thach', text: 'Trên {vung2} có kẻ nổ đá, suối đầu nguồn cạn cả rồi! Cháu lên xem ngay đi.' },
+];
+
+/** Thoại kết Vùng 2 sau khi thắng Màn 8 lần đầu. */
+export const ENDING_DIALOGUE_R2: DialogueLine[] = [
+  { speaker: 'thach', text: 'Cọp Ba Móng rút vào rừng sâu rồi… hoá ra có kẻ chặn đập ở mạn {vung3} dưới kia!' },
+  { speaker: 'moc', text: 'Nước suối bắt đầu rỉ lại rồi. Ta xuống {vung3} tìm tận gốc cùng dân làng!' },
+];
+
+/** Màn "Còn tiếp" sau Tranh 2 (V1-STORY-05). */
+export const ENDING_CONTINUE = {
+  title: 'Còn tiếp: {vung2}',
+  body: 'Làng {lang} tạm yên qua đêm trăng vùng Đồng bằng. Chặng kế tiếp đưa {moc}, {sen} và trâu {mong} tiến lên rừng đầu nguồn tìm kẻ nổ đá.',
+  channelUrl: '',
+  channelLabel: 'Theo dõi cập nhật làng Tre',
+} as const;
+
+export const ENDING_CONTINUE_R2 = {
+  seal: 'Hết Vùng 2 · Núi rừng',
+  title: 'Còn tiếp: {vung3}',
+  body: 'Khe núi đã mở, Cọp Ba Móng rút lui. Chặng kế tiếp sẽ đưa {moc}, {sen} và {thach} xuôi về miền {vung3}.',
+} as const;
+
+/** Thoại ngắn trong trận (V1-STORY-06, V1-SKL-08): tự tắt, không tạm dừng game. */
+export const BATTLE_CALLOUTS = {
+  trauIntro: {
+    speaker: 'sen' as SpeakerId,
+    text: 'Bấm Gọi trâu (phím W) rồi chọn một khúc đường — trâu {mong} sẽ húc quái lùi lại!',
+    durationSec: 6,
+  },
+  bossPhase2: {
+    speaker: 'cuTu' as SpeakerId,
+    text: 'Cẩn thận {moc}! Nó nổi giận rồi, đẻ rắn nhanh gấp đôi đấy!',
+    durationSec: 3.5,
+  },
+  bossTigerPhase2: {
+    speaker: 'thach' as SpeakerId,
+    text: 'Cọp Ba Móng nổi điên rồi {moc}! Nó vồ luỹ đơn và gầm choáng dân quân!',
+    durationSec: 3.5,
+  },
+  bossGenericPhase2: {
+    speaker: 'cuTu' as SpeakerId,
+    text: 'Con trùm đang dốc toàn lực rồi {moc}!',
+    durationSec: 3.2,
+  },
+} as const;
+
+/** "Lời làng" — 10 câu ca dao/tục ngữ dân gian về tre, trâu, mùa màng (V1-STORY-11, H9). */
+export const LOI_LANG: readonly string[] = [
+  'Tre già măng mọc, còn tre là còn làng.',
+  'Con trâu là đầu cơ nghiệp.',
+  'Đất lành chim đậu, luỹ dày làng yên.',
+  'Một cây làm chẳng nên non, ba cây chụm lại nên hòn núi cao.',
+  'Trâu ơi ta bảo trâu này, trâu ra ngoài ruộng trâu cày với ta.',
+  'Bầu ơi thương lấy bí cùng, tuy rằng khác giống nhưng chung một giàn.',
+  'Nước chảy đá mòn, đường vòng giữ được sân đình.',
+  'Ăn quả nhớ kẻ trồng cây, giữ làng nhớ buổi chung tay dựng rào.',
+  'Đêm rằm trăng tỏ bờ mương, khéo uốn luỹ tre vững bước đường.',
+  'Có công mài sắt, có ngày nên kim.',
+];
+
+/** Chọn 1 câu "Lời làng" ngẫu nhiên, không trùng câu vừa hiện liền trước (V1-STORY-11). */
+export class LoiLangPicker {
+  private last = -1;
+
+  next(rng: () => number = Math.random): string {
+    const n = LOI_LANG.length;
+    if (n <= 1) return LOI_LANG[0] ?? '';
+    let idx = Math.floor(rng() * n) % n;
+    if (idx === this.last) idx = (idx + 1) % n;
+    this.last = idx;
+    return LOI_LANG[idx];
+  }
+}

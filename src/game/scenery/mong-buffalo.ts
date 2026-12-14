@@ -72,3 +72,87 @@ export function drawMongLying(ctx: Ctx, x: number, y: number): void {
   inkStroke(ctx, 24, -27, 32, -27, 2.4, PAL.red);
   ctx.restore();
 }
+
+/**
+ * Trâu đang lao trong kỹ năng Gọi trâu (V1-SKL-07).
+ * Con đầu đàn (`isMong = true`) mang khăn đỏ son buộc ở sừng giống `drawMongLying`.
+ */
+export function drawBuffaloCharging(
+  ctx: Ctx, x: number, y: number, gallop: number, isMong: boolean, flipX: boolean, scale = 0.72,
+): void {
+  const hop = Math.abs(Math.sin(gallop)) * 4;
+  const stride = Math.sin(gallop) * 8;
+  ctx.save();
+  ctx.translate(x, y - hop);
+  if (flipX) ctx.scale(-1, 1);
+  ctx.scale(scale, scale);
+  groundShadow(ctx, 0, 10 + hop, 28, 6, 0.25);
+  // chân sau & chân trước đánh nhịp chạy
+  const legs: [number, number, number][] = [
+    [-16, 0, -stride],
+    [-10, 1, stride * 0.8],
+    [10, 0, stride],
+    [16, 1, -stride * 0.8],
+  ];
+  for (const [lx, ly, dx] of legs) {
+    ctx.beginPath();
+    ctx.moveTo(lx, ly - 6);
+    ctx.lineTo(lx + dx, ly + 11);
+    ink(ctx, 6.2);
+    ctx.beginPath();
+    ctx.moveTo(lx, ly - 6);
+    ctx.lineTo(lx + dx, ly + 11);
+    ink(ctx, 3.4, MONG_BODY);
+  }
+  // đuôi vểnh khi lao
+  ctx.beginPath();
+  ctx.moveTo(-24, -13);
+  ctx.quadraticCurveTo(-36, -18 + Math.sin(gallop * 1.5) * 4, -39, -9);
+  ink(ctx, 3.2);
+  // thân cơ bắp lao về phía trước
+  ell(ctx, -2, -12, 26, 14, -0.08);
+  fillInk(ctx, MONG_BODY, 2.6);
+  ell(ctx, 0, -4, 18, 6);
+  ctx.fillStyle = MONG_BELLY;
+  ctx.fill();
+  // đầu cúi thấp húc
+  ell(ctx, 25, -13, 10, 8, 0.25);
+  fillInk(ctx, MONG_BODY, 2.4);
+  ell(ctx, 33, -10, 5, 4.2, 0.2);
+  fillInk(ctx, MONG_BELLY, 1.8);
+  // mắt tròn tập trung
+  ell(ctx, 27, -15, 2, 2);
+  ctx.fillStyle = PAL.white;
+  ctx.fill();
+  ell(ctx, 27.6, -15, 1.1, 1.1);
+  ctx.fillStyle = INK;
+  ctx.fill();
+  // cặp sừng liềm rộng
+  ctx.beginPath();
+  ctx.moveTo(22, -19);
+  ctx.bezierCurveTo(15, -32, 3, -34, -4, -27);
+  ink(ctx, 5.5);
+  ctx.beginPath();
+  ctx.moveTo(22, -19);
+  ctx.bezierCurveTo(15, -32, 3, -34, -4, -27);
+  ink(ctx, 2.8, PAL.stoneLight);
+  // dấu nhận diện trâu Mộng: khăn đỏ son buộc ở sừng
+  if (isMong) {
+    ctx.beginPath();
+    ctx.moveTo(18, -21);
+    ctx.lineTo(23, -29);
+    ctx.lineTo(26, -22);
+    ctx.closePath();
+    fillInk(ctx, PAL.red, 1.6);
+    // dải khăn phất về sau theo gió
+    ctx.beginPath();
+    ctx.moveTo(19, -23);
+    ctx.quadraticCurveTo(11, -24 + Math.sin(gallop) * 3, 5, -20);
+    ink(ctx, 4.4);
+    ctx.beginPath();
+    ctx.moveTo(19, -23);
+    ctx.quadraticCurveTo(11, -24 + Math.sin(gallop) * 3, 5, -20);
+    ink(ctx, 2.4, PAL.red);
+  }
+  ctx.restore();
+}

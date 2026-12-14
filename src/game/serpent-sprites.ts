@@ -82,14 +82,14 @@ function drawSnakeHead(ctx: Ctx, pts: [number, number][], t: number, C: (c: stri
 
 type BossPoint = [number, number, number];
 
-/** Boss Thuồng luồng con: rắn-rồng nước to, thân khúc, sừng vàng, râu đỏ, vây hai bên. */
-export function drawBoss(ctx: Ctx, trail: number[], T: number, t: number, flash: number): void {
+/** Boss Thuồng luồng con: rắn-rồng nước to, thân khúc, sừng vàng, râu đỏ, vây hai bên. Pha 2 đổi sắc + mắt rực. */
+export function drawBoss(ctx: Ctx, trail: number[], T: number, t: number, flash: number, enraged = false): void {
   const C = painter(flash);
   const n = Math.min(trail.length / 2, BOSS_POINTS);
   if (n < 2) return;
   const pts: BossPoint[] = [];
   for (let k = 0; k < n; k++) {
-    const wob = Math.sin(t * 4 - k * 0.6) * 3 * Math.min(1, k / 4);
+    const wob = Math.sin(t * (enraged ? 6 : 4) - k * 0.6) * (enraged ? 3.8 : 3) * Math.min(1, k / 4);
     const r = 19 * (1 - (k / n) * 0.72);
     pts.push([trail[k * 2] * T + wob, trail[k * 2 + 1] * T - wob * 0.5, r]);
   }
@@ -101,8 +101,8 @@ export function drawBoss(ctx: Ctx, trail: number[], T: number, t: number, flash:
     ctx.fillStyle = INK;
     ctx.fill();
   }
-  for (let k = n - 1; k >= 0; k--) drawBossSegment(ctx, pts[k], k, C);
-  drawBossHead(ctx, pts, t, C);
+  for (let k = n - 1; k >= 0; k--) drawBossSegment(ctx, pts[k], k, C, enraged);
+  drawBossHead(ctx, pts, t, C, enraged);
 }
 
 /** Cặp vây lá chĩa chéo ra hai bên thân (nét nhận diện, khác mọi quái khác). */
@@ -125,10 +125,10 @@ function drawSideFins(ctx: Ctx, pts: BossPoint[], k: number, C: (c: string) => s
   }
 }
 
-function drawBossSegment(ctx: Ctx, p: BossPoint, k: number, C: (c: string) => string): void {
+function drawBossSegment(ctx: Ctx, p: BossPoint, k: number, C: (c: string) => string, enraged: boolean): void {
   const [px, py, r] = p;
   ell(ctx, px, py, r, r);
-  ctx.fillStyle = C(k % 2 ? '#2F5E6E' : '#356A7A');
+  ctx.fillStyle = C(enraged ? (k % 2 ? '#5A2729' : '#263B54') : (k % 2 ? '#2F5E6E' : '#356A7A'));
   ctx.fill();
   if (k % BOSS_DORSAL_EVERY === 0 && k > 0) {
     ctx.beginPath();
@@ -136,14 +136,14 @@ function drawBossSegment(ctx: Ctx, p: BossPoint, k: number, C: (c: string) => st
     ctx.lineTo(px, py - r * 1.3);
     ctx.lineTo(px + r * 0.45, py - r * 0.2);
     ctx.closePath();
-    fillInk(ctx, C(PAL.red), 1.5);
+    fillInk(ctx, C(enraged ? '#E04A32' : PAL.red), 1.5);
   }
   ell(ctx, px, py + r * 0.25, r * 0.35, r * 0.25);
-  ctx.fillStyle = C('#D9B55A');
+  ctx.fillStyle = C(enraged ? '#F0B64A' : '#D9B55A');
   ctx.fill();
 }
 
-function drawBossHead(ctx: Ctx, pts: BossPoint[], t: number, C: (c: string) => string): void {
+function drawBossHead(ctx: Ctx, pts: BossPoint[], t: number, C: (c: string) => string, enraged: boolean): void {
   const [hx, hy] = pts[0];
   const a = Math.atan2(pts[0][1] - pts[2][1], pts[0][0] - pts[2][0]);
   ctx.save();
@@ -174,14 +174,14 @@ function drawBossHead(ctx: Ctx, pts: BossPoint[], t: number, C: (c: string) => s
   ctx.quadraticCurveTo(34, 0, 28, 7);
   ctx.quadraticCurveTo(12, 17, -10, 15);
   ctx.closePath();
-  fillInk(ctx, C('#3F7A8A'), 2.8);
+  fillInk(ctx, C(enraged ? '#6E2B2B' : '#3F7A8A'), 2.8);
   ctx.beginPath();
   ctx.moveTo(24, -5);
   ctx.quadraticCurveTo(31, 0, 24, 5);
   ink(ctx, 2);
   for (const s of [-1, 1]) {
     ell(ctx, 10, s * 8, 4, 3.4);
-    fillInk(ctx, '#FF5A3C', 1.6);
+    fillInk(ctx, enraged ? '#FFCC33' : '#FF5A3C', 1.6);
     ell(ctx, 11, s * 8, 1.3, 2.2);
     ctx.fillStyle = INK;
     ctx.fill();

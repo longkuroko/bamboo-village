@@ -133,7 +133,16 @@ Thuồng luồng) kèm giải thích ngắn trong Sổ tay.
 | Rắn con | 1, 4 | Nhỏ, nhanh, đông. |
 | Gấu ngựa | 2 | Ngực có vầng trăng trắng; tát một cái, dân quân văng ra luống khoai. |
 | Ong vò vẽ (bay) | 2 | Tổ bị nổ tung, cả đàn bay xuống tìm kẻ trả thù — anh Lực chạy trước tiên. |
-| Cọp Ba Móng (boss vùng 2) | 2 | Cọp chúa của núi, một chân kẹt bẫy sắt của người lạ. Đau nên dữ. |
+| Cọp Ba Móng (boss vùng 2) | 2 | Cọp chúa của núi, một chân kẹt bẫy sắt của người lạ. Đau nên dữ; vồ vượt qua luỹ đơn và gầm làm choáng dân quân. |
+| Chuột Chúa Kho Thóc (tiểu trùm) | 1–2 | Chuột chúa khoác mảnh vải điều dẫn bầy xuống tìm thóc; đi tới đâu lũ chuột xung quanh chạy nhanh tới đó. |
+| Rắn Nước Khổng Lồ (tiểu trùm) | 1–2 | Rắn nước già luồn qua khe luỹ tre, kéo theo rắn con bò dọc bờ mương. |
+| Thằn Lằn Đá Già (tiểu trùm) | 1–2 | Lưng đóng dày đá ong, lửa lò rèn không hề hấn gì. |
+| Ong Thợ Chúa (tiểu trùm bay) | 1–2 | Ong đầu đàn trinh sát đường bay xuống làng, gọi thêm ong con theo sau. |
+| Heo Rừng Nanh Bạc (trung trùm) | 1–2 | Heo rừng đầu đàn có cặp nanh trắng dài; lấy đà 4 ô thẳng là húc tung luỹ tre, nhưng gặp cua gắt thì tự loạng choạng. |
+| Lửa Ma Trơi Lớn (trung trùm bay) | 1–2 | Đốm lửa xanh tụ thành khối lớn; vỡ ra lại tán thành ba đốm ma trơi con. |
+| Chúa Ong Vò Vẽ (trung trùm bay) | 1–2 | Chúa tổ ong bị nổ trên núi, kéo đàn bay xuống trả thù. |
+| Gấu Chúa Đá Tảng (trung trùm) | 1–2 | Gấu già ngủ cạnh mỏ đá, vai bám đầy đá tảng; tát đất làm choáng cả đội dân quân. |
+| Cọp Rừng Chúa / Mãng Xà Rừng Sâu / Sơn Lâm Hắc Hùng (trùm cuối màn) | 1–2 | Các thủ lĩnh đầu đàn trấn giữ từng chặng đường vùng Đồng bằng & Núi rừng, mỗi con chỉ xuất hiện một lần duy nhất trong vùng. |
 | Rắn độc | (1 nếu kịp ở v1.0), 3–4 | Không phá luỹ, không đi vòng — luồn qua khe tre. Cắn ai người ấy tím tái phải lui về. |
 | Tôm binh (lội nước) | 3–4 | "Tôm binh cua tướng" trong lời các cụ; lội qua được ao, ruộng. |
 | Cá Trê Tinh (boss vùng 3) | 3 | Trê già trăm tuổi giữ cửa vực; tiếng nổ làm nó điếc đặc, quẫy tung bờ. |

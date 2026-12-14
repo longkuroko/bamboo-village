@@ -117,7 +117,7 @@ describe('AccountSession', () => {
     await session.register('a@x.vn', 'mat-khau-dai-du');
     save.recordWin(1, 'normal', 3);
     await session.logout(false);
-    expect(save.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(save.data.stars.normal.every((s) => s === 0)).toBe(true);
     expect(save.data.unlocked).toBe(1);
     expect(server.data?.stars.normal[0]).toBe(3);
     expect(server.epoch).toBe(0);
@@ -202,7 +202,7 @@ describe('AccountSession', () => {
     save.reset(); // đã đăng nhập
     await settle();
     expect(server.resets).toBe(1);
-    expect(server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(server.data?.stars.normal.every((s) => s === 0)).toBe(true);
   });
 
   describe('dữ liệu của tài khoản khác trên cùng trình duyệt (M4)', () => {
@@ -221,9 +221,9 @@ describe('AccountSession', () => {
       await asUserA(r);
       expect(await r.session.login('b@x.vn', 'mat-khau-dai-du')).toBe('entered');
       expect(r.log.asked).toHaveLength(1);
-      expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
+      expect(r.save.data.stars.normal.every((s) => s === 0)).toBe(true);
       expect(r.save.data.unlocked).toBe(1);
-      expect(r.server.data?.stars.normal ?? [0, 0, 0, 0]).toEqual([0, 0, 0, 0]);
+      expect((r.server.data?.stars.normal ?? []).every((s) => s === 0)).toBe(true);
       expect(r.log.replaced).toContain('merged');
     });
 
@@ -277,8 +277,8 @@ describe('AccountSession', () => {
       expect(await r.session.logout(true)).toBe('done');
       r.server.otherDeviceResets(); // A xoá tiến trình ở máy khác (epoch tăng)
       await r.session.login('a@x.vn', 'mat-khau-dai-du');
-      expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
-      expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+      expect(r.save.data.stars.normal.every((s) => s === 0)).toBe(true);
+      expect(r.server.data?.stars.normal.every((s) => s === 0)).toBe(true);
       expect(r.log.replaced).toContain('remote-reset');
     });
   });

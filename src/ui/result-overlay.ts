@@ -9,12 +9,16 @@ export interface ResultView {
   levelId: number;
   levelName: string;
   shrineHp: number;
-  /** màn cuối: nút "Màn tiếp" thành "Về menu" */
+  /** màn cuối: nút "Màn tiếp" thành "Về menu" (hoặc "Tiếp" sang kết vùng ở lần thắng đầu) */
   isLastLevel: boolean;
+  /** thắng Màn 4 lần đầu → nút "Tiếp" mở thoại kết + Tranh 2 + "Còn tiếp" (V1-STORY-05) */
+  endingNext?: boolean;
   /** số liệu + lý do sao + mẹo (V1-GPL-05); thiếu → màn kết như MVP */
   summary?: ResultSummary | null;
   /** thua 2 lần liền ở Thường, chưa gợi ý màn này (V1-GPL-06) */
   suggestEasy?: boolean;
+  /** câu ca dao "Lời làng" hiện ở màn Thua (V1-STORY-11) */
+  loiLang?: string | null;
 }
 
 export interface ResultActions {
@@ -23,6 +27,7 @@ export interface ResultActions {
   nextLevel(): void;
   goLevels(): void;
   playEasy(): void;
+  playEnding?(): void;
 }
 
 /** Chữ gợi ý Dễ (V1-GPL-06); chủ nhân duyệt cùng file truyện. */
@@ -65,9 +70,11 @@ export function buildResultModal(v: ResultView, a: ResultActions): HTMLElement {
       ...(v.summary ? [summaryBlock(v.summary)] : []),
       h('div', { class: 'modal-actions' },
         button(`${ICON.replay}<span>Chơi lại</span>`, 'secondary', () => a.restart()),
-        v.isLastLevel
-          ? button(`${ICON.home}<span>Về menu</span>`, 'primary', () => a.goMenu())
-          : button(`<span>Màn tiếp</span>${ICON.next}`, 'primary', () => a.nextLevel()),
+        v.endingNext && a.playEnding
+          ? button(`<span>Tiếp</span>${ICON.next}`, 'primary', () => a.playEnding!())
+          : v.isLastLevel
+            ? button(`${ICON.home}<span>Về menu</span>`, 'primary', () => a.goMenu())
+            : button(`<span>Màn tiếp</span>${ICON.next}`, 'primary', () => a.nextLevel()),
         button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => a.goLevels()),
       ),
     );
@@ -77,6 +84,7 @@ export function buildResultModal(v: ResultView, a: ResultActions): HTMLElement {
       h('h2', { class: 'modal-title' }, 'Đình làng thất thủ'),
       h('p', { class: 'modal-sub' }, 'Quái đã tràn vào sân đình. Dựng lại luỹ tre và thử thêm lần nữa!'),
       ...(v.summary ? [summaryBlock(v.summary)] : []),
+      ...(v.loiLang ? [h('p', { class: 'result-loilang' }, `“${v.loiLang}”`)] : []),
       ...(v.suggestEasy ? [h('p', { class: 'result-easy' }, EASY_SUGGEST_TEXT)] : []),
       h('div', { class: 'modal-actions' },
         button(`${ICON.replay}<span>Chơi lại</span>`, 'primary', () => a.restart()),

@@ -334,3 +334,18 @@ Gửi kèm ảnh cho Kuroko; Kuroko lưu sổ ở `design/image-log.md` khi có 
 | 20–21/12 | Hậu kỳ thẻ quái; tạo e1, d1, d2 (+ f1 nếu mở H14) | Bản giao |
 | **22/12** | Gửi Kuroko toàn bộ bản giao | DEV gắn trước đóng tính năng 23/12 |
 | 24–29/12 | Chỉ sửa ảnh đã có (tăng `-vN`) theo góp ý playtest | |
+
+---
+
+## 11. Bổ sung Prompt Thẻ Boss Mở Rộng (Bể Boss 3 bậc — dùng cùng SB-v1 & NG-v1)
+
+Dùng cùng khung `CARD-v1` + `SB-v1` + `NG-v1` (§2), nền giấy điệp phẳng `#F2E3C6`, tỉ lệ 1:1, không chữ, không hiệu ứng 3D/phát sáng.
+
+| Mã | Tên Boss | Mô tả `{CREATURE}` (tiếng Anh) |
+|---|---|---|
+| `boss-rat-king` | Chuột Chúa Kho Thóc *(Tiểu trùm)* | Plump commanding giant field rat in three-quarter view, earthy brown fur (`#8A7560`), large round pink-tinted ears (`#D9938A`), thick curling S-shaped tail, wearing a small flat cinnabar red (`#B33A2B`) folk neck sash and holding a tiny bundle of golden rice stalks (`#E3A72F`). |
+| `boss-wasp-queen` | Chúa Ong Vò Vẽ *(Trung trùm bay)* | Giant hornet queen in three-quarter view with wings spread wide, sophora yellow (`#E3A72F`) and charcoal black (`#2A1F17`) striped abdomen, wood-brown thorax with cinnabar red crest mark, flat cream veined wings, clutching a broken chunk of papery honeycomb nest (`#C99A4B`). |
+| `boss-silver-boar` | Heo Rừng Nanh Bạc *(Trung trùm)* | Massive charging mountain wild boar with head lowered, dark wood-brown coat (`#5E3A1A`), bristled spine mane, cinnabar red eyes, huge dramatically curved ivory-white tusks (`#FFF8EA`), tiny flat dust puffs at hooves. |
+| `boss-stone-bear` | Gấu Chúa Đá Tảng *(Trung trùm)* | Huge Asian moon bear standing powerfully with one paw raised, charcoal-brown fur with crisp ivory crescent moon on chest, angular flat quarry stone plates (`#8F8A7E`) with tiny leaf-green moss accents (`#6E8B3D`) across shoulders and forearms, sophora yellow eyes. |
+| `boss-catfish` | Cá Trê Tinh *(Trùm Vùng 3)* | Enormous ancient Vietnamese river catfish curving energetically in side view, wide flat head with long curving black barbels, slate-indigo body (`#2F4B6E`), golden belly (`#E3A72F`), cinnabar red fin tips, two stylized curling folk wave spirals beneath. |
+| `boss-final` | Thuồng Luồng Chúa Vực Ngân *(Trùm cuối Vùng 4)* | Ancient Vietnamese mythological river water-serpent (strictly NOT a Chinese dragon: NO antlers, NO whiskers, NO legs), thick coiled indigo-teal scaled body (`#2F4B6E`), golden-ochre belly plates (`#D9B55A`), jagged cinnabar red dorsal fin (`#B33A2B`), serpent head curving protectively around a flat pale ivory circular pearl (`Ngọc Vực`, thin ink outline, no glow). |

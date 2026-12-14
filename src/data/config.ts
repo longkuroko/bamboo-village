@@ -15,6 +15,15 @@ export const GAME = {
   bossSpawnIntervalSec: 6,
 } as const;
 
+/** Kinh tế Lúa & Sửa đình (Vùng 2+): Ruộng sinh Lúa mỗi đợt, dùng Lúa sửa máu đình. */
+export const RICE = {
+  startRice: 20,
+  repairCost: 25,
+  repairHeal: 3,
+  repairCooldownSec: 10,
+  repairKey: 'e',
+} as const;
+
 export const SKILL_MO = {
   name: 'Gõ mõ báo động',
   attackSpeedBonus: 0.5,
@@ -51,4 +60,19 @@ export const SPAWN_GAP: Record<string, number> = {
   boss: 2.0,
   snake: 0.5,
   venom: 1.0,
+  boar: 1.2,
+  bear: 1.6,
+  wasp: 0.7,
+  'boss-tiger': 2.0,
+  'boss-rat-king': 1.8,
+  'boss-water-snake': 1.8,
+  'boss-rock-lizard': 1.8,
+  'boss-wasp-scout': 1.8,
+  'boss-silver-boar': 1.9,
+  'boss-great-wisp': 1.9,
+  'boss-wasp-queen': 1.9,
+  'boss-stone-bear': 1.9,
+  'boss-iron-tiger': 2.0,
+  'boss-python': 2.0,
+  'boss-alpha-bear': 2.0,
 };

@@ -336,3 +336,88 @@ function drawWispTail(ctx: Ctx, x: number, cy: number, t: number): void {
   ctx.fill();
   ink(ctx, 2, '#1D4E5A');
 }
+
+// ───────────────────────── Lợn lòi (H8, V1-ENM-08) ─────────────────────────
+
+const BOAR_COAT = '#3E2E22';
+const BOAR_SNOUT = '#9E7864';
+const BOAR_TUSK = '#FFF8EA';
+
+/**
+ * Lợn lòi nhìn từ trên/chéo (V1-ENM-08): thân thấp đậm, bờm dựng dọc sống lưng, mõm dài,
+ * cặp nanh cong trắng rõ ở cả ảnh đen trắng. Khi lao (`charging`): thân chúi + vệt tốc độ;
+ * khi khựng (`stumbling`): thân lắc loạng choạng.
+ */
+export function drawBoar(
+  ctx: Ctx, x: number, y: number, angle: number, walk: number, flash: number,
+  charging = false, stumbling = false,
+): void {
+  const C = painter(flash);
+  groundShadow(ctx, x, y + 6, 20, 8);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle + (stumbling ? Math.sin(walk * 4) * 0.24 : 0));
+  if (charging) ctx.translate(4, 0);
+  const sw = Math.sin(walk * (charging ? 3.2 : 1.9));
+  // vệt tốc độ phía sau khi đang lao
+  if (charging) {
+    for (const sy of [-8, 0, 8]) line(ctx, -22, sy, -34 - (sy === 0 ? 5 : 0), sy, 2, 'rgba(242,227,198,0.85)');
+  }
+  // đuôi ngắn xoắn
+  tailStroke(ctx, () => {
+    ctx.beginPath();
+    ctx.moveTo(-17, 0);
+    ctx.quadraticCurveTo(-24, sw * 5, -26, sw * 2 - 4);
+  }, 4, 2, C(BOAR_COAT));
+  // 4 chân móng guốc
+  for (const [lx, ly, ph] of [[10, -11, 0], [10, 11, Math.PI], [-10, -10, Math.PI], [-10, 10, 0]] as Leg[]) {
+    ell(ctx, lx + Math.sin(walk * (charging ? 3.2 : 1.9) + ph) * (charging ? 6 : 3.5), ly, 4.4, 3);
+    fillInk(ctx, C('#2A1F17'), 1.8);
+  }
+  // thân chắc thấp
+  ell(ctx, -1, 0, 18, 12.5);
+  fillInk(ctx, C(BOAR_COAT), 2.8);
+  // bờm lông dựng dọc sống lưng (nét nhận diện mạnh)
+  ctx.beginPath();
+  for (let i = -14; i <= 10; i += 4) {
+    ctx.moveTo(i, -2.5);
+    ctx.lineTo(i + 2, -5.5);
+    ctx.lineTo(i + 4, 2.5);
+  }
+  ink(ctx, 2.2, C('#231810'));
+  // đầu chúi + mõm dài
+  ctx.beginPath();
+  ctx.moveTo(8, -9);
+  ctx.quadraticCurveTo(21, -7, 26, -3.5);
+  ctx.lineTo(26, 3.5);
+  ctx.quadraticCurveTo(21, 7, 8, 9);
+  ctx.closePath();
+  fillInk(ctx, C('#4E3A2B'), 2.4);
+  // mũi đĩa đặc trưng
+  ell(ctx, 26, 0, 2.8, 4.5);
+  fillInk(ctx, C(BOAR_SNOUT), 1.8);
+  // hai tai nhọn dựng
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(7, s * 8);
+    ctx.lineTo(4, s * 14);
+    ctx.lineTo(12, s * 10);
+    ctx.closePath();
+    fillInk(ctx, C(BOAR_COAT), 1.8);
+  }
+  // cặp nanh cong trắng nổi bật (phân biệt ngay với Cọp)
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(19, s * 5);
+    ctx.quadraticCurveTo(26, s * 11, 22, s * 15);
+    ctx.quadraticCurveTo(22, s * 9, 16, s * 6);
+    ctx.closePath();
+    fillInk(ctx, C(BOAR_TUSK), 1.8);
+  }
+  // mắt đỏ son nhỏ
+  for (const s of [-1, 1]) {
+    ell(ctx, 16, s * 4.5, 2.1, 1.8);
+    fillInk(ctx, charging ? '#FF5A3C' : PAL.red, 1.2);
+  }
+  ctx.restore();
+}

@@ -176,6 +176,6 @@ describe('Gọi trâu — boss, Ma trơi, bẫy (V1-SKL-05, 09)', () => {
     expect(g.useTrau(5, 5)).toBe(false);
     for (let k = 0; k < 60 * 40 + 2; k++) g.step(DT);
     expect(g.trauCd).toBe(0);
-    expect(LEVELS.filter((l) => l.skills?.trau).map((l) => l.id)).toEqual([3, 4]);
+    expect(LEVELS.filter((l) => l.skills?.trau).map((l) => l.id)).toEqual([3, 4, 5, 6, 7, 8]);
   });
 });

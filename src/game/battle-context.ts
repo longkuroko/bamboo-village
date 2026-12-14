@@ -3,7 +3,7 @@ import type { LevelDef } from '../data/levels';
 import type { Fx } from './fx';
 import type { Grid } from './grid';
 import type { WallInfo } from './path';
-import type { Enemy, GameEvent, Phase, Structure } from './types';
+import type { Enemy, GameEvent, MilitiaUnit, Phase, Structure } from './types';
 
 export interface DamageOptions {
   ignoreArmor?: boolean;
@@ -23,12 +23,16 @@ export interface BattleContext {
   readonly structAt: (Structure | undefined)[];
   readonly structures: Structure[];
   readonly enemies: Enemy[];
+  readonly militia: readonly MilitiaUnit[];
   readonly phase: Phase;
   readonly waveIndex: number;
+  readonly hasEconomy: boolean;
   bamboo: number;
+  rice: number;
   allocId(): number;
   emit(e: GameEvent): void;
   damage(e: Enemy, raw: number, opts?: DamageOptions): void;
+  checkBossPhase2(e: Enemy): void;
   kill(e: Enemy, reward: boolean): void;
   /** Quái chạm đình: trừ máu đình, có thể thua. */
   reachShrine(e: Enemy): void;
