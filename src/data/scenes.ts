@@ -4,6 +4,8 @@
  * (`src/data/levels.ts`); tests/scenery.test.ts giữ các ràng buộc đó (V1-SCN-07).
  */
 
+import { MOUNTAIN_SCENES } from './scenes-mountain';
+
 /** Loại vật trang trí mới (mỗi loại một hàm vẽ trong `src/game/scenery/`). */
 export type DecorKind =
   // Màn 1 — Bờ ruộng đầu làng
@@ -13,7 +15,9 @@ export type DecorKind =
   // Màn 3 — Cánh đồng khô
   | 'deadTreeGreat' | 'deadTree' | 'buffalo' | 'dryWell' | 'stubble' | 'dryDitch'
   // Màn 4 — Gò đình
-  | 'banyan' | 'pondLotus' | 'flagPole' | 'courtWell' | 'bambooFence';
+  | 'banyan' | 'pondLotus' | 'flagPole' | 'courtWell' | 'bambooFence'
+  // Vùng 2 — Núi rừng (Màn 5–8)
+  | 'pineTree' | 'mountainRock' | 'stoneCairn';
 
 /** Bảng màu ban ngày của một màn (cột "Màu ban ngày" Bảng S, `design/art-direction.md` §2.3). */
 export interface ScenePalette {
@@ -169,6 +173,7 @@ export const SCENES: SceneDef[] = [
       { kind: 'bambooFence', x: 3, y: 11 },
     ],
   },
+  ...MOUNTAIN_SCENES,
 ];
 
 export function sceneFor(levelId: number): SceneDef | undefined {

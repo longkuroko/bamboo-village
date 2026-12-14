@@ -1,12 +1,14 @@
 import { art } from '../art';
 import { audio } from '../core/audio';
-import type { EnemyCardKey } from '../core/save';
-import { GAME, SKILL_MO, SKILL_TRAU } from '../data/config';
+import type { EnemyCardKey, HintKey, StoryKey } from '../core/save';
+import { BATTLE_CALLOUTS, LEVEL_DIALOGUES, LoiLangPicker, PAINTINGS } from '../data/story';
+import { ART } from '../data/art';
+import { GAME, RICE, SKILL_MO, SKILL_TRAU } from '../data/config';
 import { DIFFICULTIES, Difficulty } from '../data/difficulty';
-import { ENEMIES, EnemyKind } from '../data/enemies';
+import { BOSS_TIER_LABEL, ENEMIES, EnemyKind, bossTierOf } from '../data/enemies';
 import { LEVELS } from '../data/levels';
 import {
-  BUILD_ORDER, BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isTowerKind,
+  BUILD_ORDER, BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isRegion2Build, isTowerKind,
 } from '../data/towers';
 import type { EffectsGovernor } from '../game/effects';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
@@ -22,6 +24,7 @@ import { EnemyIntroCards } from './enemy-card';
 import { escapeAction } from './keys';
 import { PathFeedback, PathHint, buildLabels } from './path-feedback';
 import { buildResultModal } from './result-overlay';
+import { BattleCallout, showDialogue, showPainting } from './story-overlay';
 import { Tutorial, TutorialSignal } from './tutorial';
 import { buildLevel1Steps } from './tutorial-steps';
 
@@ -46,6 +49,11 @@ export interface GameHost {
   markTutorialSeen(): void;
   enemyCardSeen(kind: EnemyCardKey): boolean;
   markEnemyCardSeen(kind: EnemyCardKey): void;
+  storySeen(key: StoryKey): boolean;
+  markStorySeen(key: StoryKey): void;
+  hintSeen(key: HintKey): boolean;
+  markHintSeen(key: HintKey): void;
+  playEndingSequence(levelId: number): void;
 }
 
 const STEP = 1 / GAME.tickRate;
@@ -68,6 +76,10 @@ export class GameScreen {
   private hpText: HTMLElement;
   private bambooPill: HTMLElement;
   private bambooText: HTMLElement;
+  private ricePill: HTMLElement;
+  private riceText: HTMLElement;
+  private repairBtn: HTMLButtonElement;
+  private repairLabel: HTMLElement;
   private waveText: HTMLElement;
   private diffTag: HTMLElement;
   private levelName: HTMLElement;
@@ -87,14 +99,22 @@ export class GameScreen {
   private tooltip: HTMLElement;
   private info: HTMLElement;
   private bossBar: HTMLElement;
+  private bossNameEl: HTMLElement;
+  private bossIconEl: HTMLImageElement;
   private bossFill: HTMLElement;
+  private bossBarKind: EnemyKind | null = null;
   private banner: HTMLElement;
   private pauseOverlay: HTMLElement;
   private pauseMuteBtn: HTMLButtonElement;
   private pauseReducedBtn: HTMLButtonElement;
+  private pauseLoiLang: HTMLElement;
   private resultOverlay: HTMLElement;
   private floatLayer: HTMLElement;
   private enemyCards: EnemyIntroCards;
+  private callout = new BattleCallout();
+  private readonly loiLang = new LoiLangPicker();
+  private storyActive = false;
+  private storyRunId = 0;
 
   // Trạng thái
   private build: BuildKind | null = null;
@@ -133,6 +153,19 @@ export class GameScreen {
     this.bambooText = h('span', { class: 'pill-value' }, '0');
     this.bambooPill = h('div', { class: 'pill pill-bamboo', title: 'Tre' },
       h('img', { class: 'pill-icon', src: iconUrl('bamboo'), alt: '' }), this.bambooText);
+    this.riceText = h('span', { class: 'pill-value' }, '0');
+    this.ricePill = h('div', { class: 'pill pill-rice hidden', title: 'Lúa — dùng sửa đình làng' },
+      h('img', { class: 'pill-icon', src: iconUrl('rice'), alt: '' }), this.riceText);
+    this.repairLabel = h('span', { class: 'repair-label' }, `Sửa +${RICE.repairHeal}`);
+    this.repairBtn = button('', 'hud-btn repair-btn hidden', () => this.useRepair(), {
+      title: `Sửa đình +${RICE.repairHeal} máu (${RICE.repairCost} lúa · phím ${RICE.repairKey.toUpperCase()})`,
+      'aria-label': 'Sửa đình làng',
+    });
+    this.repairBtn.append(
+      h('img', { class: 'repair-icon', src: iconUrl('rice', 32), alt: '' }),
+      this.repairLabel,
+      h('span', { class: 'key-hint' }, RICE.repairKey.toUpperCase()),
+    );
     this.waveText = h('span', { class: 'pill-value' }, 'Đợt 0/5');
     this.diffTag = h('span', { class: 'pill-diff' });
     const wavePill = h('div', { class: 'pill pill-wave' }, this.waveText, this.diffTag);
@@ -161,13 +194,13 @@ export class GameScreen {
     this.pauseBtn = button(ICON.pause, 'hud-btn', () => this.togglePause(), { title: 'Tạm dừng (Esc / P)', 'aria-label': 'Tạm dừng' });
 
     const top = this.hudTop = h('header', { class: 'hud-top' },
-      h('div', { class: 'hud-group' }, this.hpPill, this.bambooPill, wavePill),
+      h('div', { class: 'hud-group' }, this.hpPill, this.bambooPill, this.ricePill, this.repairBtn, wavePill),
       this.levelName,
       h('div', { class: 'hud-group hud-right' }, this.moBtn, this.trauBtn, this.waveBtn, this.speedBtn, this.pauseBtn),
     );
 
     // Thanh xây dựng
-    const bar = h('nav', { class: 'buildbar', 'aria-label': 'Thanh xây dựng' });
+    const bar = h('nav', { class: 'buildbar scrollable', 'aria-label': 'Thanh xây dựng' });
     BUILD_ORDER.forEach((kind, i) => {
       const b = h('button', { type: 'button', class: 'build-item', 'data-kind': kind, 'aria-label': buildName(kind) },
         h('img', { class: 'build-icon', src: iconUrl(kind), alt: '' }),
@@ -190,8 +223,10 @@ export class GameScreen {
 
     // Bàn chơi
     this.bossFill = h('div', { class: 'boss-fill' });
+    this.bossIconEl = h('img', { src: iconUrl('boss', 40), alt: '' });
+    this.bossNameEl = h('span', {}, ENEMIES.boss.name);
     this.bossBar = h('div', { class: 'boss-bar hidden' },
-      h('div', { class: 'boss-name' }, h('img', { src: iconUrl('boss', 40), alt: '' }), ENEMIES.boss.name),
+      h('div', { class: 'boss-name' }, this.bossIconEl, this.bossNameEl),
       h('div', { class: 'boss-track' }, this.bossFill),
     );
     this.banner = h('div', { class: 'banner' });
@@ -203,10 +238,10 @@ export class GameScreen {
       fallbackIcon: (k) => iconUrl(k as EnemyKind, 96),
       isSeen: (k) => this.host.enemyCardSeen(k),
       markSeen: (k) => this.host.markEnemyCardSeen(k),
-      canShow: () => this.tutorial === null,
+      canShow: () => this.tutorial === null && !this.storyActive,
     });
     this.frameEl = h('div', { class: 'board-frame' }, this.canvas);
-    this.board = h('main', { class: 'board' }, this.frameEl, this.bossBar, this.banner, this.info, this.floatLayer, this.enemyCards.el);
+    this.board = h('main', { class: 'board' }, this.frameEl, this.bossBar, this.banner, this.info, this.floatLayer, this.enemyCards.el, this.callout.el);
     this.tooltip = h('div', { class: 'tooltip panel hidden', role: 'tooltip' });
 
     // Lớp phủ tạm dừng
@@ -217,10 +252,12 @@ export class GameScreen {
     this.pauseReducedBtn = button('', 'secondary', () => {
       this.host.toggleReducedEffects();
     });
+    this.pauseLoiLang = h('p', { class: 'pause-loilang hidden' });
     this.pauseOverlay = h('div', { class: 'overlay hidden' },
       h('div', { class: 'modal panel' },
         h('h2', { class: 'modal-title' }, 'Tạm dừng'),
         h('p', { class: 'modal-sub' }, 'Làng đang chờ trưởng làng ra lệnh.'),
+        this.pauseLoiLang,
         h('div', { class: 'modal-actions col' },
           button(`${ICON.play}<span>Tiếp tục</span>`, 'primary', () => this.setPaused(false)),
           button(`${ICON.replay}<span>Chơi lại</span>`, 'secondary', () => this.restart()),
@@ -270,6 +307,11 @@ export class GameScreen {
     this.selected = null;
     this.speed = 1;
     toggleClass(this.trauBtn, 'hidden', !this.game.hasTrau);
+    toggleClass(this.ricePill, 'hidden', !this.game.hasEconomy);
+    toggleClass(this.repairBtn, 'hidden', !this.game.hasEconomy);
+    for (const [kind, btn] of this.buildItems) {
+      toggleClass(btn, 'hidden', isRegion2Build(kind) && !this.game.hasEconomy);
+    }
     this.acc = 0;
     this.resultShown = false;
     this.overT = 0;
@@ -284,12 +326,47 @@ export class GameScreen {
     this.bossBar.classList.add('hidden');
     this.banner.className = 'banner';
     this.resultOverlay.classList.add('hidden');
+    this.callout.hide();
+    this.trauBtn.classList.remove('hint-pulse');
     this.levelName.innerHTML = `<span class="lvl-no">Màn ${def.id}</span><span class="lvl-name">${def.name}</span>`;
     audio.setMood('day');
     this.layout();
     this.syncMute();
-    if (def.id === 1 && def.tutorial && (replayTutorial || !this.host.tutorialSeen())) this.startTutorial();
-    this.showBanner(def.name, 'Ban ngày — dựng tháp, đặt bẫy, giăng luỹ tre', 'day');
+    const shouldTutorial = def.id === 1 && !!def.tutorial && (replayTutorial || !this.host.tutorialSeen());
+    void this.runPreLevelStory(def.id, shouldTutorial, def.name);
+  }
+
+  /** V1-STORY-02, 03, 12: chạy Tranh (nếu lần đầu) → Thoại màn → Hướng dẫn Màn 1 đúng thứ tự. */
+  private async runPreLevelStory(levelId: number, startTutAfter: boolean, levelName: string): Promise<void> {
+    const runId = ++this.storyRunId;
+    const hostRoot = this.root.parentElement ?? document.body;
+    const levelKey = (`level${levelId}`) as StoryKey;
+    const needIntro = levelId === 1 && !this.host.storySeen('intro');
+    const needPaint3 = levelId === 3 && FEATURES.painting3 && !this.host.storySeen('painting3');
+    const needDlg = !this.host.storySeen(levelKey) && !!LEVEL_DIALOGUES[levelId]?.length;
+
+    if (needIntro || needPaint3 || needDlg) {
+      this.storyActive = true;
+      if (needIntro) {
+        await showPainting(hostRoot, art, PAINTINGS.intro);
+        if (this.storyRunId !== runId) return;
+        this.host.markStorySeen('intro');
+      }
+      if (needPaint3) {
+        await showPainting(hostRoot, art, PAINTINGS.painting3);
+        if (this.storyRunId !== runId) return;
+        this.host.markStorySeen('painting3');
+      }
+      if (needDlg) {
+        await showDialogue(hostRoot, LEVEL_DIALOGUES[levelId]);
+        if (this.storyRunId !== runId) return;
+        this.host.markStorySeen(levelKey);
+      }
+      this.storyActive = false;
+    }
+    if (this.storyRunId !== runId) return;
+    if (startTutAfter) this.startTutorial();
+    this.showBanner(levelName, 'Ban ngày — dựng tháp, đặt bẫy, giăng luỹ tre', 'day');
   }
 
   restart(): void {
@@ -298,6 +375,9 @@ export class GameScreen {
 
   /** Rời màn hình trận đấu. */
   leave(): void {
+    this.storyRunId++;
+    this.storyActive = false;
+    this.callout.hide();
     this.tutorial?.destroy();
     this.tutorial = null;
     this.enemyCards.reset();
@@ -332,7 +412,8 @@ export class GameScreen {
     if (!g) return;
     this.realTime += dt;
     this.enemyCards.tick(dt);
-    const frozen = this.paused || (this.tutorial?.freezes ?? false);
+    this.callout.tick(dt);
+    const frozen = this.paused || this.storyActive || (this.tutorial?.freezes ?? false);
     if (!frozen && !g.isOver) this.host.effects.trackFrame(dt);
     g.fx.profile = this.host.effects.profile;
     if (!frozen) {
@@ -423,7 +504,19 @@ export class GameScreen {
     this.lastHp = g.shrineHp;
     toggleClass(this.hpPill, 'low', g.shrineHp <= 6);
     setText(this.bambooText, `${g.bamboo}`);
-    setText(this.waveText, `Đợt ${g.waveIndex}/${g.totalWaves}`);
+    if (g.hasEconomy) {
+      setText(this.riceText, `${g.rice}`);
+      const canRepair = g.canRepairShrine() && !this.paused;
+      this.repairBtn.setAttribute('aria-disabled', String(!canRepair));
+      toggleClass(this.repairBtn, 'ready', canRepair);
+      setText(this.repairLabel, g.repairCd > 0 ? `${Math.ceil(g.repairCd)}s` : `Sửa +${RICE.repairHeal}`);
+    }
+    // Tiến độ đợt + báo mốc Boss sắp tới
+    const nextBossSlot = g.level.bossSlots?.find((s) => s.waveIndex >= g.waveIndex);
+    const waveSuffix = nextBossSlot
+      ? ` · ${BOSS_TIER_LABEL[nextBossSlot.tier]} Đ${nextBossSlot.waveIndex + 1}`
+      : '';
+    setText(this.waveText, `Đợt ${g.waveIndex}/${g.totalWaves}${waveSuffix}`);
 
     // Nút đợt
     let label = '';
@@ -458,9 +551,12 @@ export class GameScreen {
         for (const grp of g.level.waves[nw]) if (!kinds.includes(grp.kind)) kinds.push(grp.kind);
         for (const k of kinds) {
           const count = g.level.waves[nw].filter((x) => x.kind === k).reduce((a, b) => a + b.count, 0);
-          this.waveIcons.append(h('span', { class: `wave-icon${k === 'boss' ? ' boss' : ''}`, title: ENEMIES[k].name },
+          const tier = bossTierOf(ENEMIES[k]);
+          const isBoss = tier !== null;
+          const tagText = tier ? BOSS_TIER_LABEL[tier] : '';
+          this.waveIcons.append(h('span', { class: `wave-icon${isBoss ? ` boss boss-${tier}` : ''}`, title: ENEMIES[k].name },
             h('img', { src: iconUrl(k, 32), alt: ENEMIES[k].shortName }),
-            k === 'boss' ? h('b', { class: 'boss-tag' }, 'Boss') : h('small', {}, `×${count}`)));
+            isBoss ? h('b', { class: `boss-tag tier-${tier}` }, tagText) : h('small', {}, `×${count}`)));
         }
       }
     }
@@ -508,7 +604,16 @@ export class GameScreen {
     // Boss
     const boss = g.boss;
     toggleClass(this.bossBar, 'hidden', !boss);
-    if (boss) this.bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+    if (boss) {
+      if (this.bossBarKind !== boss.kind) {
+        this.bossBarKind = boss.kind;
+        const tier = bossTierOf(boss.def);
+        const prefix = tier ? `${BOSS_TIER_LABEL[tier]} · ` : '';
+        this.bossNameEl.textContent = `${prefix}${boss.def.name}`;
+        this.bossIconEl.src = iconUrl(boss.kind, 40);
+      }
+      this.bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+    }
 
     if (this.selected) this.updateInfo();
   }
@@ -523,9 +628,18 @@ export class GameScreen {
     window.setTimeout(() => f.remove(), 1300);
   }
 
-  private showBanner(title: string, sub: string, mood: 'day' | 'night' | 'boss' | 'dawn'): void {
+  private showBanner(title: string, sub: string, mood: 'day' | 'night' | 'boss' | 'boss-seal' | 'dawn'): void {
     this.banner.innerHTML = '';
-    this.banner.append(h('div', { class: 'banner-title' }, title), h('div', { class: 'banner-sub' }, sub));
+    if (mood === 'boss-seal') {
+      // V1-ENM-07: màn giới thiệu boss kiểu ấn đỏ ≤ 1.5 s, không tạm dừng logic
+      const seal = h('div', { class: 'boss-seal-stamp' },
+        h('div', { class: 'boss-seal-tag' }, 'TRÙM XUẤT HIỆN'),
+        h('div', { class: 'boss-seal-name' }, title),
+      );
+      this.banner.append(seal);
+    } else {
+      this.banner.append(h('div', { class: 'banner-title' }, title), h('div', { class: 'banner-sub' }, sub));
+    }
     this.banner.className = `banner ${mood}`;
     void this.banner.offsetWidth;
     this.banner.classList.add('show');
@@ -547,7 +661,10 @@ export class GameScreen {
       case 'wallBreak': audio.play('wallBreak'); break;
       case 'shrineHit': audio.play('shrine'); break;
       case 'mo': audio.play('mo'); break;
-      case 'trau': audio.play('mo'); break;
+      case 'trau':
+        audio.play('trau');
+        this.trauBtn.classList.remove('hint-pulse');
+        break;
       case 'wallsChanged':
         this.wallsVersion++;
         break;
@@ -559,6 +676,12 @@ export class GameScreen {
         const names = def.map((x) => ENEMIES[x.kind].shortName).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
         const last = e.wave === g.totalWaves;
         this.showBanner(`Đợt ${e.wave}/${g.totalWaves}`, last ? `Đợt cuối — ${names}` : names, 'night');
+        // V1-SKL-08: lần đầu đợt 1 Màn 3 → câu thoại giới thiệu Gọi trâu + làm nổi nút
+        if (g.level.id === 3 && e.wave === 1 && g.hasTrau && !this.host.hintSeen('trau')) {
+          this.host.markHintSeen('trau');
+          this.trauBtn.classList.add('hint-pulse');
+          this.callout.show(BATTLE_CALLOUTS.trauIntro.speaker, BATTLE_CALLOUTS.trauIntro.text, BATTLE_CALLOUTS.trauIntro.durationSec);
+        }
         break;
       }
       case 'waveClear':
@@ -569,10 +692,51 @@ export class GameScreen {
         audio.play('coin');
         this.float(this.bambooPill, `+${e.bonus}`, 'gold');
         break;
-      case 'boss':
-        audio.play('boss');
-        this.showBanner(ENEMIES.boss.name, 'Boss xuất hiện! Cứ 6 giây đẻ 2 Rắn con', 'boss');
+      case 'harvest':
+        audio.play('harvest');
+        this.float(this.ricePill, `+${e.rice} lúa`, 'gold');
         break;
+      case 'repair':
+        audio.play('repair');
+        this.float(this.hpPill, `+${e.heal}`, 'gold');
+        break;
+      case 'militiaHit':
+        audio.play('militiaHit');
+        break;
+      case 'boss': {
+        audio.play('boss');
+        const bdef = ENEMIES[e.kind];
+        const tier = bossTierOf(bdef);
+        const tierLabel = tier ? BOSS_TIER_LABEL[tier] : 'Boss';
+        if (FEATURES.bossPhase2 && tier === 'strong') {
+          this.showBanner(bdef.name, '', 'boss-seal');
+        } else {
+          this.showBanner(bdef.name, `${tierLabel} xuất hiện!`, 'boss');
+        }
+        break;
+      }
+      case 'bossPhase2': {
+        audio.play('boss');
+        const bdef = ENEMIES[e.kind];
+        let sub = 'Tăng sức mạnh và tốc độ!';
+        if (e.kind === 'boss') {
+          sub = 'Tốc nhanh hơn · Gọi Rắn mỗi 3 giây!';
+        } else if (e.kind === 'boss-tiger') {
+          sub = 'Vồ qua luỹ đơn · Gầm choáng dân quân!';
+        } else if (e.kind === 'boss-stone-bear') {
+          sub = 'Giáp nứt đá · Phá luỹ cực mạnh!';
+        } else if (bdef.broodKind) {
+          sub = `Tốc nhanh hơn · Gọi ${ENEMIES[bdef.broodKind].shortName} liên tục!`;
+        }
+        this.showBanner(`${bdef.name} nổi giận!`, sub, 'boss');
+        const callout = e.kind === 'boss-tiger'
+          ? BATTLE_CALLOUTS.bossTigerPhase2
+          : e.kind === 'boss'
+            ? BATTLE_CALLOUTS.bossPhase2
+            : BATTLE_CALLOUTS.bossGenericPhase2;
+        this.callout.show(callout.speaker, callout.text, callout.durationSec);
+        break;
+      }
       case 'dawn':
         audio.setMood('day');
         this.showBanner('Bình minh', 'Gà gáy, quái rút về rừng sâu', 'dawn');
@@ -597,14 +761,21 @@ export class GameScreen {
     this.resultShown = true;
     this.hideInfo();
     this.cancelBuild();
+    const isLast = g.level.id >= LEVELS.length;
+    const endingNext = g.phase === 'won' && (
+      (g.level.id === 4 && !this.host.storySeen('ending'))
+      || (g.level.id === 8 && !this.host.storySeen('ending2'))
+    );
     this.resultOverlay.replaceChildren(buildResultModal({
       won: g.phase === 'won',
       stars: g.stars,
       levelId: g.level.id,
       levelName: g.level.name,
       shrineHp: g.shrineHp,
-      isLastLevel: g.level.id >= LEVELS.length,
+      isLastLevel: isLast,
+      endingNext,
       suggestEasy: g.phase === 'lost' && this.host.recordLoss(g.level.id, g.difficulty),
+      loiLang: g.phase === 'lost' && FEATURES.loiLang ? this.loiLang.next() : null,
       summary: FEATURES.resultStats && this.stats
         ? buildResultSummary({ won: g.phase === 'won', stars: g.stars, shrineHp: g.shrineHp, hasTrau: g.hasTrau }, this.stats)
         : null,
@@ -614,6 +785,10 @@ export class GameScreen {
       nextLevel: () => this.host.startLevel(g.level.id + 1),
       goLevels: () => this.host.goLevels(),
       playEasy: () => this.host.playEasy(g.level.id),
+      playEnding: () => {
+        this.resultOverlay.classList.add('hidden');
+        this.host.playEndingSequence(g.level.id);
+      },
     }));
     this.resultOverlay.classList.remove('hidden');
   }
@@ -635,6 +810,16 @@ export class GameScreen {
     if (!g.useMo()) {
       if (g.phase === 'day') this.host.toast('Chỉ gõ mõ được khi đêm xuống');
     }
+  }
+
+  private useRepair(): void {
+    const g = this.game;
+    if (!g || this.paused || !g.hasEconomy) return;
+    if (g.repairShrine()) return;
+    audio.play('deny');
+    if (g.shrineHp >= GAME.shrineHp) this.host.toast('Máu đình đã đầy');
+    else if (g.repairCd > 0) this.host.toast(`Chờ ${Math.ceil(g.repairCd)} giây để sửa tiếp`);
+    else if (g.rice < RICE.repairCost) this.host.toast(`Cần ${RICE.repairCost} lúa để sửa đình`);
   }
 
   /** Bấm nút Gọi trâu / phím W: vào hoặc huỷ chế độ chọn vùng (V1-SKL-02). */
@@ -685,6 +870,12 @@ export class GameScreen {
     if (p) {
       this.syncMute();
       this.syncReducedEffects();
+      if (FEATURES.loiLang) {
+        this.pauseLoiLang.textContent = `“${this.loiLang.next()}”`;
+        this.pauseLoiLang.classList.remove('hidden');
+      } else {
+        this.pauseLoiLang.classList.add('hidden');
+      }
     }
     if (!silent) audio.play('click');
   }
@@ -809,7 +1000,8 @@ export class GameScreen {
     }
     const up = g.upgradeCost(s);
     const sell = g.sellValue(s);
-    const key = [s.level, Math.ceil(s.hp), s.durability, g.bamboo >= (up ?? 0), sell, s.drumBuff, g.moActive > 0].join('|');
+    const militiaSig = s.kind === 'barracks' ? g.militiaAliveFor(s.id).join('/') : '';
+    const key = [s.level, Math.ceil(s.hp), s.durability, g.bamboo >= (up ?? 0), sell, s.drumBuff, g.moActive > 0, militiaSig].join('|');
     if (key !== this.infoKey) {
       this.infoKey = key;
       this.renderInfo(s, up, sell);
@@ -827,8 +1019,9 @@ export class GameScreen {
     if (isTowerKind(s.kind)) {
       const def = TOWERS[s.kind];
       const a = def.levels[s.level - 1];
-      const b = s.level < 2 ? def.levels[1] : null;
-      badge = `Cấp ${s.level}/2`;
+      const b = s.level === 1 ? def.levels[1] : s.level === 2 ? def.levels[2] : null;
+      if (s.level === 3) title = def.tier3Name;
+      badge = s.level === 3 ? `Cấp 3/3 · ${def.name}` : `Cấp ${s.level}/3`;
       const pair = (label: string, va: string, vb?: string): void => {
         rows.push([label, va, b && vb !== undefined && vb !== va ? vb : undefined]);
       };
@@ -836,6 +1029,20 @@ export class GameScreen {
         pair('Tăng tốc đánh', `+${Math.round((a.buff ?? 0) * 100)}%`, `+${Math.round((b?.buff ?? 0) * 100)}%`);
         pair('Bán kính buff', `${fmt(a.range)} ô`, `${fmt(b?.range ?? 0)} ô`);
         rows.push(['Ghi chú', 'Không tấn công']);
+      } else if (s.kind === 'farm') {
+        pair('Sản lượng Lúa', `+${a.ricePerWave ?? 0}/đợt`, `+${b?.ricePerWave ?? 0}/đợt`);
+        rows.push(['Công dụng', `Dùng ${RICE.repairCost} lúa sửa +${RICE.repairHeal} máu đình`]);
+      } else if (s.kind === 'barracks') {
+        const [alive, total] = g.militiaAliveFor(s.id);
+        rows.push(['Dân quân', `${alive}/${total} đang giữ đường`]);
+        pair('Máu dân quân', `${a.militiaHp ?? 90}`, `${b?.militiaHp ?? 0}`);
+        pair('Dame cận chiến', fmt(a.damage), fmt(b?.damage ?? 0));
+        pair('Hồi sinh', `${a.militiaRespawn ?? 9}s`, `${b?.militiaRespawn ?? 0}s`);
+        pair('Tầm giữ đường', `${fmt(a.range)} ô`, `${fmt(b?.range ?? 0)} ô`);
+        const buffs: string[] = [];
+        if (s.drumBuff > 0) buffs.push(`Trống +${Math.round(s.drumBuff * 100)}%`);
+        if (g.moActive > 0) buffs.push(`Mõ +${Math.round(SKILL_MO.attackSpeedBonus * 100)}%`);
+        if (buffs.length) rows.push(['Đang buff', buffs.join(' · ')]);
       } else {
         pair(s.kind === 'forge' ? 'Dame mỗi nhịp' : 'Dame', fmt(a.damage), fmt(b?.damage ?? 0));
         pair('Tầm', `${fmt(a.range)} ô`, `${fmt(b?.range ?? 0)} ô`);
@@ -860,8 +1067,19 @@ export class GameScreen {
       rows.push(['Dame', `${PIT.damage} (bỏ qua giáp)`]);
       rows.push(['Quái nhỏ', 'Chết ngay']);
     }
+    const iconImg = h('img', { class: 'info-icon', src: iconUrl(s.kind), alt: '' });
+    if (isTowerKind(s.kind)) {
+      const artId = `tower-${s.kind}`;
+      if (artId in ART) {
+        void art.request(artId).then((url) => {
+          if (!url || !iconImg.isConnected) return;
+          iconImg.src = url;
+          iconImg.classList.add('art-portrait');
+        });
+      }
+    }
     const head = h('div', { class: 'info-head' },
-      h('img', { class: 'info-icon', src: iconUrl(s.kind), alt: '' }),
+      iconImg,
       h('div', {}, h('div', { class: 'info-title' }, title), badge ? h('div', { class: 'info-badge' }, badge) : null),
     );
     const closeBtn = h('button', { type: 'button', class: 'info-close', 'aria-label': 'Đóng' }, '×');
@@ -930,12 +1148,18 @@ export class GameScreen {
       const a = d.levels[0];
       desc = d.desc;
       if (kind === 'drum') stats.push(`Tăng tốc đánh +${Math.round((a.buff ?? 0) * 100)}%`, `Bán kính ${fmt(a.range)} ô`);
+      else if (kind === 'farm') stats.push(`+${a.ricePerWave ?? 0} lúa/đợt`, `Sửa đình ${RICE.repairCost} lúa = +${RICE.repairHeal} máu`);
+      else if (kind === 'barracks') stats.push(`${a.militiaCount ?? 3} dân quân`, `Máu ${a.militiaHp ?? 90}`, `Dame ${a.damage}`, `Tầm ${fmt(a.range)} ô`);
       else {
         stats.push(`Dame ${a.damage}${kind === 'forge' ? '/nhịp' : ''}`, `Tầm ${fmt(a.range)} ô`, `${fmt(a.rate)} ${kind === 'forge' ? 'nhịp' : 'phát'}/s`);
         if (kind === 'catapult') stats.push(`Lan ${fmt(a.splash ?? 0)} ô`);
         if (kind === 'forge') stats.push(`Bỏng ${a.burnDps}/s trong 3s`);
       }
-      target = d.targets === 'all' ? 'Mục tiêu: đất + bay' : d.targets === 'ground' ? 'Mục tiêu: mặt đất' : 'Hỗ trợ tháp xung quanh';
+      target = kind === 'farm'
+        ? 'Kinh tế · đặt trên Đất xây (từ Vùng 2)'
+        : kind === 'barracks'
+          ? 'Chặn quái mặt đất · đặt trên Đất xây (từ Vùng 2)'
+          : d.targets === 'all' ? 'Mục tiêu: đất + bay' : d.targets === 'ground' ? 'Mục tiêu: mặt đất' : 'Hỗ trợ tháp xung quanh';
     } else if (kind === 'spike') {
       desc = SPIKE.desc;
       stats.push(`Dame ${SPIKE.damage}/lần`, `Độ bền ${SPIKE.durability} lần`);
@@ -1044,9 +1268,14 @@ export class GameScreen {
       if (this.game?.hasTrau) this.toggleTrau();
       return true;
     }
+    if (k === RICE.repairKey) {
+      if (this.game?.hasEconomy) this.useRepair();
+      return true;
+    }
     const n = Number(k);
     if (Number.isInteger(n) && n >= 1 && n <= BUILD_ORDER.length) {
-      this.pickBuild(BUILD_ORDER[n - 1]);
+      const kind = BUILD_ORDER[n - 1];
+      if (!isRegion2Build(kind) || g.hasEconomy) this.pickBuild(kind);
       return true;
     }
     return false;

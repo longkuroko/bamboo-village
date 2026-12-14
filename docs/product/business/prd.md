@@ -83,7 +83,8 @@ Vì sao Gọi trâu thắng Lúa + dân quân: RICE gấp ~4 lần, chạm thẳ
 |---|---|---|---|---|---|---|---|
 | 2.1 | 4 vùng × 4 màn = **16 màn** (Đồng bằng giữ 3 màn MVP + 1 màn mới; Núi rừng, Sông nước, Đình làng cổ mới); màn 4 mỗi vùng là màn boss **[GĐ]**; cốt truyện từng màn ở `business/story.md` §4 | 8 | 9 | 7 | 8 | 63 | Must |
 | 2.2 | Boss cuối **Thuồng luồng** (nhiều pha) | 6 | 8 | 7 | 4 | 84 | Must |
-| 2.3 | Boss vùng Núi rừng (Cọp Ba Móng) và Sông nước (Cá Trê Tinh) | 6 | 6 | 7 | 4 | 63 | Should |
+| 2.3 | Boss vùng Núi rừng (Cọp Ba Móng — vồ qua luỹ đơn + gầm choáng dân quân) và Sông nước (Cá Trê Tinh — da trơn + quẫy bùn tạm tắt tháp) | 6 | 6 | 7 | 4 | 63 | Should |
+| 2.3b | **Hệ thống phân bổ Boss đều & không lặp (`BossScheduler`)**: mọi màn và mọi chế độ đều có 2–3 mốc Boss phân bổ đều qua các vòng (**Yếu → Vừa → Mạnh**, vòng cuối luôn là Trùm cuối của màn), rút không hoàn lại theo vùng (không lặp boss đã xuất hiện) từ bể 13 Boss 3 bậc (`Chuột Chúa`, `Rắn Nước`, `Thằn Lằn Già`, `Ong Thợ Chúa`, `Heo Rừng Nanh Bạc`, `Lửa Ma Trơi Lớn`, `Chúa Ong Vò Vẽ`, `Gấu Chúa Đá Tảng`, `Thuồng luồng con`, `Cọp Ba Móng`, `Cọp Rừng Chúa`, `Mãng Xà Rừng Sâu`, `Sơn Lâm Hắc Hùng`) | 9 | 8 | 8 | 4 | 144 | Must (từ Vùng 1–2 mở rộng) |
 | 2.4 | Quái **Rắn độc** (luồn qua luỹ, độc dân quân) | 8 | 6 | 7 | 2 | 168 | Must |
 | 2.5 | Quái mới khác: Gấu ngựa, Ong vò vẽ, Tôm binh, Cua tướng (xem `business/story.md`) — tối thiểu 1 quái mới/vùng | 8 | 6 | 7 | 4 | 84 | Should |
 | 2.6 | **Dân quân cận chiến** (Điếm canh trên Đất xây, 3 dân quân chặn quái tại điểm tập kết trên Đường, thuê bằng Lúa) | 9 | 7 | 6 | 5 | 76 | Must |

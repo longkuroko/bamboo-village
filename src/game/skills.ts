@@ -1,4 +1,5 @@
 import { GAME, SKILL_MO, SKILL_TRAU } from '../data/config';
+import { isUnstoppableBoss } from '../data/enemies';
 import type { BattleContext } from './battle-context';
 import { pushBack } from './knockback';
 
@@ -59,16 +60,20 @@ export class SkillSystem {
       hits++;
       ctx.damage(e, SKILL_TRAU.damage);
       if (e.dead) continue;
-      if (e.kind === 'boss') {
+      if (isUnstoppableBoss(e.def)) {
         e.slowT = SKILL_TRAU.bossSlowSec;
         continue;
       }
-      pushBack(ctx, e);
+      const cap = e.def.boss?.pushCapTiles ?? SKILL_TRAU.pushTiles;
+      pushBack(ctx, e, cap);
     }
     this.trauCd = SKILL_TRAU.cooldownSec;
     this.trauHits += hits;
+    const sc = ctx.grid.shrineCenter;
+    const dir = Math.atan2(cy - sc.y, cx - sc.x);
     ctx.fx.ring(cx, cy, 0.3, SKILL_TRAU.radius, 0.6, 'rgba(139,90,43,0.9)', 4);
-    ctx.fx.dust(cx, cy, 12, '#C9A877', 1.4);
+    ctx.fx.stampede(cx, cy, SKILL_TRAU.radius, dir);
+    ctx.fx.dust(cx, cy, ctx.fx.profile.reduced ? 4 : 12, '#C9A877', 1.4);
     ctx.emit({ type: 'trau', x: tileX, y: tileY, hits });
     return true;
   }

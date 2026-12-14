@@ -1,5 +1,21 @@
-import type { EnemyKind } from './enemies';
+import { ENEMIES, EnemyKind } from './enemies';
 import { FEATURES } from './features';
+import { AssignedBossSlot, buildCampaignBossPlan } from '../game/boss-scheduler';
+import { MOUNTAIN_LEVELS } from './levels-mountain';
+
+export type RegionId = 1 | 2;
+
+export interface RegionMeta {
+  id: RegionId;
+  name: string;
+  shortName: string;
+  rangeLabel: string;
+}
+
+export const REGIONS: readonly RegionMeta[] = [
+  { id: 1, name: 'Vùng 1 · Đồng bằng', shortName: 'Đồng bằng', rangeLabel: 'Màn 1–4' },
+  { id: 2, name: 'Vùng 2 · Núi rừng', shortName: 'Núi rừng', rangeLabel: 'Màn 5–8' },
+];
 
 /**
  * Ký hiệu bản đồ (lưới 20×12):
@@ -13,10 +29,13 @@ import { FEATURES } from './features';
 export interface WaveGroup {
   kind: EnemyKind;
   count: number;
+  /** Hệ số máu riêng cho boss theo tiến độ màn (mặc định 1) */
+  hpScale?: number;
 }
 
 export interface LevelDef {
   id: number;
+  region: RegionId;
   /** hạt giống trang trí địa hình — giữ cố định để màn đổi số thứ tự vẫn vẽ y như cũ */
   terrainSeed: number;
   name: string;
@@ -28,6 +47,14 @@ export interface LevelDef {
   waves: WaveGroup[][];
   /** đợt đổi sang cột mặc định có Rắn độc (V1-MAP-04): chỉ số đợt (0-based) → nhóm quái thay thế */
   venomWaves?: Record<number, WaveGroup[]>;
+  /** nhóm Lợn lòi cộng thêm khi cờ `boarEnabled` bật (Bảng W, V1-MAP-04 / V1-ENM-10) */
+  boarAdd?: Record<number, number>;
+  /** đợt bổ sung (chèn trước đợt cuối) khi bật phân bổ Boss đều để đủ nhịp 6–9 đợt */
+  scheduleExtraWaves?: WaveGroup[][];
+  /** Trùm cốt truyện ghim cố định ở đợt cuối màn */
+  pinnedFinalBoss?: EnemyKind;
+  /** Lịch các mốc Boss đã phân bổ đều cho màn (sinh bởi BossScheduler) */
+  bossSlots?: AssignedBossSlot[];
   /** kỹ năng có ở màn này ngoài Gõ mõ (V1-SKL-01: Gọi trâu ở Màn 3, 4) */
   skills?: { trau?: boolean };
   /** ô gợi ý cho hướng dẫn (chỉ Màn 1) */
@@ -36,9 +63,10 @@ export interface LevelDef {
 
 const w = (...parts: [EnemyKind, number][]): WaveGroup[] => parts.map(([kind, count]) => ({ kind, count }));
 
-const BASE_LEVELS: LevelDef[] = [
+const LOWLAND_LEVELS: LevelDef[] = [
   {
     id: 1,
+    region: 1,
     terrainSeed: 1,
     name: 'Bờ ruộng đầu làng',
     subtitle: 'Một cửa rừng · 5 đợt',
@@ -65,10 +93,12 @@ const BASE_LEVELS: LevelDef[] = [
       w(['rat', 12], ['tiger', 2]),
       w(['rat', 15], ['wisp', 6], ['tiger', 3]),
     ],
+    scheduleExtraWaves: [w(['rat', 12], ['wisp', 4], ['tiger', 2])],
     tutorial: { towerTile: [6, 7], wallTile: [9, 8] },
   },
   {
     id: 2,
+    region: 1,
     terrainSeed: 2,
     name: 'Bến sông',
     subtitle: 'Hai cửa rừng · 7 đợt',
@@ -103,6 +133,7 @@ const BASE_LEVELS: LevelDef[] = [
     // Luỹ trên đoạn (5..9,1) → cửa trái +8 ô (vòng qua ruộng khô); luỹ ở (7,9) → cửa phải +8 ô.
     // Đợt: cột "C1" Bảng W (chưa có Rắn độc — xem status.md).
     id: 3,
+    region: 1,
     terrainSeed: 5,
     name: 'Cánh đồng khô',
     subtitle: 'Hai cửa rừng · 6 đợt',
@@ -135,10 +166,16 @@ const BASE_LEVELS: LevelDef[] = [
       3: w(['rat', 15], ['venom', 6]),
       5: w(['rat', 20], ['venom', 6], ['tiger', 5]),
     },
+    boarAdd: { 4: 3 },
+    scheduleExtraWaves: [
+      w(['rat', 18], ['wisp', 8], ['tiger', 4]),
+      w(['rat', 20], ['lizard', 5], ['tiger', 4]),
+    ],
   },
   {
     // Gò đình: bản đồ, đợt, số liệu Màn 3 MVP sau chỉnh (tre 350, ×1.25) — nay là Màn 4.
     id: 4,
+    region: 1,
     terrainSeed: 3,
     name: 'Gò đình',
     subtitle: 'Hai cửa rừng · 8 đợt · Boss',
@@ -173,19 +210,70 @@ const BASE_LEVELS: LevelDef[] = [
       4: w(['wisp', 10], ['tiger', 6], ['venom', 4]),
       6: w(['rat', 30], ['wisp', 12], ['venom', 6]),
     },
+    boarAdd: { 3: 3, 5: 4 },
+    pinnedFinalBoss: 'boss',
+    scheduleExtraWaves: [w(['rat', 22], ['lizard', 6], ['tiger', 5])],
   },
 ];
 
+const BASE_LEVELS: LevelDef[] = [...LOWLAND_LEVELS, ...MOUNTAIN_LEVELS];
+
 /**
- * Dựng danh sách màn theo cờ Rắn độc (V1-MAP-04, V1-SNK-05): bật → đợt mặc định có Rắn độc; tắt (cờ C1)
- * → cột C1, không còn Rắn độc. Chỉ đổi dữ liệu đợt, không đổi logic.
+ * Dựng danh sách màn theo cờ Rắn độc, Lợn lòi và lịch phân bổ Boss đều (V1-MAP-04, V1-SNK-05, V1-ENM-10).
+ * Khi `bossScheduleEnabled = false`, giữ nguyên dữ liệu đợt gốc (tương thích hoàn toàn với các test Bảng W cũ).
+ * Khi `bossScheduleEnabled = true`, tự động mở rộng nhịp đợt (6–9 đợt) và phân bổ Boss theo 3 bậc Yếu → Vừa → Mạnh,
+ * đảm bảo không lặp lại Boss trong cùng vùng và đợt cuối luôn có Boss mạnh nhất.
  */
-export function buildLevels(venomEnabled: boolean): LevelDef[] {
-  return BASE_LEVELS.map((l) => {
-    if (!venomEnabled || !l.venomWaves) return { ...l, venomWaves: undefined };
-    const overrides = l.venomWaves;
-    return { ...l, waves: l.waves.map((grp, i) => overrides[i] ?? grp), venomWaves: undefined };
+export function buildLevels(
+  venomEnabled: boolean,
+  boarEnabled = false,
+  bossScheduleEnabled = false,
+): LevelDef[] {
+  const assembled = BASE_LEVELS.map((l) => {
+    let waves = l.waves.map((grp, i) => {
+      const base = venomEnabled && l.venomWaves?.[i] ? l.venomWaves[i] : grp;
+      const boars = boarEnabled ? l.boarAdd?.[i] : undefined;
+      return boars ? [...base, { kind: 'boar' as const, count: boars }] : base.map((g) => ({ ...g }));
+    });
+    if (bossScheduleEnabled && l.scheduleExtraWaves?.length) {
+      // Chèn đợt đệm ngay trước đợt cuối để giữ nguyên tính chất đợt cuối (hộ tống Trùm)
+      const tail = waves[waves.length - 1];
+      waves = [...waves.slice(0, -1), ...l.scheduleExtraWaves.map((grp) => grp.map((g) => ({ ...g }))), tail];
+    }
+    return { ...l, waves, venomWaves: undefined, boarAdd: undefined, scheduleExtraWaves: undefined };
+  });
+
+  if (!bossScheduleEnabled) return assembled;
+
+  const bossPlan = buildCampaignBossPlan(
+    assembled.map((l) => ({
+      id: l.id,
+      region: l.region,
+      terrainSeed: l.terrainSeed,
+      waveCount: l.waves.length,
+      pinnedFinalBoss: l.pinnedFinalBoss,
+    })),
+    { scope: 'region', venomEnabled, boarEnabled },
+  );
+
+  return assembled.map((l) => {
+    const slots = bossPlan.get(l.id) ?? [];
+    // Gỡ boss cũ viết cứng (nếu có) trước khi chèn đúng lịch phân bổ để không bao giờ bị trùng boss
+    const waves = l.waves.map((grp) => grp.filter((g) => !ENEMIES[g.kind].isBoss));
+    for (const slot of slots) {
+      waves[slot.waveIndex] = [
+        ...waves[slot.waveIndex],
+        { kind: slot.kind, count: 1, hpScale: slot.hpScale },
+      ];
+    }
+    const gatePart = l.subtitle.split('·')[0].trim();
+    const subtitle = `${gatePart} · ${waves.length} đợt · ${slots.length} Boss`;
+    return { ...l, waves, bossSlots: slots, subtitle };
   });
 }
 
-export const LEVELS: LevelDef[] = buildLevels(FEATURES.venomSnakeEnabled);
+export const LEVELS: LevelDef[] = buildLevels(
+  FEATURES.venomSnakeEnabled,
+  FEATURES.boarEnabled,
+  FEATURES.bossScheduleEnabled,
+);

@@ -9,7 +9,7 @@ import { SaveStore } from './core/save';
 import { SyncStateStore } from './core/sync-state';
 import { DIFFICULTY_ORDER, Difficulty } from './data/difficulty';
 import { FEATURES } from './data/features';
-import { LEVELS } from './data/levels';
+import { LEVELS, REGIONS, RegionId } from './data/levels';
 import { art } from './art';
 import { EffectsGovernor } from './game/effects';
 import { paperTexture } from './game/terrain';
@@ -23,7 +23,10 @@ import { showDecorSheet } from './ui/decor-sheet';
 import { showConfirmReset, showInfo, showPickDifficulty } from './ui/dialogs';
 import { GameScreen } from './ui/game-screen';
 import { showHowToPlay } from './ui/how-to-play';
+import { buildLevelMapView } from './ui/level-map';
 import { drawLevelThumb } from './ui/level-thumb';
+import { ENDING_CONTINUE_R2, ENDING_DIALOGUE, ENDING_DIALOGUE_R2, PAINTINGS } from './data/story';
+import { showDialogue, showEndingContinue, showPainting } from './ui/story-overlay';
 import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
 import { INITIAL_SCREEN, ScreenName, activateScreen } from './ui/screen-switch';
@@ -49,6 +52,10 @@ class App {
     prefersReducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
   });
   private levelCards: HTMLElement;
+  private regionBar: HTMLElement;
+  private selectedRegion: RegionId | null = null;
+  private levelViewToggle!: HTMLButtonElement;
+  private levelViewMode: 'map' | 'cards' = FEATURES.mapSelectPainting ? 'map' : 'cards';
   private diffBar: HTMLElement;
   private readonly lossStreak = new LossStreak();
   private transitioning = false;
@@ -88,9 +95,15 @@ class App {
       markTutorialSeen: () => this.save.setTutorialSeen(),
       enemyCardSeen: (k) => this.save.data.enemyCardsSeen[k],
       markEnemyCardSeen: (k) => this.save.setEnemyCardSeen(k),
+      storySeen: (k) => this.save.data.storySeen[k],
+      markStorySeen: (k) => this.save.setStorySeen(k),
+      hintSeen: (k) => this.save.data.hintsSeen[k],
+      markHintSeen: (k) => this.save.setHintSeen(k),
+      playEndingSequence: (levelId) => void this.playEndingSequence(levelId),
     });
 
     this.levelCards = h('div', { class: 'level-cards' });
+    this.regionBar = h('div', { class: 'region-bar', role: 'tablist', 'aria-label': 'Vùng bản đồ' });
     this.diffBar = h('div', { class: 'diff-bar', role: 'radiogroup', 'aria-label': 'Độ khó' });
     this.screens = {
       menu: this.buildMenu(),
@@ -170,6 +183,23 @@ class App {
     }
     const diff = this.difficulty();
     this.show('game', () => this.gameScreen.start(id, diff));
+  }
+
+  /** V1-STORY-05: thắng Màn 4 lần đầu → thoại kết + Tranh 2 → mở Vùng 2; thắng Màn 8 → thoại kết Vùng 2 + Còn tiếp Vùng 3. */
+  private async playEndingSequence(levelId: number): Promise<void> {
+    if (levelId === 4) {
+      this.save.setStorySeen('ending');
+      await showDialogue(this.root, ENDING_DIALOGUE);
+      await showPainting(this.root, art, PAINTINGS.ending);
+      this.selectedRegion = 2;
+      this.toast('Đã mở Vùng 2 · Núi rừng!');
+      this.show('levels');
+      return;
+    }
+    this.save.setStorySeen('ending2');
+    await showDialogue(this.root, ENDING_DIALOGUE_R2);
+    await showEndingContinue(this.root, ENDING_CONTINUE_R2);
+    this.show('menu');
   }
 
   /** Từ hộp thoại Cách chơi: vào Màn 1 và chạy lại hướng dẫn từng bước dù đã xem. */
@@ -264,6 +294,11 @@ class App {
   }
 
   private buildLevels(): HTMLElement {
+    this.levelViewToggle = button('', 'secondary small levels-mode-btn', () => {
+      this.levelViewMode = this.levelViewMode === 'map' ? 'cards' : 'map';
+      audio.play('click');
+      this.renderLevelCards();
+    });
     return h('section', { class: 'screen screen-levels', 'aria-label': 'Chọn màn' },
       h('div', { class: 'scene dim', html: villageScene() }),
       h('div', { class: 'scene-paper' }),
@@ -271,20 +306,90 @@ class App {
         h('div', { class: 'levels-head' },
           button(`${ICON.back}<span>Menu chính</span>`, 'secondary small', () => this.show('menu')),
           h('h2', { class: 'levels-title' }, 'Chọn màn'),
-          h('span', { class: 'levels-spacer' }),
+          FEATURES.mapSelectPainting ? this.levelViewToggle : h('span', { class: 'levels-spacer' }),
         ),
         this.diffBar,
+        this.regionBar,
         this.levelCards,
       ),
     );
+  }
+
+  private currentRegion(): RegionId {
+    if (this.selectedRegion) return this.selectedRegion;
+    const lv = LEVELS.find((l) => l.id === this.save.data.unlocked);
+    return lv?.region ?? 1;
+  }
+
+  private renderRegionBar(diffStars: number[]): void {
+    const active = this.currentRegion();
+    const unlocked = this.save.data.unlocked;
+    this.regionBar.innerHTML = '';
+    for (const r of REGIONS) {
+      const regionLevels = LEVELS.filter((l) => l.region === r.id);
+      const earned = regionLevels.reduce((sum, l) => sum + (diffStars[l.id - 1] ?? 0), 0);
+      const maxStars = regionLevels.length * 3;
+      const firstId = regionLevels[0]?.id ?? 1;
+      const isLocked = unlocked < firstId;
+      const selected = r.id === active;
+      const tab = h('button', {
+        type: 'button',
+        role: 'tab',
+        class: `region-tab${selected ? ' selected' : ''}${isLocked ? ' locked-hint' : ''}`,
+        'aria-selected': String(selected),
+      },
+        h('span', { class: 'region-tab-name' },
+          isLocked ? h('span', { class: 'region-lock', html: ICON.lock }) : null,
+          r.name,
+        ),
+        h('span', { class: 'region-tab-meta' }, `${r.rangeLabel} · ${earned}/${maxStars}★`),
+      );
+      tab.addEventListener('click', () => {
+        if (this.selectedRegion === r.id) return;
+        this.selectedRegion = r.id;
+        audio.play('click');
+        this.renderLevelCards();
+      });
+      this.regionBar.append(tab);
+    }
   }
 
   private renderLevelCards(): void {
     const d = this.save.data;
     const diffStars = d.stars[this.difficulty()];
     this.renderDiffBar();
+    this.renderRegionBar(diffStars);
+    const activeRegion = this.currentRegion();
+    const regionLevels = LEVELS.filter((l) => l.region === activeRegion);
+    const useMap = FEATURES.mapSelectPainting && activeRegion === 1 && this.levelViewMode === 'map';
+    if (this.levelViewToggle) {
+      this.levelViewToggle.innerHTML = `<span>${useMap ? 'Dạng thẻ' : 'Dạng bản đồ'}</span>`;
+    }
     this.levelCards.innerHTML = '';
-    for (const L of LEVELS) {
+    this.levelCards.classList.toggle('is-map', useMap);
+    const onLocked = (id: number, el: HTMLElement): void => {
+      audio.play('deny');
+      this.toast(`Hoàn thành Màn ${id - 1} để mở khoá`);
+      el.classList.remove('shake');
+      void el.offsetWidth;
+      el.classList.add('shake');
+    };
+    if (useMap) {
+      this.levelCards.append(buildLevelMapView({
+        levels: regionLevels,
+        unlocked: d.unlocked,
+        stars: diffStars,
+        art,
+        onSelect: (id) => this.startLevel(id),
+        onLocked,
+        onFallback: () => {
+          this.levelViewMode = 'cards';
+          this.renderLevelCards();
+        },
+      }));
+      return;
+    }
+    for (const L of regionLevels) {
       const locked = L.id > d.unlocked;
       const stars = h('div', { class: 'stars' });
       for (let k = 0; k < 3; k++) stars.append(h('span', { class: `star-slot${k < diffStars[L.id - 1] ? ' on' : ''}`, html: ICON.star }));
@@ -298,14 +403,7 @@ class App {
         stars,
       );
       card.addEventListener('click', () => {
-        if (locked) {
-          audio.play('deny');
-          this.toast(`Hoàn thành Màn ${L.id - 1} để mở khoá`);
-          card.classList.remove('shake');
-          void card.offsetWidth;
-          card.classList.add('shake');
-          return;
-        }
+        if (locked) { onLocked(L.id, card); return; }
         this.startLevel(L.id);
       });
       this.levelCards.append(card);

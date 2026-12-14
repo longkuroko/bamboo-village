@@ -64,6 +64,16 @@ export interface Flame {
   level: number;
 }
 
+/** Đàn trâu chạy qua vùng Gọi trâu (V1-SKL-07, ≤ 1 s). */
+export interface Stampede {
+  x: number;
+  y: number;
+  radius: number;
+  angle: number;
+  life: number;
+  max: number;
+}
+
 const MAX_TEXTS = 70;
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -74,6 +84,7 @@ export class Fx {
   texts: FloatText[] = [];
   decals: Decal[] = [];
   flames: Flame[] = [];
+  stampedes: Stampede[] = [];
   /** mức hiệu ứng hiện hành (đặt từ bên ngoài mỗi khung; mặc định bình thường) */
   profile: EffectsProfile = NORMAL_EFFECTS;
 
@@ -89,6 +100,7 @@ export class Fx {
     this.texts.length = 0;
     this.decals.length = 0;
     this.flames.length = 0;
+    this.stampedes.length = 0;
   }
 
   update(dt: number): void {
@@ -120,6 +132,7 @@ export class Fx {
     tick(this.rings, dt);
     tick(this.decals, dt);
     tick(this.flames, dt);
+    tick(this.stampedes, dt);
     const ts = this.texts;
     for (let i = ts.length - 1; i >= 0; i--) {
       const t = ts[i];
@@ -249,6 +262,10 @@ export class Fx {
 
   flame(x: number, y: number, angle: number, reach: number, level: number): void {
     this.flames.push({ x, y, angle, reach, life: 0, max: 0.32, level });
+  }
+
+  stampede(x: number, y: number, radius: number, angle: number): void {
+    this.stampedes.push({ x, y, radius, angle, life: 0, max: 0.85 });
   }
 }
 

@@ -9,7 +9,7 @@ const KB = 1024;
 const pub = (p: string): string => join(process.cwd(), 'public', p);
 
 /** Trần theo Bảng G của requirement v1.0 — viết cứng ở đây để ai nới hằng số trong src/data/art.ts cũng bị bắt. */
-const CEILING_KB: Record<string, number> = { menu: 250, story: 220, enemy: 30, og: 300 };
+const CEILING_KB: Record<string, number> = { menu: 250, story: 220, enemy: 30, tower: 30, map: 250, og: 300 };
 const BOSS_CEILING_KB = 60;
 
 describe('Ngân sách ảnh độc lập với hằng số trong mã (V1-ART-05, 06)', () => {
@@ -17,7 +17,7 @@ describe('Ngân sách ảnh độc lập với hằng số trong mã (V1-ART-05,
 
   it('mỗi file ≤ trần Bảng G (boss 60 KB)', () => {
     for (const [id, e] of entries) {
-      const max = id === 'enemy-boss' ? BOSS_CEILING_KB : CEILING_KB[e.group];
+      const max = id === 'enemy-boss' || id.startsWith('enemy-boss-') ? BOSS_CEILING_KB : CEILING_KB[e.group];
       expect(max, `nhóm ${e.group} chưa có trần trong test`).toBeDefined();
       expect(statSync(pub(e.path)).size, id).toBeLessThanOrEqual(max * KB);
     }

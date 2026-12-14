@@ -1,7 +1,10 @@
 import type { PutProgressRequest } from '../src/core/account-api';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ProgressSync, SyncHooks, SyncStatus } from '../src/core/progress-sync';
-import { SaveStore, defaultSave } from '../src/core/save';
+import { LEVEL_COUNT, SaveStore, defaultSave } from '../src/core/save';
+
+const pad = (a: number[]): number[] => [...a, ...new Array<number>(LEVEL_COUNT - a.length).fill(0)];
+const ZEROS = pad([]);
 import { SyncStateStore } from '../src/core/sync-state';
 import { SYNC_TIMING } from '../src/data/account-config';
 import { FakeClock, FakeServer, MemStorage, settle } from './support/sync-fakes';
@@ -49,22 +52,22 @@ describe('đăng nhập: kéo về, hợp nhất, đẩy phần thiếu', () => 
 
   it('tài khoản đã có tiến trình: gộp max, máy nhận bản gộp, server nhận phần máy có thêm', async () => {
     r.server.data = { ...defaultSave(), unlocked: 3 };
-    r.server.data.stars.normal = [3, 2, 0, 0];
+    r.server.data.stars.normal = pad([3, 2, 0, 0]);
     r.save.recordWin(1, 'normal', 1);
     r.save.recordWin(3, 'normal', 2);
     await r.sync.attach('a@x.vn');
-    expect(r.save.data.stars.normal).toEqual([3, 2, 2, 0]);
+    expect(r.save.data.stars.normal).toEqual(pad([3, 2, 2, 0]));
     expect(r.save.data.unlocked).toBe(4);
-    expect(r.server.data?.stars.normal).toEqual([3, 2, 2, 0]);
+    expect(r.server.data?.stars.normal).toEqual(pad([3, 2, 2, 0]));
     expect(r.replaced).toContain('merged');
   });
 
   it('chỉ server có thêm: máy được cập nhật, KHÔNG đẩy thừa lên', async () => {
-    r.server.data = { ...defaultSave(), unlocked: 4, nightmareUnlocked: true };
-    r.server.data.stars.easy = [3, 3, 3, 3];
+    r.server.data = { ...defaultSave(), unlocked: 5, nightmareUnlocked: true };
+    r.server.data.stars.easy = pad([3, 3, 3, 3]);
     await r.sync.attach('a@x.vn');
-    expect(r.save.data.unlocked).toBe(4);
-    expect(r.save.data.stars.easy).toEqual([3, 3, 3, 3]);
+    expect(r.save.data.unlocked).toBe(5);
+    expect(r.save.data.stars.easy).toEqual(pad([3, 3, 3, 3]));
     expect(r.server.puts).toBe(0);
   });
 
@@ -219,13 +222,13 @@ describe('xoá tiến trình và epoch (T4)', () => {
     await settle();
     expect(r.server.resets).toBe(1);
     expect(r.server.epoch).toBe(1);
-    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.server.data?.stars.normal).toEqual(ZEROS);
     expect(r.server.data?.muted).toBe(true);
     // không bị hồi sinh ở lần đồng bộ sau
     await r.sync.flush();
     r.sync.detach();
     await r.sync.attach('a@x.vn');
-    expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.save.data.stars.normal).toEqual(ZEROS);
   });
 
   it('xoá khi mất mạng: giữ lệnh xoá, thử lại; trong lúc chờ không đẩy dữ liệu cũ', async () => {
@@ -238,7 +241,7 @@ describe('xoá tiến trình và epoch (T4)', () => {
     expect(r.server.puts).toBe(1); // chỉ lần đẩy lúc đăng nhập
     await r.clock.advance(T.retryBaseMs + 1);
     expect(r.server.epoch).toBe(1);
-    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.server.data?.stars.normal).toEqual(ZEROS);
   });
 
   it('thiết bị khác đã xoá: PUT bị 409 → máy này nhận bản server, KHÔNG hồi sinh dữ liệu cũ', async () => {
@@ -247,8 +250,8 @@ describe('xoá tiến trình và epoch (T4)', () => {
     r.server.otherDeviceResets();
     r.save.recordWin(2, 'normal', 1);
     await r.sync.flush();
-    expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
-    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.save.data.stars.normal).toEqual(ZEROS);
+    expect(r.server.data?.stars.normal).toEqual(ZEROS);
     expect(r.replaced).toContain('remote-reset');
   });
 
@@ -258,7 +261,7 @@ describe('xoá tiến trình và epoch (T4)', () => {
     r.server.otherDeviceResets();
     const r2 = makeRig(r.server, r.storage);
     await r2.sync.attach('a@x.vn');
-    expect(r2.save.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r2.save.data.stars.normal).toEqual(ZEROS);
     expect(r2.replaced).toContain('remote-reset');
   });
 });
@@ -298,24 +301,24 @@ describe('reset/đăng xuất khi đang có lượt đồng bộ chạy dở (M3
     await flushing;
     await settle();
 
-    expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.save.data.stars.normal).toEqual(ZEROS);
     expect(r.save.data.unlocked).toBe(1);
-    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.server.data?.stars.normal).toEqual(ZEROS);
     expect(r.server.epoch).toBe(1);
     // lần đẩy kế tiếp cũng không gộp ngược tiến trình cũ lên server
     await r.clock.advance(T.minIntervalMs * 3);
-    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.server.data?.stars.normal).toEqual(ZEROS);
   });
 
   it('bấm "Xoá tiến trình" lúc đang kéo (GET): bản server cũ không được trộn vào máy', async () => {
     r.server.data = { ...defaultSave(), unlocked: 3 };
-    r.server.data.stars.normal = [3, 2, 0, 0];
+    r.server.data.stars.normal = pad([3, 2, 0, 0]);
     const attaching = r.sync.attach('a@x.vn');
     r.save.reset(); // trước khi GET kịp trả về
     await attaching;
     await settle();
-    expect(r.save.data.stars.normal).toEqual([0, 0, 0, 0]);
-    expect(r.server.data?.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.save.data.stars.normal).toEqual(ZEROS);
+    expect(r.server.data?.stars.normal).toEqual(ZEROS);
   });
 
   it('flush chờ lượt đang chạy xong rồi chạy tiếp phần phát sinh, không thoát sớm', async () => {

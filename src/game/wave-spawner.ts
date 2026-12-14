@@ -1,5 +1,5 @@
 import { SPAWN_GAP } from '../data/config';
-import type { EnemyKind } from '../data/enemies';
+import { ENEMIES, EnemyKind } from '../data/enemies';
 import type { WaveGroup } from '../data/levels';
 
 /** Một lệnh xuất quái: loại quái, thời điểm (giây kể từ đầu đợt) và cửa rừng. */
@@ -7,9 +7,12 @@ export interface SpawnOrder {
   kind: EnemyKind;
   at: number;
   gate: number;
+  hpScale?: number;
 }
 
 const DT_EPS = 1e-9;
+/** Khoảng lặng trước khi Boss xuất hiện sau nhóm quái thường để Boss đi sau hẳn đội hình. */
+export const BOSS_ENTRANCE_GAP_SEC = 2.5;
 
 /**
  * Hàng đợi xuất quái của đợt đang chạy (cộng hàng đợi debug). Chỉ lo thời điểm — việc tạo quái thật
@@ -30,19 +33,27 @@ export class WaveSpawner {
     return this.queue.length > 0;
   }
 
-  /** Lập hàng đợi cho một đợt: các nhóm nối tiếp nhau, chia luân phiên các cửa rừng. */
+  /**
+   * Lập hàng đợi cho một đợt: mọi quái thường xuất trước, sau đó nghỉ một nhịp rồi mới xuất Boss
+   * để Boss luôn đi sau các quái khác (áp dụng chung cho mọi màn có Boss).
+   */
   begin(def: readonly WaveGroup[], gateCount: number): void {
     this.clock = 0;
     this.queue.length = 0;
+    const regular = def.filter((g) => !ENEMIES[g.kind].isBoss);
+    const bosses = def.filter((g) => !!ENEMIES[g.kind].isBoss);
     let at = 0;
     let n = 0;
-    for (const group of def) {
+    const pushGroup = (group: WaveGroup): void => {
       for (let i = 0; i < group.count; i++) {
-        this.queue.push({ kind: group.kind, at, gate: n % gateCount });
+        this.queue.push({ kind: group.kind, at, gate: n % gateCount, hpScale: group.hpScale });
         at += SPAWN_GAP[group.kind] ?? 1;
         n++;
       }
-    }
+    };
+    for (const group of regular) pushGroup(group);
+    if (regular.length > 0 && bosses.length > 0) at += BOSS_ENTRANCE_GAP_SEC;
+    for (const group of bosses) pushGroup(group);
   }
 
   /** Tiến đồng hồ đợt và trả các lệnh đã đến hạn (theo thứ tự). */

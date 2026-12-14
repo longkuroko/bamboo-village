@@ -68,6 +68,15 @@ export class Combat {
       s.beatT += dt;
       return;
     }
+    if (kind === 'farm') {
+      s.beatT += dt;
+      return;
+    }
+    if (kind === 'barracks') {
+      s.drumBuff = this.drumBuffAt(s);
+      s.beatT += dt;
+      return;
+    }
     if (kind === 'forge' && Math.random() < dt * 2.5) {
       this.ctx.fx.smoke(s.x + 0.67, s.y + 0.5, 0.5 + (s.level > 1 ? 0.02 : 0));
     }

@@ -1,20 +1,24 @@
 import { GAME } from '../data/config';
 import {
-  BuildKind, SPIKE, TOWERS, WALL, buildCost, isTowerKind,
+  BuildKind, SPIKE, TOWERS, WALL, buildCost, isRegion2Build, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { idx } from './grid';
 import { allGatesConnected } from './path';
 import type { PlaceCheck, Structure } from './types';
 
+export type StructureLifecycle = (event: 'placed' | 'upgraded' | 'removed', s: Structure) => void;
+
 /** Xây dựng: kiểm tra ô, đặt/nâng cấp/bán/gỡ công trình và luỹ bị phá. Không biết cách quái di chuyển. */
 export class BuildingSystem {
   /**
    * @param onWallsChanged gọi mỗi khi tập luỹ đổi (đặt, bán, đổ) để tìm đường tính lại
+   * @param onStructureChange thông báo đặt/nâng/gỡ công trình cho hệ thống phụ (như Dân quân Điếm canh)
    */
   constructor(
     private readonly ctx: BattleContext,
     private readonly onWallsChanged: () => void,
+    private readonly onStructureChange?: StructureLifecycle,
   ) {}
 
   private isOver(): boolean {
@@ -27,6 +31,7 @@ export class BuildingSystem {
     const i = idx(x, y);
     const k = this.ctx.grid.kind[i];
     if (this.ctx.structAt[i]) return { ok: false, reason: 'Ô này đã có công trình' };
+    if (isRegion2Build(kind) && !this.ctx.hasEconomy) return { ok: false, reason: 'Mở khoá từ Vùng 2 (Núi rừng)' };
     if (isTowerKind(kind)) {
       if (k !== 'build') return { ok: false, reason: 'Tháp chỉ đặt trên ô Đất xây' };
     } else {
@@ -72,13 +77,15 @@ export class BuildingSystem {
       this.ctx.fx.leaves(x + 0.5, y + 0.4, 6);
       this.onWallsChanged();
     }
+    this.onStructureChange?.('placed', s);
     this.ctx.emit({ type: 'build', kind });
     return { ok: true };
   }
 
   upgradeCost(s: Structure): number | null {
-    if (!isTowerKind(s.kind) || s.level >= 2) return null;
-    return TOWERS[s.kind].upgradeCost;
+    if (!isTowerKind(s.kind) || s.level >= 3) return null;
+    const def = TOWERS[s.kind];
+    return s.level === 1 ? def.upgradeCost : def.upgradeCost3;
   }
 
   upgrade(s: Structure): PlaceCheck {
@@ -88,10 +95,11 @@ export class BuildingSystem {
     if (this.ctx.bamboo < cost) return { ok: false, reason: 'Không đủ tre' };
     this.ctx.bamboo -= cost;
     s.spent += cost;
-    s.level = 2;
+    s.level = (s.level + 1) as 2 | 3;
     s.bornT = 0;
-    this.ctx.fx.sparks(s.x + 0.5, s.y + 0.3, 14, '#F3CB6B');
-    this.ctx.fx.ring(s.x + 0.5, s.y + 0.5, 0.2, 0.9, 0.45, 'rgba(227,167,47,0.95)', 3);
+    this.ctx.fx.sparks(s.x + 0.5, s.y + 0.3, s.level === 3 ? 20 : 14, s.level === 3 ? '#B33A2B' : '#F3CB6B');
+    this.ctx.fx.ring(s.x + 0.5, s.y + 0.5, 0.2, s.level === 3 ? 1.15 : 0.9, 0.45, s.level === 3 ? 'rgba(179,58,43,0.95)' : 'rgba(227,167,47,0.95)', 3);
+    this.onStructureChange?.('upgraded', s);
     this.ctx.emit({ type: 'upgrade' });
     return { ok: true };
   }
@@ -116,6 +124,7 @@ export class BuildingSystem {
     if (k >= 0) this.ctx.structures.splice(k, 1);
     if (this.ctx.structAt[s.i] === s) this.ctx.structAt[s.i] = undefined;
     if (s.kind === 'wall') this.onWallsChanged();
+    this.onStructureChange?.('removed', s);
   }
 
   /** Luỹ bị quái phá đổ. */

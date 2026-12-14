@@ -34,10 +34,11 @@ describe('Gợi ý Dễ sau 2 lần thua liền (V1-GPL-06)', () => {
   it('cờ đã gợi ý lưu trong save theo màn; xoá tiến trình đặt lại', () => {
     const st = memoryStorage();
     const a = new SaveStore(st);
-    expect(a.data.easySuggested).toEqual([false, false, false, false]);
+    expect(a.data.easySuggested).toEqual(defaultSave().easySuggested);
     a.markEasySuggested(2);
     const b = new SaveStore(st);
-    expect(b.data.easySuggested).toEqual([false, true, false, false]);
+    expect(b.data.easySuggested.slice(0, 4)).toEqual([false, true, false, false]);
+    expect(b.data.easySuggested.slice(4).every((v) => !v)).toBe(true);
     b.reset();
     expect(b.data.easySuggested).toEqual(defaultSave().easySuggested);
     expect(st.map.has(SAVE_KEY)).toBe(true);

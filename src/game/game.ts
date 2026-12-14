@@ -1,25 +1,28 @@
-import { GAME } from '../data/config';
+import { GAME, RICE } from '../data/config';
 import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data/difficulty';
-import { BOSS_BROOD, EnemyKind } from '../data/enemies';
+import { BOSS_PHASE2, EnemyKind, bossTierOf } from '../data/enemies';
+import { FEATURES } from '../data/features';
 import { LevelDef } from '../data/levels';
 import {
-  BuildKind, isTowerKind,
+  BuildKind, TOWERS, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
+import { effectiveArmor, onBossDefeated, onBossPhaseAdvanced } from './boss-abilities';
 import { BuildingSystem } from './building';
 import { Combat } from './combat';
 import { EnemyFactory } from './enemy-factory';
 import { EnemyMovement } from './enemy-movement';
 import { Fx } from './fx';
 export { turnToward } from './geometry';
+import { MilitiaSystem } from './militia';
 import { Navigator } from './navigator';
 import { SkillSystem } from './skills';
 import { SpawnOrder, WaveSpawner } from './wave-spawner';
-import type { Enemy, GameEvent, Phase, PlaceCheck, Projectile, Structure } from './types';
+import type { Enemy, GameEvent, MilitiaUnit, Phase, PlaceCheck, Projectile, Structure } from './types';
 import { Grid, isWalkable, parseMap } from './grid';
 import { WallInfo } from './path';
 
-export type { Enemy, GameEvent, PlaceCheck, Phase, Projectile, Structure } from './types';
+export type { Enemy, GameEvent, MilitiaUnit, PlaceCheck, Phase, Projectile, Structure } from './types';
 
 /** V1-VIS-01: nháy sáng khi trúng đòn ≤ 80 ms (≤ 5 khung ở 60 fps). */
 const HIT_FLASH_SEC = 0.075;
@@ -36,10 +39,13 @@ export class Game implements BattleContext {
   private readonly building: BuildingSystem;
   private readonly factory: EnemyFactory;
   private readonly movement: EnemyMovement;
+  private readonly militiaSystem: MilitiaSystem;
 
   phase: Phase = 'day';
   time = 0;
   bamboo: number;
+  rice: number;
+  repairCd = 0;
   shrineHp: number = GAME.shrineHp;
   waveIndex = 0;
   waveActive = false;
@@ -51,6 +57,7 @@ export class Game implements BattleContext {
   stars = 0;
   shrineHitT = 10;
   bossAnnounced = false;
+  private readonly announcedBossIds = new Set<number>();
 
   structures: Structure[] = [];
   structAt: (Structure | undefined)[];
@@ -78,12 +85,22 @@ export class Game implements BattleContext {
     this.diff = DIFFICULTIES[difficulty];
     this.grid = parseMap(level.map);
     this.bamboo = startBambooFor(level.startBamboo, difficulty);
+    this.rice = level.region >= 2 ? RICE.startRice : 0;
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.navigator = new Navigator(this);
-    this.building = new BuildingSystem(this, () => this.navigator.onWallsChanged());
+    this.combat = new Combat(this, this.navigator, this.skills);
+    this.militiaSystem = new MilitiaSystem(this, this.skills, (s) => this.combat.drumBuffAt(s));
+    this.building = new BuildingSystem(
+      this,
+      () => this.navigator.onWallsChanged(),
+      (ev, s) => {
+        if (ev === 'placed') this.militiaSystem.onPlaced(s);
+        else if (ev === 'upgraded') this.militiaSystem.onUpgraded(s);
+        else this.militiaSystem.onRemoved(s);
+      },
+    );
     this.factory = new EnemyFactory(this, this.navigator);
     this.movement = new EnemyMovement(this, this.navigator, this.building, this.factory);
-    this.combat = new Combat(this, this.navigator, this.skills);
   }
 
   allocId(): number {
@@ -107,6 +124,56 @@ export class Game implements BattleContext {
     return this.combat.projectiles;
   }
 
+  get militia(): MilitiaUnit[] {
+    return this.militiaSystem.units;
+  }
+
+  /** Vùng 2+ mở Ruộng/Lúa/Sửa đình và Điếm canh (Dân quân cận chiến). */
+  get hasEconomy(): boolean {
+    return this.level.region >= 2;
+  }
+
+  militiaAliveFor(barracksId: number): [number, number] {
+    return this.militiaSystem.aliveFor(barracksId);
+  }
+
+  canRepairShrine(): boolean {
+    return this.hasEconomy && !this.isOver && this.repairCd <= 0
+      && this.rice >= RICE.repairCost && this.shrineHp < GAME.shrineHp;
+  }
+
+  /** Sửa đình làng bằng Lúa (Vùng 2+): tốn 25 lúa hồi +3 máu đình, hồi chiêu 10 s. */
+  repairShrine(): boolean {
+    if (!this.canRepairShrine()) return false;
+    this.rice -= RICE.repairCost;
+    const before = this.shrineHp;
+    this.shrineHp = Math.min(GAME.shrineHp, this.shrineHp + RICE.repairHeal);
+    const heal = this.shrineHp - before;
+    this.repairCd = RICE.repairCooldownSec;
+    const c = this.grid.shrineCenter;
+    this.fx.sparks(c.x, c.y - 0.3, 14, '#7BC950');
+    this.fx.ring(c.x, c.y, 0.3, 1.8, 0.55, 'rgba(123,201,80,0.9)', 3);
+    this.fx.text(c.x, c.y - 1.1, `+${heal} máu đình`, '#A9E866', 18, 1.1, true);
+    this.emit({ type: 'repair', heal });
+    return true;
+  }
+
+  private harvestFarms(): void {
+    let total = 0;
+    for (const s of this.structures) {
+      if (s.kind !== 'farm') continue;
+      const yieldRice = TOWERS.farm.levels[s.level - 1].ricePerWave ?? 0;
+      if (yieldRice <= 0) continue;
+      total += yieldRice;
+      this.fx.sparks(s.x + 0.5, s.y + 0.3, 8, '#F3CB6B');
+      this.fx.text(s.x + 0.5, s.y + 0.1, `+${yieldRice} lúa`, '#F3CB6B', 14, 1.0, true);
+    }
+    if (total > 0) {
+      this.rice += total;
+      this.emit({ type: 'harvest', rice: total });
+    }
+  }
+
   get totalWaves(): number {
     return this.level.waves.length;
   }
@@ -127,7 +194,22 @@ export class Game implements BattleContext {
   }
 
   get boss(): Enemy | undefined {
-    return this.enemies.find((e) => e.kind === 'boss' && !e.dead);
+    const rank = { weak: 1, medium: 2, strong: 3 } as const;
+    let best: Enemy | undefined;
+    let bestScore = -1;
+    let bestRem = Infinity;
+    for (const e of this.enemies) {
+      if (e.dead || !e.def.isBoss) continue;
+      const t = bossTierOf(e.def);
+      const score = t ? rank[t] : 3;
+      const rem = this.navigator.remaining(e);
+      if (score > bestScore || (score === bestScore && rem < bestRem)) {
+        bestScore = score;
+        bestRem = rem;
+        best = e;
+      }
+    }
+    return best;
   }
 
   // ───────────────────────── Đợt quái ─────────────────────────
@@ -213,11 +295,34 @@ export class Game implements BattleContext {
 
   damage(e: Enemy, raw: number, opts: { ignoreArmor?: boolean; silent?: boolean } = {}): void {
     if (e.dead) return;
-    const dealt = opts.ignoreArmor ? raw : Math.max(1, raw - e.def.armor);
+    const dealt = opts.ignoreArmor ? raw : Math.max(1, raw - effectiveArmor(e));
     e.hp -= dealt;
     e.flashT = HIT_FLASH_SEC;
     if (!opts.silent) this.fx.text(e.x + e.ox, e.y + e.oy - 0.35, `${Math.round(dealt)}`, '#FFF8EA', 13, 0.6);
     if (e.hp <= 0) this.kill(e, true);
+    else this.checkBossPhase2(e);
+  }
+
+  /** V1-ENM-06: kiểm tra ngưỡng chuyển pha của boss theo def.boss.phases (hoặc mặc định 50%). */
+  checkBossPhase2(e: Enemy): void {
+    if (!FEATURES.bossPhase2 || !e.def.isBoss || e.dead) return;
+    const phases = e.def.boss?.phases;
+    if (phases) {
+      const next = phases[e.bossPhase - 1];
+      if (!next || e.hp > e.maxHp * next.hpRatio) return;
+      e.bossPhase = (e.bossPhase + 1) as 1 | 2 | 3;
+      onBossPhaseAdvanced(e);
+      this.fx.ring(e.x, e.y, 0.3, 2.2, 0.65, 'rgba(179,58,43,0.92)', 5, 'rgba(179,58,43,0.18)');
+      for (let k = 0; k < 4; k++) this.fx.smoke(e.x, e.y, 0.3);
+      this.emit({ type: 'bossPhase2', kind: e.kind });
+      return;
+    }
+    if (e.bossPhase >= 2 || e.hp > e.maxHp * BOSS_PHASE2.hpRatio) return;
+    e.bossPhase = 2;
+    e.broodT = Math.min(e.broodT, BOSS_PHASE2.broodIntervalSec);
+    this.fx.ring(e.x, e.y, 0.3, 2.2, 0.65, 'rgba(179,58,43,0.92)', 5, 'rgba(179,58,43,0.18)');
+    for (let k = 0; k < 4; k++) this.fx.smoke(e.x, e.y, 0.3);
+    this.emit({ type: 'bossPhase2', kind: e.kind });
   }
 
   kill(e: Enemy, reward: boolean): void {
@@ -229,12 +334,12 @@ export class Game implements BattleContext {
     const y = e.y + e.oy;
     if (reward) {
       this.bamboo += e.def.reward;
-      this.fx.text(x, y - 0.5, `+${e.def.reward}`, '#F3CB6B', e.kind === 'boss' ? 26 : 18, 1.1, true);
+      this.fx.text(x, y - 0.5, `+${e.def.reward}`, '#F3CB6B', e.def.isBoss ? 26 : 18, 1.1, true);
     }
-    if (e.kind === 'wisp') this.fx.sparks(x, y, 10, '#9FF6EA');
-    else this.fx.ink(x, y, e.kind === 'boss' ? 18 : 7);
-    this.fx.dust(x, y, e.kind === 'boss' ? 16 : 4, 'rgba(200,180,140,0.9)', 0.4);
-    if (e.kind === 'boss') this.factory.spawnBrood(e, BOSS_BROOD.onDeath);
+    if (e.kind === 'wisp' || e.kind === 'boss-great-wisp') this.fx.sparks(x, y, 10, '#9FF6EA');
+    else this.fx.ink(x, y, e.def.isBoss ? 18 : 7);
+    this.fx.dust(x, y, e.def.isBoss ? 16 : 4, 'rgba(200,180,140,0.9)', 0.4);
+    if (e.def.isBoss) onBossDefeated(this.factory, e);
     this.emit({ type: 'kill', kind: e.kind });
   }
 
@@ -277,6 +382,7 @@ export class Game implements BattleContext {
     if (this.phase === 'won') return;
     this.time += dt;
     this.shrineHitT += dt;
+    if (this.repairCd > 0) this.repairCd = Math.max(0, this.repairCd - dt);
     this.skills.advanceClock(dt);
     if (this.phase === 'night') this.night = Math.min(1, this.night + dt / GAME.dayToNightSec);
     if (this.phase === 'dawn') {
@@ -292,10 +398,11 @@ export class Game implements BattleContext {
 
     // Xuất quái
     for (const q of this.spawner.takeDue(dt)) {
-      const e = this.factory.spawn(q.kind, q.gate);
-      if (q.kind === 'boss' && !this.bossAnnounced) {
+      const e = this.factory.spawn(q.kind, q.gate, q.hpScale ?? 1);
+      if (e.def.isBoss && !this.announcedBossIds.has(e.id)) {
+        this.announcedBossIds.add(e.id);
         this.bossAnnounced = true;
-        this.emit({ type: 'boss' });
+        this.emit({ type: 'boss', kind: e.kind });
         this.fx.ring(e.x, e.y, 0.2, 2.5, 0.8, 'rgba(47,75,110,0.9)', 4);
       }
     }
@@ -323,6 +430,7 @@ export class Game implements BattleContext {
       if (isTowerKind(s.kind)) this.combat.updateTower(s, dt);
     }
     this.combat.updateProjectiles(dt);
+    this.militiaSystem.tick(dt);
 
     // Kỹ năng
     this.skills.tick(dt);
@@ -339,6 +447,7 @@ export class Game implements BattleContext {
           this.bamboo += GAME.waveBonus;
           this.intermission = GAME.waveCountdown;
           this.emit({ type: 'waveClear', bonus: GAME.waveBonus });
+          this.harvestFarms();
         }
       } else if (this.intermission !== null) {
         this.intermission -= dt;
@@ -357,12 +466,27 @@ export class Game implements BattleContext {
     this.bamboo += n;
   }
 
+  debugAddRice(n: number): void {
+    this.rice += n;
+  }
+
   debugResetCooldowns(): void {
     this.skills.debugResetCooldowns();
+    this.repairCd = 0;
   }
 
   debugSpawnRats(n: number): void {
     this.debugSpawn('rat', n);
+  }
+
+  /** Ép boss đang sống vào pha 2 (debug V1-TEST-04). */
+  debugForceBossPhase2(): boolean {
+    const b = this.boss;
+    if (!b || b.bossPhase >= 2) return false;
+    const ratio = b.def.boss?.phases?.[0]?.hpRatio ?? 0.5;
+    b.hp = Math.min(b.hp, Math.floor(b.maxHp * ratio));
+    this.checkBossPhase2(b);
+    return b.bossPhase >= 2;
   }
 
   /** Sinh n quái loại kind luân phiên các cửa rừng (debug / Vitest). */

@@ -36,4 +36,19 @@ export const ENEMY_INTROS: Record<EnemyCardKey, EnemyIntro> = {
     story: 'Không phá luỹ, không đi vòng — luồn qua khe tre.',
     tip: 'Luỹ không cản được — hạ nó bằng tháp dọc đường trước khi tới đình.',
   },
+  boar: {
+    name: 'Lợn lòi',
+    story: 'Mùa khô xuống đồng; chạy thẳng như tên bắn, gặp khúc quanh thì loạng choạng.',
+    tip: 'Dựng luỹ bẻ đường ngoằn ngoèo để ngắt đà lao và húc luỹ.',
+  },
+  bear: {
+    name: 'Gấu ngựa',
+    story: 'Ngực có vầng trăng trắng, tát một cái vỡ nát hàng tre chắn đường.',
+    tip: 'Giáp dày và phá luỹ mạnh — nâng cấp Máy bắn đá hoặc Lò rèn.',
+  },
+  wasp: {
+    name: 'Ong vò vẽ',
+    story: 'Tổ bị nổ tung trên núi, cả đàn bay vù vù xuống tìm kẻ trả thù.',
+    tip: 'Bay nhanh qua bẫy — đặt Chòi cung nỏ cấp cao hoặc Trống đồng.',
+  },
 };

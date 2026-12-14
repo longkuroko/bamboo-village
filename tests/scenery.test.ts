@@ -18,11 +18,15 @@ const SIGNATURE: Record<number, DecorKind[]> = {
   2: ['reeds', 'fishNet', 'waterJar'],
   3: ['stubble', 'deadTree', 'dryDitch'],
   4: ['flagPole', 'courtWell', 'bambooFence'],
+  5: ['pineTree', 'mountainRock', 'stoneCairn'],
+  6: ['mountainRock', 'stoneCairn', 'pineTree'],
+  7: ['reeds', 'mountainRock', 'stoneCairn'],
+  8: ['mountainRock', 'stoneCairn', 'pineTree'],
 };
 
 describe('Dữ liệu cảnh (V1-SCN-01)', () => {
-  it('mỗi màn 1–4 có đúng một cảnh', () => {
-    expect(SCENES.map((s) => s.levelId).sort()).toEqual([1, 2, 3, 4]);
+  it('mỗi màn 1–8 có đúng một cảnh', () => {
+    expect(SCENES.map((s) => s.levelId).sort((a, b) => a - b)).toEqual(LEVELS.map((l) => l.id));
     for (const l of LEVELS) expect(sceneFor(l.id)).toBeDefined();
   });
 

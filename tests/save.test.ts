@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SAVE_KEY, SAVE_KEY_V1, SaveStore, StorageLike, defaultSave,
+  LEVEL_COUNT, SAVE_KEY, SAVE_KEY_V1, SaveStore, StorageLike, defaultSave,
 } from '../src/core/save';
+
+const pad = (a: number[]): number[] => [...a, ...new Array<number>(LEVEL_COUNT - a.length).fill(0)];
 
 class MemStorage implements StorageLike {
   map = new Map<string, string>();
@@ -37,9 +39,9 @@ describe('Chuyển save v1 → v2 (V1-SAVE-02)', () => {
     const st = new SaveStore(m);
     expect(st.source).toBe('v1');
     expect(st.data.unlocked).toBe(2);
-    expect(st.data.stars.normal).toEqual([3, 0, 0, 0]);
-    expect(st.data.stars.easy).toEqual([0, 0, 0, 0]);
-    expect(st.data.stars.nightmare).toEqual([0, 0, 0, 0]);
+    expect(st.data.stars.normal).toEqual(pad([3, 0, 0, 0]));
+    expect(st.data.stars.easy).toEqual(pad([]));
+    expect(st.data.stars.nightmare).toEqual(pad([]));
     expect(st.data.tutorialSeen).toBe(true);
     expect(st.data.difficulty).toBeNull();
     expect(st.data.nightmareUnlocked).toBe(false);
@@ -48,14 +50,14 @@ describe('Chuyển save v1 → v2 (V1-SAVE-02)', () => {
   it('qua Màn 2: mở Màn 3 mới', () => {
     const st = new SaveStore(withV1({ unlocked: 3, stars: [3, 2, 0], muted: true, tutorialSeen: true }));
     expect(st.data.unlocked).toBe(3);
-    expect(st.data.stars.normal).toEqual([3, 2, 0, 0]);
+    expect(st.data.stars.normal).toEqual(pad([3, 2, 0, 0]));
     expect(st.data.muted).toBe(true);
   });
 
   it('đã thắng Gò đình 2★ → sao chuyển sang Màn 4, mở Màn 4, Ác mộng vẫn khoá', () => {
     const st = new SaveStore(withV1({ unlocked: 3, stars: [3, 3, 2], muted: false, tutorialSeen: true }));
     expect(st.data.unlocked).toBe(4);
-    expect(st.data.stars.normal).toEqual([3, 3, 0, 2]);
+    expect(st.data.stars.normal).toEqual(pad([3, 3, 0, 2]));
     expect(st.data.nightmareUnlocked).toBe(false);
     expect(Object.values(st.data.storySeen).every((v) => v === false)).toBe(true);
   });
@@ -76,7 +78,7 @@ describe('Chuyển save v1 → v2 (V1-SAVE-02)', () => {
     const st = new SaveStore(m);
     expect(st.source).toBe('v2');
     expect(st.data.unlocked).toBe(2);
-    expect(st.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(st.data.stars.normal).toEqual(pad([]));
   });
 });
 
@@ -85,7 +87,7 @@ describe('Save hỏng (V1-SAVE-03)', () => {
     ['chuỗi "abc"', 'abc'],
     ['mảng', '[1,2,3]'],
     ['sai version', { ...defaultSave(), version: 3 }],
-    ['màn mở 5', { ...defaultSave(), unlocked: 5 }],
+    ['màn mở vượt trần', { ...defaultSave(), unlocked: LEVEL_COUNT + 1 }],
     ['màn mở 0', { ...defaultSave(), unlocked: 0 }],
     ['sao 4', { ...defaultSave(), stars: { ...defaultSave().stars, normal: [4, 0, 0, 0] } }],
     ['sao thiếu màn', { ...defaultSave(), stars: { ...defaultSave().stars, easy: [1, 1, 1] } }],
@@ -128,14 +130,14 @@ describe('Save hỏng (V1-SAVE-03)', () => {
     const st = new SaveStore(withV2(partial));
     expect(st.source).toBe('v2');
     expect(st.data.unlocked).toBe(3);
-    expect(st.data.stars.normal).toEqual([3, 2, 0, 0]);
-    expect(st.data.stars.easy).toEqual([0, 0, 0, 0]);
+    expect(st.data.stars.normal).toEqual(pad([3, 2, 0, 0]));
+    expect(st.data.stars.easy).toEqual(pad([]));
     expect(st.data.muted).toBe(true);
     expect(st.data.difficulty).toBeNull();
     expect(st.data.storySeen.intro).toBe(true);
     expect(st.data.storySeen.level1).toBe(false);
     expect(st.data.hintsSeen).toEqual({ trau: false, boss: false });
-    expect(st.data.attempts.normal).toEqual([0, 0, 0, 0]);
+    expect(st.data.attempts.normal).toEqual(pad([]));
     expect('unknownFutureField' in st.data).toBe(false);
   });
 });

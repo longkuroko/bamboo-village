@@ -702,8 +702,8 @@ img {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 26px;
-  padding: 24px;
+  gap: 18px;
+  padding: 20px 24px;
 }
 .levels-head {
   width: min(1100px, 94vw, 170vh);
@@ -751,6 +751,67 @@ img {
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: 10px;
+}
+.region-bar {
+  width: min(1100px, 94vw, 170vh);
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+.region-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background-color: var(--paper-2);
+  background-image: var(--paper-tex);
+  border: 2.5px solid var(--ink);
+  border-radius: 11px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  opacity: 0.85;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s, opacity 0.15s;
+}
+.region-tab.selected {
+  opacity: 1;
+  background-color: var(--red);
+  background-image: none;
+  color: var(--paper);
+  box-shadow: 0 0 0 3px var(--gold), 0 3px 0 var(--ink);
+}
+.region-tab.locked-hint:not(.selected) {
+  opacity: 0.72;
+}
+.region-tab:focus-visible {
+  outline: 3px solid var(--gold-light);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .region-tab:hover {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+.region-tab-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 800 15.5px/1.25 var(--font-ui);
+}
+.region-lock svg {
+  width: 14px;
+  height: 14px;
+}
+.region-tab-meta {
+  font: 700 13px/1.2 var(--font-ui);
+  opacity: 0.88;
+  white-space: nowrap;
 }
 .diff-bar.col {
   width: min(420px, 80vw);
@@ -972,6 +1033,31 @@ img {
 .pill-hp.low .pill-value {
   color: var(--red);
 }
+.pill-rice {
+  border-color: #7c5b14;
+}
+.repair-btn {
+  width: auto;
+  min-width: 94px;
+  padding: 0 11px 0 7px;
+  gap: 5px;
+  font: 800 13px/1 var(--font-ui);
+  white-space: nowrap;
+}
+.repair-btn .repair-icon {
+  width: 22px;
+  height: 22px;
+}
+.repair-btn.ready {
+  background-color: #6b9e38;
+  background-image: none;
+  color: var(--paper);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--gold-light), 0 3px 0 var(--ink);
+}
+.repair-btn[aria-disabled='true'] {
+  opacity: 0.58;
+}
 .pill-hp.hit {
   animation: pill-hit 0.5s ease;
 }
@@ -1171,18 +1257,39 @@ img {
   background: #ffd7c9;
   border-color: var(--red-dark);
 }
+.wave-icon.boss-weak {
+  background: #f6e7bd;
+  border-color: var(--wood);
+}
+.wave-icon.boss-medium {
+  background: #f7d8b5;
+  border-color: #9e4d1c;
+}
 .boss-tag {
   position: absolute;
   top: -9px;
   left: 50%;
   transform: translateX(-50%);
-  font: 800 11px/1.3 var(--font-ui);
+  font: 800 9.5px/1.3 var(--font-ui);
+  white-space: nowrap;
   text-transform: uppercase;
   color: var(--ink);
   background: var(--gold);
   border: 1.5px solid var(--ink);
   border-radius: 4px;
   padding: 0 3px;
+}
+.boss-tag.tier-weak {
+  background: var(--gold-light);
+  color: var(--ink);
+}
+.boss-tag.tier-medium {
+  background: #e08a2e;
+  color: var(--white);
+}
+.boss-tag.tier-strong {
+  background: var(--red);
+  color: var(--white);
 }
 
 .game-body {
@@ -1195,8 +1302,10 @@ img {
   width: 160px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 9px;
+  gap: 6px;
+  padding: 8px 9px;
+  overflow-y: auto;
+  scrollbar-width: none;
   background:
     repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.07) 0 2px, transparent 2px 13px),
     linear-gradient(90deg, #6b4523 0%, #573719 100%);
@@ -1448,6 +1557,39 @@ img {
 .banner.night .banner-title { color: #dce8f7; }
 .banner.boss .banner-title { color: #ff9a80; }
 .banner.dawn .banner-title { color: #ffc9a0; }
+.banner.boss-seal.show {
+  animation: banner-seal 1.5s ease forwards;
+}
+.boss-seal-stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 26px;
+  background: var(--red);
+  color: var(--paper);
+  border: 4px solid var(--paper);
+  outline: 3px solid var(--red-dark);
+  box-shadow: 0 6px 0 var(--ink), inset 0 0 0 2px rgba(242, 227, 198, 0.45);
+  border-radius: 6px;
+  transform: rotate(-2deg);
+}
+.boss-seal-tag {
+  font: 800 12px/1 var(--font-ui);
+  letter-spacing: 0.16em;
+  color: var(--gold-light);
+}
+.boss-seal-name {
+  font: 400 clamp(22px, 3.6vw, 38px) / 1.15 var(--font-title);
+  color: #fff8ea;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+@keyframes banner-seal {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+  16% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -56%) scale(0.96); }
+}
 @keyframes banner {
   0% { opacity: 0; transform: translate(-50%, -38%) scale(0.92); }
   12% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -2227,5 +2369,365 @@ img {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+/* ───────────────────────── Cốt truyện, Tranh Đông Hồ, Thoại, Lời làng (V1-STORY) ───────────────────────── */
+.story-overlay {
+  z-index: 40;
+  padding: 12px;
+}
+.story-painting-card {
+  width: min(760px, 94vw);
+  max-height: 94vh;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.story-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.story-seal {
+  display: inline-block;
+  padding: 3px 8px;
+  background: var(--red);
+  color: #fff8ea;
+  font: 800 11px/1.2 var(--font-ui);
+  letter-spacing: 0.06em;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+.story-title {
+  margin: 0;
+  font: 400 clamp(18px, 2.5vw, 26px) / 1.2 var(--font-title);
+  color: var(--ink);
+  flex: 1;
+}
+.story-skip {
+  margin-left: auto;
+}
+.story-art-slot {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  max-height: 54vh;
+  background: var(--paper-2);
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.story-painting-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.story-fallback {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  max-width: 560px;
+}
+.story-fallback-text {
+  margin: 0;
+  font: 600 15px/1.5 var(--font-ui);
+  color: var(--ink);
+}
+.story-couplet {
+  margin: 0;
+  padding: 8px 14px;
+  text-align: center;
+  font: 700 italic clamp(14px, 2vw, 17px) / 1.45 var(--font-ui);
+  color: var(--red-dark);
+  background: rgba(227, 167, 47, 0.14);
+  border-left: 4px solid var(--red);
+  border-right: 4px solid var(--red);
+  border-radius: 4px;
+}
+.story-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.story-hint {
+  font: 600 12.5px var(--font-ui);
+  color: var(--ink-soft);
+}
+.story-dlg-overlay {
+  align-items: flex-end;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+.story-dlg-box {
+  width: min(680px, 94vw);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.story-portrait {
+  width: 66px;
+  height: 66px;
+  flex-shrink: 0;
+}
+.story-portrait.big {
+  width: 84px;
+  height: 84px;
+}
+.story-portrait svg,
+.callout-portrait svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.dlg-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dlg-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dlg-speaker {
+  font: 800 16px var(--font-ui);
+  color: var(--red-dark);
+}
+.dlg-count {
+  font: 700 12px var(--font-ui);
+  color: var(--ink-soft);
+}
+.dlg-text {
+  margin: 0;
+  font: 600 15px/1.42 var(--font-ui);
+  color: var(--ink);
+}
+.dlg-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+.story-continue {
+  text-align: center;
+}
+.story-continue .story-seal {
+  margin-bottom: 8px;
+}
+
+/* Thoại ngắn trong trận (V1-STORY-06, V1-SKL-08) */
+.battle-callout {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 8;
+  max-width: min(360px, 68vw);
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.callout-portrait {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+.callout-name {
+  font: 800 13px var(--font-ui);
+  color: var(--red-dark);
+}
+.callout-text {
+  font: 600 13px/1.35 var(--font-ui);
+  color: var(--ink);
+}
+
+/* Làm nổi nút Gọi trâu lần đầu Màn 3 (V1-SKL-08) */
+.trau-btn.hint-pulse {
+  box-shadow: 0 0 0 3px var(--gold), 0 0 0 7px rgba(227, 167, 47, 0.45);
+  animation: trau-pulse 1s ease-in-out infinite;
+}
+@keyframes trau-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+/* "Lời làng" (V1-STORY-11) */
+.result-loilang,
+.pause-loilang {
+  margin: 6px auto 10px;
+  padding: 6px 12px;
+  max-width: 440px;
+  font: 600 italic 13.5px/1.4 var(--font-ui);
+  color: var(--ink-soft);
+  background: rgba(227, 167, 47, 0.12);
+  border-radius: 6px;
+}
+
+/* Chân dung Đông Hồ cho tháp trong bảng thông tin */
+.info-icon.art-portrait {
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  object-fit: cover;
+  background: var(--paper);
+}
+
+/* ───────────────────────── Màn Chọn màn dạng Tranh bản đồ (V1-VIS-08, H14) ───────────────────────── */
+.level-cards.is-map {
+  display: block;
+  width: 100%;
+}
+.region-map-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.region-map-stage {
+  position: relative;
+  width: min(920px, 100%);
+  aspect-ratio: 16 / 9;
+  max-height: 62vh;
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.region-map-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.region-map-stage.loaded .region-map-img {
+  opacity: 1;
+}
+.region-map-trail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.map-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 5px 10px 5px 6px;
+  background: rgba(242, 227, 198, 0.95);
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.map-pin:hover:not(.locked) {
+  transform: translate(-50%, -54%) scale(1.04);
+  box-shadow: 0 5px 0 var(--ink);
+}
+.map-pin.current {
+  border-color: var(--red);
+  box-shadow: 0 3px 0 var(--red-dark), 0 0 0 3px rgba(227, 167, 47, 0.55);
+}
+.map-pin.locked {
+  opacity: 0.72;
+  filter: grayscale(0.45);
+}
+.map-pin-seal {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff8ea;
+  border: 2px solid var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 14px/1 var(--font-ui);
+  flex-shrink: 0;
+}
+.map-pin.locked .map-pin-seal {
+  background: var(--ink-soft);
+}
+.map-pin-lock svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.map-pin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.map-pin-name {
+  font: 800 13px/1.1 var(--font-ui);
+  white-space: nowrap;
+}
+.map-pin-stars {
+  display: flex;
+  gap: 2px;
+}
+.map-pin-stars .star-slot {
+  width: 13px;
+  height: 13px;
+}
+
+@media (max-height: 480px) {
+  .story-painting-card {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .story-art-slot {
+    max-height: 44vh;
+  }
+  .story-couplet {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+  .story-dlg-box {
+    padding: 9px 12px;
+    gap: 10px;
+  }
+  .story-portrait {
+    width: 48px;
+    height: 48px;
+  }
+  .dlg-text {
+    font-size: 13.5px;
+  }
+  .region-map-stage {
+    max-height: 54vh;
+  }
+  .map-pin {
+    padding: 3px 8px 3px 4px;
+    gap: 5px;
+  }
+  .map-pin-seal {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+  .map-pin-name {
+    font-size: 11.5px;
   }
 }

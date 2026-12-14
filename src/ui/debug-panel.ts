@@ -55,6 +55,7 @@ export class DebugPanel {
         host.toast(`Tự giảm hiệu ứng khi FPS thấp: ${host.effects.autoEnabled ? 'bật' : 'tắt'}`);
       }),
       btn('+500 tre', () => g()?.debugAddBamboo(500)),
+      btn('+100 lúa', () => g()?.debugAddRice(100)),
       btn('Hồi chiêu kỹ năng ngay', () => g()?.debugResetCooldowns()),
       btn('Đặt lại cờ đã xem', () => {
         host.resetSeenFlags();
@@ -66,6 +67,18 @@ export class DebugPanel {
         }, 0);
       }),
       btn('Sinh 50 Chuột đồng', () => g()?.debugSpawnRats(50)),
+      btn('Sinh 10 Rắn độc', () => g()?.debugSpawn('venom', 10)),
+      btn('Sinh 5 Lợn lòi', () => g()?.debugSpawn('boar', 5)),
+      btn('Sinh 3 Gấu + 8 Ong', () => { g()?.debugSpawn('bear', 3); g()?.debugSpawn('wasp', 8); }),
+      btn('Sinh Cọp Ba Móng', () => g()?.debugSpawn('boss-tiger', 1)),
+      btn('Sinh Chuột Chúa (Yếu)', () => g()?.debugSpawn('boss-rat-king', 1)),
+      btn('Sinh Chúa Ong (Vừa)', () => g()?.debugSpawn('boss-wasp-queen', 1)),
+      btn('Sinh Heo Nanh Bạc (Vừa)', () => g()?.debugSpawn('boss-silver-boar', 1)),
+      btn('Sinh Mãng Xà (Mạnh)', () => g()?.debugSpawn('boss-python', 1)),
+      btn('Ép boss pha 2', () => {
+        if (g()?.debugForceBossPhase2()) host.toast('Boss đã sang pha 2');
+        else host.toast('Chưa có boss đang sống ở pha 1');
+      }),
       btn('Hạ toàn bộ quái', () => g()?.debugKillAll()),
     );
     title.addEventListener('click', () => {

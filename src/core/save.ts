@@ -8,16 +8,21 @@ import type { ReducedSetting } from '../game/effects';
 
 export const SAVE_KEY = 'thu-thanh-lang-tre:save:v2';
 export const SAVE_KEY_V1 = 'thu-thanh-lang-tre:save:v1';
-export const LEVEL_COUNT = 4;
+export const LEVEL_COUNT = 8;
+const MIN_V2_LEVEL_COUNT = 4;
 const V1_LEVEL_COUNT = 3;
 
 /** Các đoạn truyện có cờ "đã xem" (V1-SAVE-01). */
-export const STORY_KEYS = ['intro', 'level1', 'level2', 'level3', 'level4', 'ending'] as const;
+export const STORY_KEYS = [
+  'intro', 'painting3',
+  'level1', 'level2', 'level3', 'level4', 'ending',
+  'level5', 'level6', 'level7', 'level8', 'ending2',
+] as const;
 export type StoryKey = (typeof STORY_KEYS)[number];
 export const HINT_KEYS = ['trau', 'boss'] as const;
 export type HintKey = (typeof HINT_KEYS)[number];
-/** Loại quái có thẻ giới thiệu lần đầu (V1-ENM-04); boss có giới thiệu riêng. Lợn lòi thêm khi H8 giữ. */
-export const ENEMY_CARD_KEYS = ['rat', 'wisp', 'tiger', 'lizard', 'venom'] as const;
+/** Loại quái có thẻ giới thiệu lần đầu (V1-ENM-04); boss có giới thiệu riêng. */
+export const ENEMY_CARD_KEYS = ['rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'bear', 'wasp'] as const;
 export type EnemyCardKey = (typeof ENEMY_CARD_KEYS)[number];
 export const isEnemyCardKey = (k: string): k is EnemyCardKey => (ENEMY_CARD_KEYS as readonly string[]).includes(k);
 
@@ -101,11 +106,13 @@ export function validateV1(raw: unknown): SaveDataV1 | null {
   return { unlocked: o.unlocked, stars: [...(o.stars as number[])], muted: o.muted, tutorialSeen: o.tutorialSeen };
 }
 
-/** v1 → v2 (V1-SAVE-02): sao v1 [a,b,c] → Thường [a,b,0,c]; Gò đình (c ≥ 1) → mở Màn 4. */
+/** v1 → v2 (V1-SAVE-02): sao v1 [a,b,c] → Thường [a,b,0,c,…]; Gò đình (c ≥ 1) → mở Màn 4. */
 export function migrateV1(v1: SaveDataV1): SaveData {
   const d = defaultSave();
   const [a, b, c] = v1.stars;
-  d.stars.normal = [a, b, 0, c];
+  d.stars.normal[0] = a;
+  d.stars.normal[1] = b;
+  d.stars.normal[3] = c;
   d.unlocked = c >= 1 ? 4 : v1.unlocked;
   d.muted = v1.muted;
   d.tutorialSeen = v1.tutorialSeen;
@@ -123,8 +130,12 @@ export function validateV2(raw: unknown): SaveData | null {
   const d = defaultSave();
   try {
     const intArr = (v: unknown, max: number): number[] => {
-      if (!Array.isArray(v) || v.length !== LEVEL_COUNT || !v.every((s) => isInt(s, 0, max))) throw new Invalid();
-      return [...(v as number[])];
+      if (!Array.isArray(v) || v.length < MIN_V2_LEVEL_COUNT || v.length > LEVEL_COUNT || !v.every((s) => isInt(s, 0, max))) {
+        throw new Invalid();
+      }
+      const out = zeros();
+      (v as number[]).forEach((val, i) => { out[i] = val; });
+      return out;
     };
     const perDiffArr = (v: unknown, max: number, into: PerDifficulty<number[]>): void => {
       if (v === undefined) return;
@@ -164,8 +175,12 @@ export function validateV2(raw: unknown): SaveData | null {
     flagSet(raw.enemyCardsSeen, d.enemyCardsSeen);
     if (raw.easySuggested !== undefined) {
       const v = raw.easySuggested;
-      if (!Array.isArray(v) || v.length !== LEVEL_COUNT || !v.every((b) => typeof b === 'boolean')) throw new Invalid();
-      d.easySuggested = [...(v as boolean[])];
+      if (!Array.isArray(v) || v.length < MIN_V2_LEVEL_COUNT || v.length > LEVEL_COUNT || !v.every((b) => typeof b === 'boolean')) {
+        throw new Invalid();
+      }
+      const out = new Array<boolean>(LEVEL_COUNT).fill(false);
+      (v as boolean[]).forEach((val, i) => { out[i] = val; });
+      d.easySuggested = out;
     }
   } catch (e) {
     if (e instanceof Invalid) return null;
@@ -276,7 +291,7 @@ export class SaveStore {
       s.unlocked = level + 1;
       res.unlockedLevel = level + 1;
     }
-    if (level === LEVEL_COUNT && d === 'normal' && !s.nightmareUnlocked) {
+    if (level >= 4 && d === 'normal' && !s.nightmareUnlocked) {
       s.nightmareUnlocked = true;
       res.unlockedNightmare = true;
     }

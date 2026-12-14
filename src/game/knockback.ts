@@ -11,8 +11,14 @@ function blocksPush(ctx: BattleContext, i: number, e: Enemy): boolean {
   return !!s && s.kind === 'wall' && s.hp > 0;
 }
 
-/** Tính các điểm trượt lùi theo `hist`, tối đa pushTiles ô, rồi chuyển quái sang trạng thái bị đẩy. */
-export function pushBack(ctx: BattleContext, e: Enemy): void {
+/** Tính các điểm trượt lùi theo `hist`, tối đa maxTiles ô, rồi chuyển quái sang trạng thái bị đẩy. */
+export function pushBack(ctx: BattleContext, e: Enemy, maxTiles: number = SKILL_TRAU.pushTiles): void {
+  // V1-ENM-09: Lợn lòi bị Gọi trâu đẩy thì mất đà lao
+  e.charging = false;
+  e.straightCount = 0;
+  e.stumbleT = 0;
+  e.dirX = 0;
+  e.dirY = 0;
   // vị trí hiện tại: giữa from→to (t), hoặc đứng ở from
   const pts: number[] = [];
   let dist = e.to !== e.from ? e.t : 0;
@@ -27,7 +33,7 @@ export function pushBack(ctx: BattleContext, e: Enemy): void {
     pts.push(tx(e.from) + 0.5, ty(e.from) + 0.5);
     k--;
   }
-  while (end >= 0 && k >= 0 && dist + 1 <= SKILL_TRAU.pushTiles + 1e-9) {
+  while (end >= 0 && k >= 0 && dist + 1 <= maxTiles + 1e-9) {
     const prev = h[k];
     if (blocksPush(ctx, prev, e)) break;
     dist += 1;
@@ -38,7 +44,7 @@ export function pushBack(ctx: BattleContext, e: Enemy): void {
   }
   if (end < 0) {
     // không lùi được (vd vừa ra khỏi cửa rừng): chỉ choáng tại chỗ
-    e.stunT = SKILL_TRAU.stunSec;
+    e.stunT = e.def.boss?.pushStunSec ?? SKILL_TRAU.stunSec;
     if (e.state === 'break') e.state = 'move';
     return;
   }

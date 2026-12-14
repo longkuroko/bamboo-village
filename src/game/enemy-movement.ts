@@ -1,7 +1,14 @@
-import { GAME, SKILL_TRAU } from '../data/config';
-import { BOSS_BROOD } from '../data/enemies';
+import { SKILL_TRAU } from '../data/config';
+import { BOAR, isUnstoppableBoss } from '../data/enemies';
 import { PIT, SPIKE } from '../data/towers';
 import type { BattleContext } from './battle-context';
+import {
+  bossAuraSpeedMul,
+  bossPhaseBreakMul,
+  bossPhaseSpeedMul,
+  getRamBreakAbility,
+  tickBossAbilities,
+} from './boss-abilities';
 import type { BuildingSystem } from './building';
 import type { EnemyFactory } from './enemy-factory';
 import { turnToward } from './geometry';
@@ -74,19 +81,18 @@ export class EnemyMovement {
         this.ctx.kill(e, true);
         return;
       }
+      this.ctx.checkBossPhase2(e);
     }
-    if (e.kind === 'boss') {
-      e.broodT -= dt;
-      if (e.broodT <= 0) {
-        e.broodT += GAME.bossSpawnIntervalSec;
-        this.factory.spawnBrood(e, BOSS_BROOD.periodic);
-      }
+    if (e.def.isBoss) {
+      tickBossAbilities(this.ctx, this.factory, this.ctx.militia, e, dt);
     }
     if (e.state === 'pushed') {
+      e.engagedBy = null;
       this.updateSlide(e, dt);
       return;
     }
     if (e.stunT > 0) {
+      e.engagedBy = null;
       e.stunT -= dt;
       if (e.stunT <= 0) {
         e.stunT = 0;
@@ -96,7 +102,15 @@ export class EnemyMovement {
       }
       return;
     }
+    if (e.stumbleT > 0) {
+      e.stumbleT = Math.max(0, e.stumbleT - dt);
+      return;
+    }
     if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
+    if (e.engagedBy !== null && !isUnstoppableBoss(e.def)) {
+      e.attackT += dt;
+      return;
+    }
     if (e.state === 'break') {
       const w = this.ctx.structAt[e.wall];
       if (!w || w.kind !== 'wall') {
@@ -105,7 +119,7 @@ export class EnemyMovement {
         return;
       }
       e.attackT += dt;
-      w.hp -= e.def.breakRate * dt;
+      w.hp -= e.def.breakRate * bossPhaseBreakMul(e) * dt;
       w.hitT = 0;
       if (Math.random() < dt * 5) this.ctx.fx.leaves(w.x + 0.5, w.y + 0.4, 1);
       if (w.hp <= 0) this.building.destroyWall(w);
@@ -115,10 +129,15 @@ export class EnemyMovement {
       this.navigator.chooseNext(e);
       if (e.to === e.from) return;
     }
-    const base = e.speed * (e.slowT > 0 ? SKILL_TRAU.bossSlowMul : 1);
+    const phaseMul = bossPhaseSpeedMul(e);
+    const auraMul = bossAuraSpeedMul(this.ctx, e);
+    const slowMul = e.slowT > 0 ? SKILL_TRAU.bossSlowMul : 1;
+    const ramAb = getRamBreakAbility(e);
     let time = dt;
     let guard = 0;
     while (time > DT_EPS && !e.dead && guard++ < 8) {
+      const chargeMul = e.charging ? (ramAb ? ramAb.chargeMul : e.kind === 'boar' ? BOAR.chargeMul : 1) : 1;
+      const base = e.speed * phaseMul * auraMul * slowMul * chargeMul;
       // nửa đầu đoạn: đang ở ô from; nửa sau: đã vào ô to (tốc có thể khác — Rắn độc trong ô luỹ)
       const v = base * this.tileSpeedMul(e, e.t < 0.5 ? e.from : e.to);
       const boundary = e.t < 0.5 ? 0.5 : 1;
@@ -136,12 +155,24 @@ export class EnemyMovement {
         if (e.dead) return;
       }
       if (e.t >= 1) {
+        const doneDx = tx(e.to) - tx(e.from);
+        const doneDy = ty(e.to) - ty(e.from);
         e.from = e.to;
         e.hist.push(e.from);
         if (e.hist.length > 64) e.hist.splice(0, e.hist.length - 64);
         this.navigator.chooseNext(e);
+        if (e.kind === 'boar' || ramAb) {
+          this.onBoarTileComplete(e, doneDx, doneDy, ramAb);
+          if (e.stumbleT > 0) {
+            e.t = 0;
+            break;
+          }
+        }
         if ((e.state as Enemy['state']) === 'break' || e.to === e.from) break;
       }
+    }
+    if ((e.kind === 'boar' || ramAb) && e.charging && e.state === 'move' && Math.random() < dt * 10) {
+      this.ctx.fx.dust(e.x - Math.cos(e.angle) * 0.25, e.y - Math.sin(e.angle) * 0.25, 1, '#C9A877', 0.25);
     }
     const fx0 = tx(e.from) + 0.5;
     const fy0 = ty(e.from) + 0.5;
@@ -154,8 +185,12 @@ export class EnemyMovement {
       e.angle = turnToward(e.angle, target, dt * 10);
     }
     e.walk += dt * e.def.speed * 6;
-    if (e.def.flying && Math.random() < dt * 10) this.ctx.fx.wispSpark(e.x, e.y);
-    if (e.kind === 'boss' || e.kind === 'snake' || e.kind === 'venom') this.pushTrail(e);
+    if ((e.kind === 'wisp' || e.kind === 'boss-great-wisp') && Math.random() < dt * 10) this.ctx.fx.wispSpark(e.x, e.y);
+    if (this.hasTrail(e)) this.pushTrail(e);
+  }
+
+  private hasTrail(e: Enemy): boolean {
+    return e.kind === 'boss' || e.kind === 'snake' || e.kind === 'venom' || e.kind === 'boss-water-snake' || e.kind === 'boss-python';
   }
 
   /** Trượt lùi qua các tâm ô (không kích hoạt bẫy), xong thì choáng. */
@@ -178,12 +213,71 @@ export class EnemyMovement {
         step = 0;
       }
     }
-    if (e.kind === 'snake' || e.kind === 'venom') this.pushTrail(e);
+    if (this.hasTrail(e)) this.pushTrail(e);
     if (!e.slide.length) {
       e.state = 'move';
-      e.stunT = SKILL_TRAU.stunSec;
+      e.stunT = e.def.boss?.pushStunSec ?? SKILL_TRAU.stunSec;
       e.x = tx(e.from) + 0.5;
       e.y = ty(e.from) + 0.5;
+    }
+  }
+
+  /**
+   * V1-ENM-09 & Heo Rừng Nanh Bạc: Luật lao trên đường thẳng, húc luỹ và khựng ở khúc cua.
+   */
+  private onBoarTileComplete(
+    e: Enemy,
+    doneDx: number,
+    doneDy: number,
+    ramAb: ReturnType<typeof getRamBreakAbility>,
+  ): void {
+    const needTiles = ramAb ? ramAb.straightTiles : BOAR.straightTiles;
+    const stumbleSec = ramAb ? ramAb.stumbleSec : BOAR.turnStumbleSec;
+    if (doneDx === e.dirX && doneDy === e.dirY) {
+      e.straightCount++;
+    } else {
+      e.dirX = doneDx;
+      e.dirY = doneDy;
+      e.straightCount = 1;
+    }
+    if (e.straightCount >= needTiles) e.charging = true;
+
+    if (e.state === 'break') {
+      const w = this.ctx.structAt[e.wall];
+      if (e.charging && w && w.kind === 'wall') {
+        if (ramAb) {
+          // Heo Rừng Nanh Bạc: húc vỡ ngay 1 luỹ tre rồi mất đà
+          w.hp = 0;
+          w.hitT = 0;
+          this.ctx.fx.dust(w.x + 0.5, w.y + 0.5, 12, '#C9A877', 0.7);
+          this.ctx.fx.ring(w.x + 0.5, w.y + 0.5, 0.15, 1.1, 0.4, 'rgba(179,58,43,0.92)', 4);
+          this.ctx.fx.text(w.x + 0.5, w.y + 0.1, 'Húc vỡ!', '#FF8A65', 16, 0.8, true);
+          this.building.destroyWall(w);
+        } else {
+          w.hp -= BOAR.ramDamage;
+          w.hitT = 0;
+          this.ctx.fx.dust(w.x + 0.5, w.y + 0.5, 8, '#C9A877', 0.6);
+          this.ctx.fx.ring(w.x + 0.5, w.y + 0.5, 0.15, 0.9, 0.35, 'rgba(179,58,43,0.85)', 3);
+          this.ctx.fx.text(w.x + 0.5, w.y + 0.1, `-${BOAR.ramDamage}`, '#FF8A65', 16, 0.7, true);
+          if (w.hp <= 0) this.building.destroyWall(w);
+        }
+      }
+      e.charging = false;
+      e.straightCount = 0;
+      return;
+    }
+
+    if (e.to === e.from) return;
+    const nextDx = tx(e.to) - tx(e.from);
+    const nextDy = ty(e.to) - ty(e.from);
+    if (nextDx !== e.dirX || nextDy !== e.dirY) {
+      if (e.charging) {
+        e.charging = false;
+        e.stumbleT = stumbleSec;
+      }
+      e.straightCount = 0;
+      e.dirX = nextDx;
+      e.dirY = nextDy;
     }
   }
 
@@ -191,7 +285,7 @@ export class EnemyMovement {
     const tr = e.trail;
     const lx = tr[0];
     const ly = tr[1];
-    const spacing = e.kind === 'boss' ? 0.09 : 0.05;
+    const spacing = e.kind === 'boss' || e.kind === 'boss-python' ? 0.09 : e.kind === 'boss-water-snake' ? 0.07 : 0.05;
     if (Math.hypot(e.x - lx, e.y - ly) >= spacing) {
       tr.unshift(e.x, e.y);
       tr.length = Math.min(tr.length, 48);

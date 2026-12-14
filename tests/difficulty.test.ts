@@ -56,13 +56,13 @@ describe('Cắt C3 bằng cờ (V1-DIFF-07)', () => {
     FEATURES.nightmareEnabled = false;
     try {
       const raw = defaultSave();
-      raw.stars.nightmare = [3, 2, 1, 0];
+      raw.stars.nightmare.splice(0, 4, 3, 2, 1, 0);
       raw.nightmareUnlocked = true;
       raw.difficulty = 'nightmare';
       const mem = new Map<string, string>([[SAVE_KEY, JSON.stringify(raw)]]);
       const st = new SaveStore({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) });
       expect(st.source).toBe('v2');
-      expect(st.data.stars.nightmare).toEqual([3, 2, 1, 0]);
+      expect(st.data.stars.nightmare.slice(0, 4)).toEqual([3, 2, 1, 0]);
     } finally {
       FEATURES.nightmareEnabled = prev;
     }
@@ -70,14 +70,14 @@ describe('Cắt C3 bằng cờ (V1-DIFF-07)', () => {
 });
 
 describe('Vùng Đồng bằng 4 màn (V1-MAP-01)', () => {
-  it('đúng Bảng M', () => {
-    expect(LEVELS.map((l) => [l.id, l.waves.length, l.startBamboo, l.hpMul])).toEqual([
-      [1, 5, 200, 1.0],
+  it('đúng Bảng M (đã mở rộng nhịp đợt cho hệ thống phân bổ Boss đều)', () => {
+    expect(LEVELS.filter((l) => l.region === 1).map((l) => [l.id, l.waves.length, l.startBamboo, l.hpMul])).toEqual([
+      [1, 6, 200, 1.0],
       [2, 7, 250, 1.2],
-      [3, 6, 300, 1.2],
-      [4, 8, 350, 1.25],
+      [3, 8, 300, 1.2],
+      [4, 9, 350, 1.25],
     ]);
     expect(L(4).name).toBe('Gò đình');
-    expect(L(4).waves[7].some((g) => g.kind === 'boss')).toBe(true);
+    expect(L(4).waves[L(4).waves.length - 1].some((g) => g.kind === 'boss')).toBe(true);
   });
 });

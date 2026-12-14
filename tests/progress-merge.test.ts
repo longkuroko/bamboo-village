@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ATTEMPTS_CAP, joinSave, mergeSaves, saveEquals, splitSave,
 } from '../src/core/progress-merge';
-import { SaveData, defaultSave, validateV2 } from '../src/core/save';
+import { LEVEL_COUNT, SaveData, defaultSave, validateV2 } from '../src/core/save';
+
+const pad = (a: number[]): number[] => [...a, ...new Array<number>(LEVEL_COUNT - a.length).fill(0)];
 
 function save(patch: Partial<SaveData> = {}): SaveData {
   return { ...defaultSave(), ...patch };
@@ -11,11 +13,11 @@ function save(patch: Partial<SaveData> = {}): SaveData {
 describe('mergeSaves — phần đơn điệu (T1, T2, T6)', () => {
   it('T1: sao và màn mở lấy max từng phần tử, không bao giờ giảm', () => {
     const a = save({ unlocked: 3 });
-    a.stars.normal = [3, 1, 0, 0];
+    a.stars.normal = pad([3, 1, 0, 0]);
     const b = save({ unlocked: 2 });
-    b.stars.normal = [1, 3, 2, 0];
+    b.stars.normal = pad([1, 3, 2, 0]);
     const m = mergeSaves(a, b, { settingsFromIncoming: false });
-    expect(m.stars.normal).toEqual([3, 3, 2, 0]);
+    expect(m.stars.normal).toEqual(pad([3, 3, 2, 0]));
     expect(m.unlocked).toBe(4); // 2 sao ở màn 3 ⇒ màn 4 mở (nhất quán)
     // gộp theo chiều ngược lại cho cùng kết quả (giao hoán)
     const m2 = mergeSaves(b, a, { settingsFromIncoming: false });
@@ -46,12 +48,12 @@ describe('mergeSaves — phần đơn điệu (T1, T2, T6)', () => {
 
   it('T6: gộp cùng một save hai lần không đếm đôi attempts và không đổi kết quả', () => {
     const a = save();
-    a.attempts.normal = [5, 2, 0, 0];
+    a.attempts.normal = pad([5, 2, 0, 0]);
     const b = save();
-    b.attempts.normal = [5, 2, 0, 0];
+    b.attempts.normal = pad([5, 2, 0, 0]);
     const once = mergeSaves(a, b, { settingsFromIncoming: false });
     const twice = mergeSaves(once, b, { settingsFromIncoming: false });
-    expect(once.attempts.normal).toEqual([5, 2, 0, 0]);
+    expect(once.attempts.normal).toEqual(pad([5, 2, 0, 0]));
     expect(saveEquals(once, twice)).toBe(true);
   });
 
@@ -64,7 +66,7 @@ describe('mergeSaves — phần đơn điệu (T1, T2, T6)', () => {
 
   it('nhất quán: màn có sao ⇒ màn kế đã mở', () => {
     const a = save();
-    a.stars.easy = [0, 2, 0, 0];
+    a.stars.easy = pad([0, 2, 0, 0]);
     const m = mergeSaves(save(), a, { settingsFromIncoming: false });
     expect(m.unlocked).toBeGreaterThanOrEqual(3);
   });
@@ -111,7 +113,7 @@ describe('mergeSaves — tuỳ chọn (T3)', () => {
 describe('splitSave / joinSave', () => {
   it('tách rồi ghép lại ra đúng save', () => {
     const s = save({ unlocked: 3, muted: true, difficulty: 'normal' });
-    s.stars.normal = [3, 2, 0, 0];
+    s.stars.normal = pad([3, 2, 0, 0]);
     const { progress, settings } = splitSave(s);
     expect(Object.keys(progress)).not.toContain('muted');
     expect(Object.keys(settings).sort()).toEqual(['difficulty', 'muted', 'reducedEffects']);
