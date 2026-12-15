@@ -1,3 +1,5 @@
+import { FEATURES } from './features';
+
 export type TowerKind = 'archer' | 'catapult' | 'drum' | 'forge' | 'farm' | 'barracks';
 export type TrapKind = 'spike' | 'pit' | 'net';
 export type BuildKind = TowerKind | TrapKind | 'wall';
@@ -181,6 +183,16 @@ export const NET = {
 
 /** Thứ tự trên thanh xây dựng (giữ phím 1–9 cho công trình cũ, phím 0 cho mục thứ 10). */
 export const BUILD_ORDER: BuildKind[] = ['archer', 'catapult', 'drum', 'forge', 'spike', 'pit', 'wall', 'farm', 'barracks', 'net'];
+
+/** Công trình đang bật theo cờ dữ liệu (Ruộng lúa phụ thuộc cờ `riceRepair`). */
+export function isBuildEnabled(kind: BuildKind): boolean {
+  return kind !== 'farm' || FEATURES.riceRepair;
+}
+
+/** Thanh xây dựng thực tế (đã lọc công trình bị tắt) — phím 1..N đánh theo danh sách này. */
+export function activeBuildOrder(): BuildKind[] {
+  return BUILD_ORDER.filter(isBuildEnabled);
+}
 
 /** Công trình mở khoá từ Vùng 2 (Núi rừng, Màn 5+). */
 export function isRegion2Build(kind: BuildKind): boolean {

@@ -80,13 +80,13 @@ export const BLESSING_NODES: readonly BlessingNodeDef[] = [
   },
   {
     id: 'lua_2', branch: 'lua', tier: 2, cost: 3, requires: 'lua_1',
-    name: 'Bồ thóc dự phòng',
-    desc: 'Khởi đầu thêm +15 Lúa ở các màn có kinh tế Lúa.',
+    name: 'Bội thu mùa tre',
+    desc: 'Hạ quái thưởng thêm +10% Tre.',
   },
   {
     id: 'lua_3', branch: 'lua', tier: 3, cost: 4, requires: 'lua_2',
-    name: 'Được mùa',
-    desc: 'Ruộng lúa thu hoạch thêm +20% sản lượng Lúa mỗi đợt.',
+    name: 'Dân đinh bền bỉ',
+    desc: 'Dân quân Điếm canh hồi sinh nhanh hơn 20%.',
   },
   {
     id: 'lua_4', branch: 'lua', tier: 4, cost: 5, requires: 'lua_3',
@@ -112,8 +112,8 @@ export const BLESSING_NODES: readonly BlessingNodeDef[] = [
   },
   {
     id: 'dinh_3', branch: 'dinh', tier: 3, cost: 4, requires: 'dinh_2',
-    name: 'Khéo tay vá ngói',
-    desc: 'Sửa đình hồi thêm +1 máu (+4 máu) và giảm 5 Lúa chi phí.',
+    name: 'Mưa thuận trâu khoẻ',
+    desc: 'Kỹ năng Mưa rào kéo dài thêm +1,5 giây và Gọi trâu gây thêm +25 sát thương.',
   },
   {
     id: 'dinh_4', branch: 'dinh', tier: 4, cost: 5, requires: 'dinh_3',
@@ -166,14 +166,14 @@ export interface BlessingModifiers {
   readonly towerDamageMul: number;
   readonly tier3CostMul: number;
   readonly bonusWaveBamboo: number;
-  readonly bonusStartRice: number;
-  readonly farmRiceMul: number;
+  readonly killRewardMul: number;
+  readonly militiaRespawnMul: number;
   readonly militiaStatMul: number;
   readonly nightSellRefund: number | null;
   readonly bonusShrineHp: number;
   readonly bonusMoDurationSec: number;
-  readonly bonusRepairHeal: number;
-  readonly repairCostDiscount: number;
+  readonly bonusRainDurationSec: number;
+  readonly bonusTrauDamage: number;
   readonly skillCooldownMul: number;
   readonly firstShrineHitHalf: boolean;
 }
@@ -186,14 +186,14 @@ export const EMPTY_BLESSING_MODS: BlessingModifiers = {
   towerDamageMul: 1,
   tier3CostMul: 1,
   bonusWaveBamboo: 0,
-  bonusStartRice: 0,
-  farmRiceMul: 1,
+  killRewardMul: 1,
+  militiaRespawnMul: 1,
   militiaStatMul: 1,
   nightSellRefund: null,
   bonusShrineHp: 0,
   bonusMoDurationSec: 0,
-  bonusRepairHeal: 0,
-  repairCostDiscount: 0,
+  bonusRainDurationSec: 0,
+  bonusTrauDamage: 0,
   skillCooldownMul: 1,
   firstShrineHitHalf: false,
 };
@@ -209,14 +209,14 @@ export function compileBlessings(unlocked: readonly BlessingId[] = []): Blessing
     towerDamageMul: has('tre_4') ? 1.1 : 1,
     tier3CostMul: has('tre_5') ? 0.85 : 1,
     bonusWaveBamboo: has('lua_1') ? 6 : 0,
-    bonusStartRice: has('lua_2') ? 15 : 0,
-    farmRiceMul: has('lua_3') ? 1.2 : 1,
+    killRewardMul: has('lua_2') ? 1.1 : 1,
+    militiaRespawnMul: has('lua_3') ? 0.8 : 1,
     militiaStatMul: has('lua_4') ? 1.2 : 1,
     nightSellRefund: has('lua_5') ? 0.75 : null,
     bonusShrineHp: has('dinh_1') ? 3 : 0,
     bonusMoDurationSec: has('dinh_2') ? 2.5 : 0,
-    bonusRepairHeal: has('dinh_3') ? 1 : 0,
-    repairCostDiscount: has('dinh_3') ? 5 : 0,
+    bonusRainDurationSec: has('dinh_3') ? 1.5 : 0,
+    bonusTrauDamage: has('dinh_3') ? 25 : 0,
     skillCooldownMul: has('dinh_4') ? 0.85 : 1,
     firstShrineHitHalf: has('dinh_5'),
   };

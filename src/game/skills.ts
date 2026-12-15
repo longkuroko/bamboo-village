@@ -78,7 +78,7 @@ export class SkillSystem {
       const dy = e.y + e.oy - cy;
       if (dx * dx + dy * dy > r2) continue;
       hits++;
-      ctx.damage(e, SKILL_TRAU.damage);
+      ctx.damage(e, SKILL_TRAU.damage + ctx.blessings.bonusTrauDamage);
       if (e.dead) continue;
       if (isUnstoppableBoss(e.def)) {
         e.slowT = SKILL_TRAU.bossSlowSec;
@@ -109,7 +109,7 @@ export class SkillSystem {
   useRain(): boolean {
     if (!this.canUseRain()) return false;
     const { ctx } = this;
-    this.rainActive = SKILL_RAIN.durationSec;
+    this.rainActive = SKILL_RAIN.durationSec + ctx.blessings.bonusRainDurationSec;
     this.rainCd = this.rainCooldownMax;
     for (const e of ctx.enemies) {
       if (!e.dead && e.burnT > 0) e.burnT = 0;

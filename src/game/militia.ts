@@ -181,7 +181,7 @@ export class MilitiaSystem {
       const b = barracksById.get(u.barracksId);
       if (!b) continue;
       const st = TOWERS.barracks.levels[b.level - 1];
-      const respawnSec = st.militiaRespawn ?? 9;
+      const respawnSec = (st.militiaRespawn ?? 9) * this.ctx.blessings.militiaRespawnMul;
       u.swingT += dt;
       if (u.flashT > 0) u.flashT = Math.max(0, u.flashT - dt);
 

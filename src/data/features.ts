@@ -31,8 +31,13 @@ export const FEATURES = {
   loiLang: true,
   /** H14 — tắt mặc định theo góp ý người dùng: giữ màn Chọn màn dạng thẻ lưới dễ dùng hơn */
   mapSelectPainting: false,
-  /** Tài khoản + đồng bộ tiến trình (cần dịch vụ api cùng origin). Tắt = chỉ chơi Khách, menu không có nút Đăng nhập (vd bản đưa lên hosting tĩnh không kèm api). */
-  accounts: true,
+  /**
+   * Ruộng lúa + tài nguyên Lúa + Sửa đình (Vùng 2+). Tắt cho v1.0 theo góp ý cân bằng: hồi máu đình làm trận quá dễ.
+   * Tắt = ẩn Ruộng lúa khỏi thanh xây, ẩn ô Lúa & nút Sửa đình, Lúa = 0. Điếm canh (Dân quân) không bị ảnh hưởng.
+   */
+  riceRepair: false,
+  /** Tài khoản + đồng bộ tiến trình (cần dịch vụ api cùng origin). Tắt mặc định cho v1.0 web tĩnh (Cloudflare Pages); bật lại khi có VPS + Postgres. */
+  accounts: false,
 };
 
 export type FeatureFlag = keyof typeof FEATURES;

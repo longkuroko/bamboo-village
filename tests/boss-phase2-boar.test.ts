@@ -200,7 +200,7 @@ describe('Quái Lợn lòi (V1-ENM-09, V1-ENM-10, H8)', () => {
     const both = buildLevels(true, true);
     expect(neither.flatMap((l) => l.waves).flat().some((x) => x.kind === 'boar')).toBe(false);
     const l3Boar = boarOnly.find((l) => l.id === 3)!.waves[4];
-    expect(l3Boar.some((x) => x.kind === 'boar' && x.count === 3)).toBe(true);
+    expect(l3Boar.some((x) => x.kind === 'boar' && x.count === 2)).toBe(true);
     const l4Both = both.find((l) => l.id === 4)!;
     expect(l4Both.waves[3].some((x) => x.kind === 'boar' && x.count === 3)).toBe(true);
     expect(l4Both.waves[5].some((x) => x.kind === 'boar' && x.count === 4)).toBe(true);

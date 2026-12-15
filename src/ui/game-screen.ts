@@ -9,7 +9,7 @@ import { DIFFICULTIES, Difficulty } from '../data/difficulty';
 import { BOSS_TIER_LABEL, ENEMIES, EnemyKind, bossTierOf } from '../data/enemies';
 import { LEVELS } from '../data/levels';
 import {
-  BUILD_ORDER, BuildKind, NET, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isRegion2Build, isRegion3Build, isTowerKind,
+  BuildKind, NET, PIT, SPIKE, TOWERS, WALL, activeBuildOrder, buildCost, buildName, isRegion2Build, isRegion3Build, isTowerKind,
 } from '../data/towers';
 import type { EffectsGovernor } from '../game/effects';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
@@ -214,8 +214,8 @@ export class GameScreen {
 
     // Thanh xây dựng
     const bar = h('nav', { class: 'buildbar scrollable', 'aria-label': 'Thanh xây dựng' });
-    BUILD_ORDER.forEach((kind, i) => {
-      const keyLabel = i === 9 ? '0' : `${i + 1}`;
+    activeBuildOrder().forEach((kind, i) => {
+      const keyLabel = `${(i + 1) % 10}`;
       const b = h('button', { type: 'button', class: 'build-item', 'data-kind': kind, 'aria-label': buildName(kind) },
         h('img', { class: 'build-icon', src: iconUrl(kind), alt: '' }),
         h('span', { class: 'build-name' }, buildName(kind)),
@@ -294,6 +294,7 @@ export class GameScreen {
 
     this.bindInput();
     new ResizeObserver(() => this.layout()).observe(this.board);
+    window.visualViewport?.addEventListener('resize', () => this.layout());
   }
 
   // ───────────────────────── Vòng đời ─────────────────────────
@@ -322,8 +323,8 @@ export class GameScreen {
     this.speed = 1;
     toggleClass(this.trauBtn, 'hidden', !this.game.hasTrau);
     toggleClass(this.rainBtn, 'hidden', !this.game.hasRain);
-    toggleClass(this.ricePill, 'hidden', !this.game.hasEconomy);
-    toggleClass(this.repairBtn, 'hidden', !this.game.hasEconomy);
+    toggleClass(this.ricePill, 'hidden', !this.game.hasRiceRepair);
+    toggleClass(this.repairBtn, 'hidden', !this.game.hasRiceRepair);
     for (const [kind, btn] of this.buildItems) {
       const lockedByRegion = (isRegion2Build(kind) && !this.game.hasEconomy)
         || (isRegion3Build(kind) && this.game.level.region < 3);
@@ -522,7 +523,7 @@ export class GameScreen {
     this.lastHp = g.shrineHp;
     toggleClass(this.hpPill, 'low', g.shrineHp <= 6);
     setText(this.bambooText, `${g.bamboo}`);
-    if (g.hasEconomy) {
+    if (g.hasRiceRepair) {
       setText(this.riceText, `${g.rice}`);
       const canRepair = g.canRepairShrine() && !this.paused;
       this.repairBtn.setAttribute('aria-disabled', String(!canRepair));
@@ -870,7 +871,7 @@ export class GameScreen {
 
   private useRepair(): void {
     const g = this.game;
-    if (!g || this.paused || !g.hasEconomy) return;
+    if (!g || this.paused || !g.hasRiceRepair) return;
     if (g.repairShrine()) return;
     audio.play('deny');
     if (g.shrineHp >= g.maxShrineHp) this.host.toast('Máu đình đã đầy');
@@ -1267,8 +1268,11 @@ export class GameScreen {
   private bindInput(): void {
     const c = this.canvas;
     c.addEventListener('pointermove', (ev) => {
-      if (ev.pointerType !== 'mouse') return;
-      this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      if (ev.pointerType === 'mouse') {
+        this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      } else if (this.pointerStart && (this.build || this.targeting)) {
+        this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      }
     });
     c.addEventListener('pointerleave', (ev) => {
       if (ev.pointerType === 'mouse') this.hover = null;
@@ -1280,12 +1284,15 @@ export class GameScreen {
         return;
       }
       this.pointerStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      if (ev.pointerType !== 'mouse' && (this.build || this.targeting)) {
+        this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      }
     });
     c.addEventListener('pointerup', (ev) => {
       const st = this.pointerStart;
       this.pointerStart = null;
       if (!st || st.id !== ev.pointerId || ev.button === 2) return;
-      if (Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 24) return;
+      if (Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 28) return;
       const tile = this.renderer.tileAt(ev.clientX, ev.clientY);
       if (tile) this.tap(tile.x, tile.y, ev.pointerType !== 'mouse');
     });
@@ -1338,17 +1345,18 @@ export class GameScreen {
       return true;
     }
     if (k === RICE.repairKey) {
-      if (this.game?.hasEconomy) this.useRepair();
+      if (this.game?.hasRiceRepair) this.useRepair();
       return true;
     }
-    if (k === '0' && BUILD_ORDER[9]) {
-      const kind = BUILD_ORDER[9];
+    const order = activeBuildOrder();
+    if (k === '0' && order[9]) {
+      const kind = order[9];
       if (!isRegion3Build(kind) || g.level.region >= 3) this.pickBuild(kind);
       return true;
     }
     const n = Number(k);
-    if (Number.isInteger(n) && n >= 1 && n <= Math.min(9, BUILD_ORDER.length)) {
-      const kind = BUILD_ORDER[n - 1];
+    if (Number.isInteger(n) && n >= 1 && n <= Math.min(9, order.length)) {
+      const kind = order[n - 1];
       if ((!isRegion2Build(kind) || g.hasEconomy) && (!isRegion3Build(kind) || g.level.region >= 3)) {
         this.pickBuild(kind);
       }
@@ -1362,7 +1370,7 @@ export class GameScreen {
   layout(): void {
     const br = this.board.getBoundingClientRect();
     if (br.width < 10 || br.height < 10) return;
-    const pad = br.height < 420 ? 6 : 18;
+    const pad = br.height < 480 || br.width < 600 ? 4 : 18;
     const s = Math.min((br.width - pad * 2) / GAME.cols, (br.height - pad * 2) / GAME.rows);
     const w = Math.floor(s * GAME.cols);
     const hh = Math.floor(s * GAME.rows);

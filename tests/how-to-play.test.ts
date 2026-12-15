@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME, SKILL_MO, SKILL_TRAU } from '../src/data/config';
 import { ENEMIES } from '../src/data/enemies';
 import { HOWTO_ENEMY_ORDER, HOWTO_HOTKEYS, buildHowToPlay } from '../src/data/how-to-play';
-import { PIT, SPIKE, TOWERS, WALL } from '../src/data/towers';
+import { PIT, SPIKE, TOWERS, WALL, isBuildEnabled } from '../src/data/towers';
 
 const sections = buildHowToPlay();
 const byId = (id: string) => sections.find((s) => s.id === id)!;
@@ -24,7 +24,7 @@ describe('Nội dung Cách chơi', () => {
 
   it('mục tháp và bẫy nhắc đủ tên và giá lấy từ dữ liệu', () => {
     const text = textOf('towers');
-    for (const t of Object.values(TOWERS)) {
+    for (const t of Object.values(TOWERS).filter((x) => isBuildEnabled(x.kind))) {
       expect(text).toContain(t.name);
       expect(text).toContain(`${t.cost} tre`);
     }

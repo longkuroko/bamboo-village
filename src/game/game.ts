@@ -92,7 +92,7 @@ export class Game implements BattleContext {
     this.shrineHp = this.maxShrineHp;
     this.grid = parseMap(level.map);
     this.bamboo = startBambooFor(level.startBamboo, difficulty) + this.blessings.bonusStartBamboo;
-    this.rice = level.region >= 2 ? RICE.startRice + this.blessings.bonusStartRice : 0;
+    this.rice = this.hasRiceRepair ? RICE.startRice : 0;
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.navigator = new Navigator(this);
     this.combat = new Combat(this, this.navigator, this.skills);
@@ -140,20 +140,25 @@ export class Game implements BattleContext {
     return this.level.region >= 2;
   }
 
+  /** Ruộng lúa + Sửa đình: cần Vùng 2+ và cờ `riceRepair` bật. */
+  get hasRiceRepair(): boolean {
+    return this.hasEconomy && FEATURES.riceRepair;
+  }
+
   militiaAliveFor(barracksId: number): [number, number] {
     return this.militiaSystem.aliveFor(barracksId);
   }
 
   get repairCost(): number {
-    return Math.max(5, RICE.repairCost - this.blessings.repairCostDiscount);
+    return RICE.repairCost;
   }
 
   get repairHeal(): number {
-    return RICE.repairHeal + this.blessings.bonusRepairHeal;
+    return RICE.repairHeal;
   }
 
   canRepairShrine(): boolean {
-    return this.hasEconomy && !this.isOver && this.repairCd <= 0
+    return this.hasRiceRepair && !this.isOver && this.repairCd <= 0
       && this.rice >= this.repairCost && this.shrineHp < this.maxShrineHp;
   }
 
@@ -177,8 +182,7 @@ export class Game implements BattleContext {
     let total = 0;
     for (const s of this.structures) {
       if (s.kind !== 'farm') continue;
-      const baseRice = TOWERS.farm.levels[s.level - 1].ricePerWave ?? 0;
-      const yieldRice = Math.round(baseRice * this.blessings.farmRiceMul);
+      const yieldRice = TOWERS.farm.levels[s.level - 1].ricePerWave ?? 0;
       if (yieldRice <= 0) continue;
       total += yieldRice;
       this.fx.sparks(s.x + 0.5, s.y + 0.3, 8, '#F3CB6B');
@@ -359,8 +363,9 @@ export class Game implements BattleContext {
     const x = e.x + e.ox;
     const y = e.y + e.oy;
     if (reward) {
-      this.bamboo += e.def.reward;
-      this.fx.text(x, y - 0.5, `+${e.def.reward}`, '#F3CB6B', e.def.isBoss ? 26 : 18, 1.1, true);
+      const gain = Math.max(1, Math.round(e.def.reward * this.diff.rewardMul * this.blessings.killRewardMul));
+      this.bamboo += gain;
+      this.fx.text(x, y - 0.5, `+${gain}`, '#F3CB6B', e.def.isBoss ? 26 : 18, 1.1, true);
     }
     if (e.kind === 'wisp' || e.kind === 'boss-great-wisp') this.fx.sparks(x, y, 10, '#9FF6EA');
     else this.fx.ink(x, y, e.def.isBoss ? 18 : 7);

@@ -207,6 +207,16 @@ describe('Cây Phúc Làng & Tương thích ngược Save 12 màn', () => {
     const archer = blessed.structAt[idx(3, 2)]!;
     blessed.upgrade(archer); // lên cấp 2
     expect(blessed.upgradeCost(archer)).toBe(Math.round(TOWERS.archer.upgradeCost3 * 0.85));
+
+    // Kiểm tra 3 nút thay thế cho cơ chế không dùng Lúa: lua_2 (+10% tre hạ quái), lua_3 (-20% hồi sinh dân quân), dinh_3 (+1.5s Mưa rào & +25 dame Gọi trâu)
+    const nonRice = new Game(L(9), 'normal', ['lua_1', 'lua_2', 'lua_3', 'dinh_1', 'dinh_2', 'dinh_3']);
+    expect(nonRice.blessings.killRewardMul).toBe(1.1);
+    expect(nonRice.blessings.militiaRespawnMul).toBe(0.8);
+    expect(nonRice.blessings.bonusRainDurationSec).toBe(1.5);
+    expect(nonRice.blessings.bonusTrauDamage).toBe(25);
+    nonRice.phase = 'night';
+    expect(nonRice.useRain()).toBe(true);
+    expect(nonRice.rainActive).toBeCloseTo(SKILL_RAIN.durationSec + 1.5, 5);
   });
 
   it('đọc save v2 cũ 8 màn → tự đệm lên 12 màn và mở Màn 9 nếu đã thắng Màn 8; mergeSaves giữ nguyên phúc lành', () => {

@@ -1,16 +1,39 @@
 /**
  * Kiểm thử Ruộng lúa + Tài nguyên Lúa + Sửa đình và Điếm canh + 3 Dân quân cận chiến (Vùng 2).
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GAME, RICE } from '../src/data/config';
+import { FEATURES } from '../src/data/features';
 import { LEVELS } from '../src/data/levels';
-import { TOWERS } from '../src/data/towers';
+import { TOWERS, activeBuildOrder } from '../src/data/towers';
 import { Game } from '../src/game/game';
 
 const DT = 1 / 60;
 const L = (id: number) => LEVELS.find((l) => l.id === id)!;
 
+describe('Cờ riceRepair tắt (mặc định v1.0): không có Ruộng lúa / Sửa đình', () => {
+  it('ẩn Ruộng khỏi thanh xây, không đặt được, Lúa = 0, không sửa đình; Điếm canh vẫn dùng được', () => {
+    expect(FEATURES.riceRepair).toBe(false);
+    expect(activeBuildOrder()).not.toContain('farm');
+    expect(activeBuildOrder()).toContain('barracks');
+    const g = new Game(L(5));
+    expect(g.hasEconomy).toBe(true);
+    expect(g.hasRiceRepair).toBe(false);
+    expect(g.rice).toBe(0);
+    g.bamboo = 999;
+    expect(g.place('farm', 6, 2).ok).toBe(false);
+    expect(g.place('barracks', 6, 2).ok).toBe(true);
+    g.rice = 100;
+    g.shrineHp = GAME.shrineHp - 5;
+    expect(g.canRepairShrine()).toBe(false);
+    expect(g.repairShrine()).toBe(false);
+  });
+});
+
 describe('Ruộng lúa, Tài nguyên Lúa & Sửa đình (Vùng 2+)', () => {
+  const prev = FEATURES.riceRepair;
+  beforeEach(() => { FEATURES.riceRepair = true; });
+  afterEach(() => { FEATURES.riceRepair = prev; });
   it('Vùng 1 khoá Ruộng & Điếm canh, Lúa = 0; Vùng 2 mở sẵn với Lúa khởi đầu', () => {
     const g1 = new Game(L(1));
     expect(g1.hasEconomy).toBe(false);
