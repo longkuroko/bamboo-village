@@ -14,20 +14,24 @@ export interface DifficultyDef {
   speedMul: number;
   /** nhân tre đầu màn (làm tròn xuống bội 5) */
   bambooMul: number;
+  /** tăng thêm hệ số máu quái mỗi đợt sau Đợt 1 (0 = không tăng dần; vd 0.055 → Đợt 5 tăng +22%, Đợt 9 +44%) */
+  waveHpStep: number;
+  /** nhân tre thưởng khi hạ quái (để đủ vốn nâng cấp tháp ở độ khó cao) */
+  rewardMul: number;
 }
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   easy: {
     id: 'easy', label: 'Dễ', desc: 'Quái yếu hơn, nhiều tre hơn — cho người mới.',
-    hpMul: 0.75, speedMul: 1.0, bambooMul: 1.25,
+    hpMul: 0.75, speedMul: 1.0, bambooMul: 1.25, waveHpStep: 0, rewardMul: 1.0,
   },
   normal: {
-    id: 'normal', label: 'Thường', desc: 'Đúng ý đồ thiết kế.',
-    hpMul: 0.8, speedMul: 1.0, bambooMul: 1.0,
+    id: 'normal', label: 'Thường', desc: 'Độ khó tiêu chuẩn — cân bằng giữa chiến thuật và thử thách.',
+    hpMul: 1.0, speedMul: 1.02, bambooMul: 1.0, waveHpStep: 0.02, rewardMul: 1.05,
   },
   nightmare: {
-    id: 'nightmare', label: 'Ác mộng', desc: 'Quái lì và nhanh hơn, ít tre — cho tay lão luyện.',
-    hpMul: 1.4, speedMul: 1.1, bambooMul: 0.85,
+    id: 'nightmare', label: 'Ác mộng', desc: 'Quái nhanh và mạnh dần qua từng đợt, thưởng tre cao hơn — cho tay lão luyện.',
+    hpMul: 1.02, speedMul: 1.05, bambooMul: 1.0, waveHpStep: 0.055, rewardMul: 1.2,
   },
 };
 

@@ -180,7 +180,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   'boss-wasp-scout': {
     kind: 'boss-wasp-scout', name: 'Ong Thợ Chúa', shortName: 'Ong Thợ Chúa',
-    hp: 280, armor: 0, speed: 1.05, reward: 45, shrineDamage: 4, breakRate: 0,
+    hp: 240, armor: 0, speed: 1.05, reward: 45, shrineDamage: 4, breakRate: 0,
     flying: true, small: false, burnImmune: false, scaleHp: true, radius: 0.34,
     isBoss: true, broodKind: 'wasp',
     boss: {
@@ -193,7 +193,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
 
   'boss-silver-boar': {
     kind: 'boss-silver-boar', name: 'Heo Rừng Nanh Bạc', shortName: 'Heo Nanh Bạc',
-    hp: 680, armor: 3, speed: 0.86, reward: 75, shrineDamage: 6, breakRate: 45,
+    hp: 540, armor: 3, speed: 0.86, reward: 75, shrineDamage: 6, breakRate: 45,
     flying: false, small: false, burnImmune: false, scaleHp: true, radius: 0.42,
     isBoss: true,
     boss: {
@@ -204,7 +204,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   'boss-great-wisp': {
     kind: 'boss-great-wisp', name: 'Lửa Ma Trơi Lớn', shortName: 'Ma Trơi Lớn',
-    hp: 520, armor: 0, speed: 0.85, reward: 75, shrineDamage: 6, breakRate: 0,
+    hp: 400, armor: 0, speed: 0.85, reward: 75, shrineDamage: 6, breakRate: 0,
     flying: true, small: false, burnImmune: false, scaleHp: true, radius: 0.38,
     isBoss: true, broodKind: 'wisp',
     boss: {
@@ -215,7 +215,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   'boss-wasp-queen': {
     kind: 'boss-wasp-queen', name: 'Chúa Ong Vò Vẽ', shortName: 'Chúa Ong',
-    hp: 600, armor: 0, speed: 0.84, reward: 80, shrineDamage: 6, breakRate: 0,
+    hp: 440, armor: 0, speed: 0.84, reward: 80, shrineDamage: 6, breakRate: 0,
     flying: true, small: false, burnImmune: false, scaleHp: true, radius: 0.4,
     isBoss: true, broodKind: 'wasp',
     boss: {
@@ -226,7 +226,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   'boss-stone-bear': {
     kind: 'boss-stone-bear', name: 'Gấu Chúa Đá Tảng', shortName: 'Gấu Đá Tảng',
-    hp: 820, armor: 8, speed: 0.62, reward: 85, shrineDamage: 6, breakRate: 55,
+    hp: 580, armor: 8, speed: 0.62, reward: 85, shrineDamage: 6, breakRate: 55,
     flying: false, small: false, burnImmune: true, scaleHp: true, radius: 0.44,
     isBoss: true,
     boss: {

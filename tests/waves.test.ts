@@ -13,7 +13,7 @@ describe('Bảng W — đợt Màn 3, 4: cột C1 và cột mặc định có R�
       '10 rat + 4 lizard',
       '8 wisp + 4 tiger',
       '15 rat + 4 lizard',
-      '10 wisp + 5 lizard + 4 tiger',
+      '6 wisp + 3 lizard + 2 tiger',
       '25 rat + 3 lizard + 5 tiger',
     ]);
   });
@@ -45,7 +45,7 @@ describe('Bảng W — đợt Màn 3, 4: cột C1 và cột mặc định có R�
       '10 rat + 4 lizard',
       '8 wisp + 4 tiger',
       '15 rat + 6 venom',
-      '10 wisp + 5 lizard + 4 tiger',
+      '6 wisp + 3 lizard + 2 tiger',
       '20 rat + 6 venom + 5 tiger',
     ]);
   });

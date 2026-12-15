@@ -3,7 +3,7 @@ import { DIFFICULTIES, DIFFICULTY_ORDER, NIGHTMARE_LOCK_HINT } from './difficult
 import { ENEMIES, EnemyKind } from './enemies';
 import { ENEMY_INTROS } from './enemy-intros';
 import { FEATURES } from './features';
-import { BUILD_ORDER, PIT, SPIKE, TOWERS, WALL } from './towers';
+import { PIT, SPIKE, TOWERS, WALL, activeBuildOrder, isBuildEnabled } from './towers';
 
 /**
  * Nội dung màn "Cách chơi". Chữ nằm ở đây (sửa chữ không đụng code giao diện); số liệu tháp/quái/kỹ năng/độ khó
@@ -49,10 +49,12 @@ const EXTRA_ENEMY_TIPS: Partial<Record<EnemyKind, string>> = {
 
 /** Phím tắt trong trận (khớp xử lý ở GameScreen.key). */
 export const HOWTO_HOTKEYS: ReadonlyArray<{ key: string; action: string }> = [
-  { key: `1–${BUILD_ORDER.length}`, action: 'Chọn tháp, bẫy hoặc luỹ trên thanh xây dựng' },
+  { key: `1–${activeBuildOrder().length}`, action: 'Chọn tháp, bẫy hoặc luỹ trên thanh xây dựng' },
   { key: 'Q', action: SKILL_MO.name },
   { key: SKILL_TRAU.key.toUpperCase(), action: `${SKILL_TRAU.name} (từ Màn 3)` },
-  { key: RICE.repairKey.toUpperCase(), action: `Sửa đình (+${RICE.repairHeal} máu · ${RICE.repairCost} lúa, từ Vùng 2)` },
+  ...(FEATURES.riceRepair
+    ? [{ key: RICE.repairKey.toUpperCase(), action: `Sửa đình (+${RICE.repairHeal} máu · ${RICE.repairCost} lúa, từ Vùng 2)` }]
+    : []),
   { key: 'F', action: 'Tua nhanh x2 / về bình thường' },
   { key: 'P', action: 'Tạm dừng / tiếp tục' },
   { key: 'Esc', action: 'Bỏ chọn việc đang làm dở; không còn gì để bỏ thì Tạm dừng' },
@@ -65,7 +67,7 @@ const TARGET_TEXT = {
 } as const;
 
 function towerEntries(): HowToEntry[] {
-  const towers = Object.values(TOWERS).map((t): HowToEntry => ({
+  const towers = Object.values(TOWERS).filter((t) => isBuildEnabled(t.kind)).map((t): HowToEntry => ({
     label: t.name,
     text: `${t.cost} tre. ${t.desc} ${TARGET_TEXT[t.targets]} Nâng cấp ${t.upgradeCost} tre.`,
   }));
@@ -106,16 +108,18 @@ export function buildHowToPlay(): HowToSection[] {
       entries: [{ text: `Giữ đình làng. Đình có ${GAME.shrineHp} máu, quái lọt tới đình sẽ làm mất máu. Hết máu là thua; sống sót qua hết các đợt quái là thắng.` }],
     },
     {
-      id: 'bamboo', title: 'Tre là tiền · Lúa sửa đình',
+      id: 'bamboo', title: FEATURES.riceRepair ? 'Tre là tiền · Lúa sửa đình' : 'Tre là tiền',
       entries: [
         { text: 'Hạ quái được tre, tre dùng để xây và nâng cấp (cả cấp 3). Bắt đầu sớm một đợt còn được thưởng thêm tre.' },
-        { text: `Từ Vùng 2 (Núi rừng): xây Ruộng lúa để thu hoạch Lúa cuối mỗi đợt, dùng ${RICE.repairCost} lúa (phím ${RICE.repairKey.toUpperCase()}) sửa lại +${RICE.repairHeal} máu đình.` },
+        ...(FEATURES.riceRepair
+          ? [{ text: `Từ Vùng 2 (Núi rừng): xây Ruộng lúa để thu hoạch Lúa cuối mỗi đợt, dùng ${RICE.repairCost} lúa (phím ${RICE.repairKey.toUpperCase()}) sửa lại +${RICE.repairHeal} máu đình.` }]
+          : [{ text: 'Đình làng không tự hồi máu — mỗi con quái lọt vào đều là mất máu vĩnh viễn trong trận.' }]),
       ],
     },
     {
       id: 'build', title: 'Cách xây',
       entries: [
-        { text: `Chọn tháp ở thanh bên (hoặc bấm phím 1–${BUILD_ORDER.length}), rồi đặt lên ô Đất xây. Viền xanh là đặt được, viền đỏ là không.` },
+        { text: `Chọn tháp ở thanh bên (hoặc bấm phím 1–${activeBuildOrder().length}), rồi đặt lên ô Đất xây. Viền xanh là đặt được, viền đỏ là không.` },
         { text: 'Trên điện thoại: chạm chọn tháp, rồi chạm ô để đặt. Với Luỹ tre, chạm lần 1 để xem trước đường đi, chạm lần 2 vào đúng ô đó để đặt.' },
         { text: 'Chạm vào công trình đã xây để nâng cấp hoặc bán lại.' },
       ],
