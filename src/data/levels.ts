@@ -159,14 +159,14 @@ const LOWLAND_LEVELS: LevelDef[] = [
       w(['rat', 10], ['lizard', 4]),
       w(['wisp', 8], ['tiger', 4]),
       w(['rat', 15], ['lizard', 4]),
-      w(['wisp', 10], ['lizard', 5], ['tiger', 4]),
+      w(['wisp', 6], ['lizard', 3], ['tiger', 2]),
       w(['rat', 25], ['lizard', 3], ['tiger', 5]),
     ],
     venomWaves: {
       3: w(['rat', 15], ['venom', 6]),
       5: w(['rat', 20], ['venom', 6], ['tiger', 5]),
     },
-    boarAdd: { 4: 3 },
+    boarAdd: { 4: 2 },
     scheduleExtraWaves: [
       w(['rat', 18], ['wisp', 8], ['tiger', 4]),
       w(['rat', 20], ['lizard', 5], ['tiger', 4]),

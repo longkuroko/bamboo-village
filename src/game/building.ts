@@ -1,6 +1,6 @@
 import { GAME } from '../data/config';
 import {
-  BuildKind, SPIKE, TOWERS, WALL, buildCost, isRegion2Build, isTowerKind,
+  BuildKind, SPIKE, TOWERS, WALL, buildCost, isBuildEnabled, isRegion2Build, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { idx } from './grid';
@@ -31,6 +31,7 @@ export class BuildingSystem {
     const i = idx(x, y);
     const k = this.ctx.grid.kind[i];
     if (this.ctx.structAt[i]) return { ok: false, reason: 'Ô này đã có công trình' };
+    if (!isBuildEnabled(kind)) return { ok: false, reason: 'Công trình này chưa mở trong phiên bản hiện tại' };
     if (isRegion2Build(kind) && !this.ctx.hasEconomy) return { ok: false, reason: 'Mở khoá từ Vùng 2 (Núi rừng)' };
     if (isTowerKind(kind)) {
       if (k !== 'build') return { ok: false, reason: 'Tháp chỉ đặt trên ô Đất xây' };

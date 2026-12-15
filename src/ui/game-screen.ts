@@ -8,7 +8,7 @@ import { DIFFICULTIES, Difficulty } from '../data/difficulty';
 import { BOSS_TIER_LABEL, ENEMIES, EnemyKind, bossTierOf } from '../data/enemies';
 import { LEVELS } from '../data/levels';
 import {
-  BUILD_ORDER, BuildKind, PIT, SPIKE, TOWERS, WALL, buildCost, buildName, isRegion2Build, isTowerKind,
+  BuildKind, PIT, SPIKE, TOWERS, WALL, activeBuildOrder, buildCost, buildName, isRegion2Build, isTowerKind,
 } from '../data/towers';
 import type { EffectsGovernor } from '../game/effects';
 import { Game, GameEvent, PlaceCheck, Structure } from '../game/game';
@@ -201,7 +201,7 @@ export class GameScreen {
 
     // Thanh xây dựng
     const bar = h('nav', { class: 'buildbar scrollable', 'aria-label': 'Thanh xây dựng' });
-    BUILD_ORDER.forEach((kind, i) => {
+    activeBuildOrder().forEach((kind, i) => {
       const b = h('button', { type: 'button', class: 'build-item', 'data-kind': kind, 'aria-label': buildName(kind) },
         h('img', { class: 'build-icon', src: iconUrl(kind), alt: '' }),
         h('span', { class: 'build-name' }, buildName(kind)),
@@ -307,8 +307,8 @@ export class GameScreen {
     this.selected = null;
     this.speed = 1;
     toggleClass(this.trauBtn, 'hidden', !this.game.hasTrau);
-    toggleClass(this.ricePill, 'hidden', !this.game.hasEconomy);
-    toggleClass(this.repairBtn, 'hidden', !this.game.hasEconomy);
+    toggleClass(this.ricePill, 'hidden', !this.game.hasRiceRepair);
+    toggleClass(this.repairBtn, 'hidden', !this.game.hasRiceRepair);
     for (const [kind, btn] of this.buildItems) {
       toggleClass(btn, 'hidden', isRegion2Build(kind) && !this.game.hasEconomy);
     }
@@ -504,7 +504,7 @@ export class GameScreen {
     this.lastHp = g.shrineHp;
     toggleClass(this.hpPill, 'low', g.shrineHp <= 6);
     setText(this.bambooText, `${g.bamboo}`);
-    if (g.hasEconomy) {
+    if (g.hasRiceRepair) {
       setText(this.riceText, `${g.rice}`);
       const canRepair = g.canRepairShrine() && !this.paused;
       this.repairBtn.setAttribute('aria-disabled', String(!canRepair));
@@ -814,7 +814,7 @@ export class GameScreen {
 
   private useRepair(): void {
     const g = this.game;
-    if (!g || this.paused || !g.hasEconomy) return;
+    if (!g || this.paused || !g.hasRiceRepair) return;
     if (g.repairShrine()) return;
     audio.play('deny');
     if (g.shrineHp >= GAME.shrineHp) this.host.toast('Máu đình đã đầy');
@@ -1269,12 +1269,13 @@ export class GameScreen {
       return true;
     }
     if (k === RICE.repairKey) {
-      if (this.game?.hasEconomy) this.useRepair();
+      if (this.game?.hasRiceRepair) this.useRepair();
       return true;
     }
     const n = Number(k);
-    if (Number.isInteger(n) && n >= 1 && n <= BUILD_ORDER.length) {
-      const kind = BUILD_ORDER[n - 1];
+    const order = activeBuildOrder();
+    if (Number.isInteger(n) && n >= 1 && n <= order.length) {
+      const kind = order[n - 1];
       if (!isRegion2Build(kind) || g.hasEconomy) this.pickBuild(kind);
       return true;
     }

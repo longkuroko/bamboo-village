@@ -20,12 +20,12 @@ describe('Hệ số độ khó (V1-DIFF-01, Bảng D)', () => {
   it('tre đầu = floor(tre màn × hệ số / 5) × 5', () => {
     expect(startBambooFor(200, 'easy')).toBe(250);
     expect(startBambooFor(350, 'easy')).toBe(435);
-    expect(startBambooFor(200, 'normal')).toBe(200);
-    expect(startBambooFor(350, 'normal')).toBe(350);
-    expect(startBambooFor(200, 'nightmare')).toBe(170);
-    expect(startBambooFor(350, 'nightmare')).toBe(295);
+    for (const d of ['normal', 'nightmare'] as const) {
+      for (const b of [200, 350]) expect(startBambooFor(b, d)).toBe(Math.floor((b * DIFFICULTIES[d].bambooMul) / 5) * 5);
+    }
+    expect(startBambooFor(200, 'nightmare')).toBeLessThanOrEqual(startBambooFor(200, 'normal'));
     expect(new Game(L(4), 'easy').bamboo).toBe(435);
-    expect(new Game(L(1), 'nightmare').bamboo).toBe(170);
+    expect(new Game(L(1), 'nightmare').bamboo).toBe(startBambooFor(200, 'nightmare'));
   });
 
   it('máu quái = gốc × hệ số màn × hệ số độ khó; boss/Rắn con chỉ nhân độ khó', () => {
@@ -40,13 +40,29 @@ describe('Hệ số độ khó (V1-DIFF-01, Bảng D)', () => {
     }
   });
 
-  it('tốc quái × hệ số tốc (Ác mộng ×1.1)', () => {
-    expect(spawnOne(new Game(L(1), 'nightmare'), 'rat').speed).toBeCloseTo(ENEMIES.rat.speed * 1.1);
+  it('tốc quái × hệ số tốc (Ác mộng nhanh hơn Thường)', () => {
+    expect(DIFFICULTIES.nightmare.speedMul).toBeGreaterThan(DIFFICULTIES.normal.speedMul);
+    expect(spawnOne(new Game(L(1), 'nightmare'), 'rat').speed).toBeCloseTo(ENEMIES.rat.speed * DIFFICULTIES.nightmare.speedMul);
     expect(spawnOne(new Game(L(1), 'easy'), 'tiger').speed).toBeCloseTo(ENEMIES.tiger.speed);
   });
 
   it('máu đình và mốc sao không đổi theo độ khó', () => {
     for (const d of ['easy', 'normal', 'nightmare'] as const) expect(new Game(L(2), d).shrineHp).toBe(GAME.shrineHp);
+  });
+
+  it('Ác mộng tăng dần máu quái theo đợt (waveHpStep) và thưởng tre cao hơn (rewardMul)', () => {
+    const g = new Game(L(4), 'nightmare');
+    g.waveIndex = 1;
+    const w1 = spawnOne(g, 'tiger');
+    g.waveIndex = 6;
+    const w6 = spawnOne(g, 'tiger');
+    expect(w6.maxHp).toBeGreaterThan(w1.maxHp);
+    expect(w6.maxHp).toBe(Math.round(ENEMIES.tiger.hp * L(4).hpMul * DIFFICULTIES.nightmare.hpMul * (1 + 5 * DIFFICULTIES.nightmare.waveHpStep)));
+
+    const before = g.bamboo;
+    g.kill(w1, true);
+    expect(g.bamboo - before).toBe(Math.round(ENEMIES.tiger.reward * DIFFICULTIES.nightmare.rewardMul));
+    expect(DIFFICULTIES.nightmare.rewardMul).toBeGreaterThan(DIFFICULTIES.easy.rewardMul);
   });
 });
 

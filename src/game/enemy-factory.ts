@@ -22,8 +22,9 @@ export class EnemyFactory {
 
   private makeEnemy(kind: EnemyKind, tile: number, hpScale = 1): Enemy {
     const def = ENEMIES[kind];
-    // máu = gốc × hệ số màn (trừ boss cốt truyện, Rắn con) × hệ số mốc boss × hệ số độ khó (mọi quái)
-    const hp = Math.max(1, Math.round(def.hp * (def.scaleHp ? this.ctx.level.hpMul : 1) * hpScale * this.ctx.diff.hpMul));
+    // máu = gốc × hệ số màn (trừ boss cốt truyện, Rắn con) × hệ số mốc boss × hệ số độ khó × độ dốc theo đợt
+    const waveMul = 1 + Math.max(0, this.ctx.waveIndex - 1) * this.ctx.diff.waveHpStep;
+    const hp = Math.max(1, Math.round(def.hp * (def.scaleHp ? this.ctx.level.hpMul : 1) * hpScale * this.ctx.diff.hpMul * waveMul));
     const jitter = def.isBoss ? 0 : 0.15;
     const e: Enemy = {
       id: this.ctx.allocId(), kind, def, hp, maxHp: hp, speed: def.speed * this.ctx.diff.speedMul,
