@@ -280,6 +280,7 @@ export class GameScreen {
 
     this.bindInput();
     new ResizeObserver(() => this.layout()).observe(this.board);
+    window.visualViewport?.addEventListener('resize', () => this.layout());
   }
 
   // ───────────────────────── Vòng đời ─────────────────────────
@@ -1202,8 +1203,11 @@ export class GameScreen {
   private bindInput(): void {
     const c = this.canvas;
     c.addEventListener('pointermove', (ev) => {
-      if (ev.pointerType !== 'mouse') return;
-      this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      if (ev.pointerType === 'mouse') {
+        this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      } else if (this.pointerStart && (this.build || this.targeting)) {
+        this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      }
     });
     c.addEventListener('pointerleave', (ev) => {
       if (ev.pointerType === 'mouse') this.hover = null;
@@ -1215,12 +1219,15 @@ export class GameScreen {
         return;
       }
       this.pointerStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      if (ev.pointerType !== 'mouse' && (this.build || this.targeting)) {
+        this.hover = this.renderer.tileAt(ev.clientX, ev.clientY);
+      }
     });
     c.addEventListener('pointerup', (ev) => {
       const st = this.pointerStart;
       this.pointerStart = null;
       if (!st || st.id !== ev.pointerId || ev.button === 2) return;
-      if (Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 24) return;
+      if (Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 28) return;
       const tile = this.renderer.tileAt(ev.clientX, ev.clientY);
       if (tile) this.tap(tile.x, tile.y, ev.pointerType !== 'mouse');
     });
@@ -1287,7 +1294,7 @@ export class GameScreen {
   layout(): void {
     const br = this.board.getBoundingClientRect();
     if (br.width < 10 || br.height < 10) return;
-    const pad = br.height < 420 ? 6 : 18;
+    const pad = br.height < 480 || br.width < 600 ? 4 : 18;
     const s = Math.min((br.width - pad * 2) / GAME.cols, (br.height - pad * 2) / GAME.rows);
     const w = Math.floor(s * GAME.cols);
     const hh = Math.floor(s * GAME.rows);
