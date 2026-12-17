@@ -22,7 +22,9 @@
     - *Đã dùng lượt:* tượng giữ màu đá ấm có ánh sáng dịu (phân biệt rõ với tượng xám chưa mở).
     - *Rồng tự thức tỉnh (tốn Tre):* sáng ánh vàng–đỏ nhấp nháy kèm nhãn giá `200 Tre`.
     - *Đủ 4/4 Tượng sáng (cuối Đợt 14):* 4 tia sáng vàng kim bắn hội tụ vào **Ngọc Vực** giữa sân, kích hoạt **Tứ Linh Tụ Hội**.
-  - **4 Cửa quái (Đông – Tây – Nam – Bắc) mở dần theo nhịp:** Đợt 1–2 mở 2 cửa đối diện (Tây & Đông) → Đợt 3–5 mở thêm cửa Bắc → Đợt 6–15 mở trọn cả 4 cửa.
+  - **4 Cửa quái có tên & báo trước theo từng đợt (*Bắc Môn · Tây Môn · Đông Môn · Nam Môn*):**
+    - Các cửa **không mở đồng loạt từ đầu**; tuỳ từng đợt sẽ chỉ định 1 cửa đơn lẻ (vd: *Đông Môn*, *Tây Môn*), cặp cửa đối diện hoặc đa cửa ở cao trào.
+    - **Báo cửa chủ động trước mỗi đợt:** Trước khi đợt quái bắt đầu, giao diện hiện banner + biển chỉ dẫn & vòng sáng trên bản đồ chỉ rõ đợt sắp tới quái sẽ ra từ cửa nào, đồng thời **chỉ vẽ đường dự kiến của những cửa đó** để người chơi chủ động sắp xếp/bán Luỹ tre lái đàn quái đi đường vòng xa nhất.
 
 ---
 
@@ -48,8 +50,8 @@ Trong Màn Ẩn Cuối, người chơi mở khoá **4 Linh Thú (Tứ Linh: Long
 
 | Linh Thú | Nhiệm vụ Mở khoá trong trận | Chi phí Triệu hồi | Công dụng Khi Kích hoạt |
 |---|---|---|---|
-| **🐢 Thần Kim Quy** | **Giữ Vững Đình Làng:** Vượt qua hết **Đợt 5** (kết thúc Trăng Thường) mà Đình vẫn còn **≥ 16 máu**. | **Miễn phí** *(1 lần/trận)* | Tạo khiên vàng **miễn sát thương cho Đình 8 giây**, hồi **+5 máu Đình** và **vá toàn bộ Luỹ tre** bị phá. |
-| **🦁 Kỳ Lân** | **Chặn Đầu Tiền Phong:** Hạ gục **Boss Đợt 5** trước khi nó kịp chạm vào Đình làng. | **Miễn phí** *(1 lần/trận)* | Toàn bộ tháp **+60% tốc bắn & sát thương trong 6 giây**, làm quái quanh Đình choáng 2 giây. |
+| **🐢 Thần Kim Quy** | **Giữ Vững Đình Làng:** Vượt qua hết **Đợt 5** (kết thúc Trăng Thường) mà Đình vẫn còn **≥ 12 máu**. | **Miễn phí** *(1 lần/trận)* | Tạo khiên vàng **miễn sát thương cho Đình 8 giây**, hồi **+5 máu Đình** và **vá toàn bộ Luỹ tre** bị phá. |
+| **🦁 Kỳ Lân** | **Chặn Đầu Tiền Phong:** Hạ gục **Boss Đợt 5** trước khi nó kịp chạm vào Đình làng. | **Miễn phí** *(1 lần/trận)* | Toàn bộ tháp **+45% tốc bắn & sát thương trong 6 giây**, làm quái quanh Đình choáng 2 giây. |
 | **🔥 Phượng Hoàng** | **Lò Lửa Tinh Anh:** Nâng cấp ít nhất **3 công trình lên Cấp 3** (trong đó có tối thiểu **1 Lò ba ống bễ**). | **Miễn phí** *(1 lần/trận)* | Mưa lông vũ lửa thiêu đốt toàn bộ **quái bay & quái mặt đất**, **hồi sinh ngay toàn bộ Dân quân** và giảm hồi chiêu kỹ năng. |
 | **🐉 Rồng Thần** | **Vượt Bốn Canh Huyết Nguyệt:** Vượt trọn vẹn **4 đợt Huyết Nguyệt (Đợt 11 → 14)** mà Đình mất tổng cộng **≤ 5 máu** *(mở khoá ở cuối Đợt 14, ngay trước Boss Cuối)*. | **Miễn phí** *(nếu hoàn thành nhiệm vụ)*<br>**Tốn Tre** *(dự kiến 200 Tre nếu tự thức tỉnh)* | Bay chéo toàn bản đồ kèm sấm sét: **sát thương lớn xuyên giáp toàn màn** + đẩy lùi toàn bộ quái thường. |
 

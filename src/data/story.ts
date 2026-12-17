@@ -138,6 +138,22 @@ export const LEVEL_DIALOGUES: Record<number, DialogueLine[]> = {
     { speaker: 'nhan', text: 'Tới Cửa vực rồi! Cá Trê Tinh trăm tuổi giữ vực bị tiếng nổ làm điếc đặc, nó đang quẫy tung cả bờ sông!' },
     { speaker: 'moc', text: 'Da nó trơn trượt tên bắn khó xuyên — ta dồn Pháo đá hộc và Lò ba ống bễ giữ vững sân đình!' },
   ],
+  13: [
+    { speaker: 'moc', text: 'Nước lũ đang tràn qua đường đê về {vung4} rồi! Đêm nay phải giữ bằng được con đê này.' },
+    { speaker: 'nhan', text: 'Tháo bờ mở Ruộng ngập nước trên đường — quái đi qua sẽ chậm chân hẳn, cả lửa ma cũng bị dập!' },
+  ],
+  14: [
+    { speaker: 'sen', text: 'Chợ làng ngập nước hết rồi! Kìa anh {moc}, Cua tướng giơ càng to che giáp cho cả bầy Tôm binh!' },
+    { speaker: 'moc', text: 'Đừng để Cua tướng dẫn bầy tràn vào — dồn Pháo đá hộc và Hố chông xuyên giáp hạ nó trước!' },
+  ],
+  15: [
+    { speaker: 'cuTu', text: 'Qua Cổng làng cổ này là tới gò đình thiêng từ thuở lập làng. Dù {baLoc} có trốn sang cũng không được bỏ dân!' },
+    { speaker: 'moc', text: 'Trống hội nổi lên, giữ chặt hai cổng cổ — ngày mai ta trả lại yên bình cho làng {lang}!' },
+  ],
+  16: [
+    { speaker: 'cuTu', text: 'Thuồng luồng Chúa Vực Ngân đang kéo nước lên gò đình! Nó không ác — chỉ đang đi tìm viên Ngọc Vực bị mất.' },
+    { speaker: 'moc', text: 'Cầm chân Chúa Vực đủ lâu để {sen} tìm lại ngọc từ tay nải của {baLoc} — ta sẽ trả ngọc để cầu mưa hoà giải!' },
+  ],
 };
 
 /** Thoại kết vùng sau khi thắng Màn 4 lần đầu (hiện trước Tranh 2). */
@@ -178,6 +194,19 @@ export const ENDING_CONTINUE_R3 = {
   body: 'Sự thật đã rõ: phú hộ {baLoc} nổ Vực Ngân đánh cắp Ngọc Vực. Nước lũ bắt đầu dâng ngược về gò {vung4}.',
 } as const;
 
+/** Thoại kết thúc chiến dịch chính sau khi thắng Màn 16 lần đầu (hoà giải trả Ngọc Vực). */
+export const ENDING_DIALOGUE_R4: DialogueLine[] = [
+  { speaker: 'sen', text: 'Anh {moc} ơi! Em tìm thấy Ngọc Vực trong tay nải lão {baLoc} rồi! Mưa rào đổ xuống khắp sân đình rồi kìa!' },
+  { speaker: 'nhan', text: 'Thuồng luồng nhận lại ngọc rồi cúi đầu theo dòng nước trở về Vực Ngân — hạn hán chấm dứt thật rồi!' },
+  { speaker: 'cuTu', text: 'Theo hương ước, lão {baLoc} phải trồng một nghìn gốc tre trên núi và nộp thóc cứu đói. Rằm tháng Tám này làng mình mở hội rước đèn!' },
+];
+
+export const ENDING_CONTINUE_R4 = {
+  seal: 'Hoàn thành Chính truyện · Làng Trúc Nguyệt',
+  title: 'Hội làng Rằm tháng Tám',
+  body: 'Vùng 4 Đình làng cổ đã bình yên, cô {diep} in xong bộ tranh Thủ Thành Làng Tre. Những đêm trăng tròn sau vẫn còn thử thách Ác mộng và bí mật Ấn Ngọc Vực chờ bạn khám phá!',
+} as const;
+
 /** Thoại ngắn trong trận (V1-STORY-06, V1-SKL-08): tự tắt, không tạm dừng game. */
 export const BATTLE_CALLOUTS = {
   trauIntro: {
@@ -204,6 +233,21 @@ export const BATTLE_CALLOUTS = {
     speaker: 'nhan' as SpeakerId,
     text: 'Coi chừng {moc}! Cá Trê Tinh quẫy bùn lấp tháp quanh nó đấy!',
     durationSec: 3.8,
+  },
+  bossDragonPhase2: {
+    speaker: 'nhan' as SpeakerId,
+    text: 'Thuồng luồng quẫy nước làm lũ dâng ngập lối đi rồi {moc}!',
+    durationSec: 3.8,
+  },
+  bossDragonPhase3: {
+    speaker: 'cuTu' as SpeakerId,
+    text: 'Chúa Vực nổi giận cuộn quanh gò đình! Dồn toàn lực giữ luỹ tre!',
+    durationSec: 4,
+  },
+  bossDragonClimax: {
+    speaker: 'sen' as SpeakerId,
+    text: 'Em lấy được Ngọc Vực từ tay nải {baLoc} rồi! Ráng giữ đình thêm chút nữa thôi!',
+    durationSec: 4.5,
   },
   bossGenericPhase2: {
     speaker: 'cuTu' as SpeakerId,

@@ -16,7 +16,7 @@ export interface AssignedBossSlot extends BossSlotPlan {
 
 export interface SchedulableLevel {
   id: number;
-  region: 1 | 2 | 3;
+  region: 1 | 2 | 3 | 4;
   terrainSeed: number;
   waveCount: number;
   /** Ghim cố định một boss vào mốc cuối (vd Màn 4 = 'boss', Màn 8 = 'boss-tiger', Màn 12 = 'boss-catfish') */

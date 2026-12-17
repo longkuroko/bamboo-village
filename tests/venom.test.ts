@@ -53,10 +53,11 @@ describe('Rắn độc — số liệu Bảng R (V1-SNK-01, 02)', () => {
     expect([v.small, v.burnImmune, v.scaleHp, v.flying]).toEqual([false, false, true, false]);
   });
 
-  it('máu = 70 × hệ số máu màn × hệ số máu độ khó (mọi độ khó)', () => {
+  it('máu = 70 × hệ số máu màn (× hệ số Ác mộng của màn) × hệ số máu độ khó (mọi độ khó)', () => {
     for (const d of ['easy', 'normal', 'nightmare'] as const) {
       const e = spawnVenom(nightGame(d));
-      expect(e.maxHp).toBe(Math.round(70 * level1.hpMul * DIFFICULTIES[d].hpMul));
+      const levelMul = level1.hpMul * (d === 'nightmare' ? level1.nightmareHpMul ?? 1 : 1);
+      expect(e.maxHp).toBe(Math.round(70 * levelMul * DIFFICULTIES[d].hpMul));
     }
   });
 });

@@ -18,7 +18,8 @@ export const MOUNTAIN_LEVELS: LevelDef[] = [
     subtitle: 'Một cửa rừng · 6 đợt',
     skills: { trau: true },
     startBamboo: 340,
-    hpMul: 1.25,
+    hpMul: 1.15,
+    nightmareHpMul: 1.42,
     map: [
       'TTBB....TT....TBBTTT',
       'G#####...........BTT',
@@ -53,7 +54,8 @@ export const MOUNTAIN_LEVELS: LevelDef[] = [
     subtitle: 'Hai cửa rừng · 7 đợt',
     skills: { trau: true },
     startBamboo: 360,
-    hpMul: 1.3,
+    hpMul: 1.01,
+    nightmareHpMul: 1.38,
     map: [
       'TTB...TT....HH...BTT',
       'T.#########.......BT',
@@ -93,6 +95,7 @@ export const MOUNTAIN_LEVELS: LevelDef[] = [
     skills: { trau: true },
     startBamboo: 380,
     hpMul: 1.35,
+    nightmareHpMul: 1.22,
     map: [
       'TTB....WW..TT..TBBTT',
       'T......WW.........BT',
@@ -130,8 +133,9 @@ export const MOUNTAIN_LEVELS: LevelDef[] = [
     name: 'Hang cọp',
     subtitle: 'Hai cửa rừng · 8 đợt · Boss',
     skills: { trau: true },
-    startBamboo: 460,
-    hpMul: 1.3,
+    startBamboo: 510,
+    hpMul: 1.2,
+    nightmareHpMul: 1.22,
     map: [
       'TTBB..TT....TT..BBTT',
       'G#######..######..BT',

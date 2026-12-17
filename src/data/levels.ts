@@ -3,8 +3,9 @@ import { FEATURES } from './features';
 import { AssignedBossSlot, buildCampaignBossPlan } from '../game/boss-scheduler';
 import { MOUNTAIN_LEVELS } from './levels-mountain';
 import { RIVER_LEVELS } from './levels-river';
+import { ANCIENT_LEVELS } from './levels-ancient';
 
-export type RegionId = 1 | 2 | 3;
+export type RegionId = 1 | 2 | 3 | 4;
 
 export interface RegionMeta {
   id: RegionId;
@@ -17,6 +18,7 @@ export const REGIONS: readonly RegionMeta[] = [
   { id: 1, name: 'Vùng 1 · Đồng bằng', shortName: 'Đồng bằng', rangeLabel: 'Màn 1–4' },
   { id: 2, name: 'Vùng 2 · Núi rừng', shortName: 'Núi rừng', rangeLabel: 'Màn 5–8' },
   { id: 3, name: 'Vùng 3 · Sông nước', shortName: 'Sông nước', rangeLabel: 'Màn 9–12' },
+  { id: 4, name: 'Vùng 4 · Đình làng cổ', shortName: 'Đình làng cổ', rangeLabel: 'Màn 13–16' },
 ];
 
 /**
@@ -44,6 +46,11 @@ export interface LevelDef {
   subtitle: string;
   startBamboo: number;
   hpMul: number;
+  /**
+   * Hệ số máu quái nhân thêm CHỈ ở Ác mộng (mặc định 1). Mỗi màn có ngưỡng thắng riêng, nên một hệ số Ác mộng
+   * toàn cục không đưa được mọi màn về khung 10–40% của bot Khá (B1, baseline 15/12/2026).
+   */
+  nightmareHpMul?: number;
   map: string[];
   /** đợt quái (cột C1 của Bảng W: không có Rắn độc ở Màn 3, 4) */
   waves: WaveGroup[][];
@@ -59,6 +66,12 @@ export interface LevelDef {
   bossSlots?: AssignedBossSlot[];
   /** kỹ năng có ở màn này ngoài Gõ mõ (Gọi trâu từ Màn 3; Mưa rào từ Màn 9) */
   skills?: { trau?: boolean; rain?: boolean };
+  /** tên từng cửa rừng theo thứ tự parseMap (vd ['Bắc Môn', 'Tây Môn', 'Đông Môn', 'Nam Môn']) */
+  gateNames?: readonly string[];
+  /** label shown when every gate is open at once (defaults to a generic text) */
+  gateAllName?: string;
+  /** danh sách chỉ số cửa mở ở từng đợt (0-based waveIndex → gate indices); thiếu = mở tất cả */
+  waveGates?: readonly (readonly number[])[];
   /** ô gợi ý cho hướng dẫn (chỉ Màn 1) */
   tutorial?: { towerTile: [number, number]; wallTile: [number, number] };
 }
@@ -74,6 +87,7 @@ const LOWLAND_LEVELS: LevelDef[] = [
     subtitle: 'Một cửa rừng · 5 đợt',
     startBamboo: 200,
     hpMul: 1.0,
+    nightmareHpMul: 1.76,
     map: [
       'TT.....T.....WWWBTBT',
       'T.............W.BTTB',
@@ -105,7 +119,8 @@ const LOWLAND_LEVELS: LevelDef[] = [
     name: 'Bến sông',
     subtitle: 'Hai cửa rừng · 7 đợt',
     startBamboo: 250,
-    hpMul: 1.2,
+    hpMul: 0.91,
+    nightmareHpMul: 1.22,
     map: [
       'TT....TT..WW...BTBTT',
       'T.........WW....BTTB',
@@ -141,7 +156,8 @@ const LOWLAND_LEVELS: LevelDef[] = [
     subtitle: 'Hai cửa rừng · 6 đợt',
     skills: { trau: true },
     startBamboo: 300,
-    hpMul: 1.2,
+    hpMul: 1.02,
+    nightmareHpMul: 1.18,
     map: [
       'TT..T...H..T..TBBTBT',
       'G###############..BT',
@@ -183,7 +199,8 @@ const LOWLAND_LEVELS: LevelDef[] = [
     subtitle: 'Hai cửa rừng · 8 đợt · Boss',
     skills: { trau: true },
     startBamboo: 350,
-    hpMul: 1.25,
+    hpMul: 0.98,
+    nightmareHpMul: 1.18,
     map: [
       'TT..BB....TT....BTTB',
       'G####...H.......TBBT',
@@ -218,7 +235,7 @@ const LOWLAND_LEVELS: LevelDef[] = [
   },
 ];
 
-const BASE_LEVELS: LevelDef[] = [...LOWLAND_LEVELS, ...MOUNTAIN_LEVELS, ...RIVER_LEVELS];
+const BASE_LEVELS: LevelDef[] = [...LOWLAND_LEVELS, ...MOUNTAIN_LEVELS, ...RIVER_LEVELS, ...ANCIENT_LEVELS];
 
 /**
  * Dựng danh sách màn theo cờ Rắn độc, Lợn lòi và lịch phân bổ Boss đều (V1-MAP-04, V1-SNK-05, V1-ENM-10).

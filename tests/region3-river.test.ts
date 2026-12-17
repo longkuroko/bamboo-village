@@ -26,9 +26,9 @@ const L = (id: number) => LEVELS.find((l) => l.id === id)!;
 const steps = (g: Game): number[] => g.previewPaths().map((p) => p.length - 1);
 
 describe('Bản đồ Vùng 3 — Sông nước (Màn 9–12)', () => {
-  it('có đủ 3 vùng và 12 màn chiến dịch (Màn 9–12 thuộc Vùng 3, Cá Trê Tinh ghim ở Màn 12)', () => {
-    expect(REGIONS.map((r) => r.id)).toEqual([1, 2, 3]);
-    expect(LEVELS).toHaveLength(12);
+  it('có đủ 4 vùng và 16 màn chiến dịch (Màn 9–12 thuộc Vùng 3, Cá Trê Tinh ghim ở Màn 12)', () => {
+    expect(REGIONS.map((r) => r.id)).toEqual([1, 2, 3, 4]);
+    expect(LEVELS).toHaveLength(16);
     expect(LEVELS.filter((l) => l.region === 3).map((l) => l.id)).toEqual([9, 10, 11, 12]);
     expect(L(12).waves[L(12).waves.length - 1].some((grp) => grp.kind === 'boss-catfish')).toBe(true);
   });
@@ -169,23 +169,25 @@ describe('Cây Phúc Làng & Tương thích ngược Save 12 màn', () => {
     expect(BLESSING_NODES).toHaveLength(15);
 
     const st = new SaveStore(makeMem());
-    // Thắng Màn 1 đạt 3 sao → +3 Hương khói; thắng lại Màn 1 → +1 Hương khói thưởng chơi lại
+    // Ngân sách cố định 20 Hương khói ngay từ đầu; thắng màn không cày thêm điểm
+    expect(totalIncenseEarned(st.data)).toBe(20);
+    expect(availableIncense(st.data)).toBe(20);
     const w1 = st.recordWin(1, 'normal', 3);
-    expect(w1.incenseGained).toBe(3);
+    expect(w1.incenseGained).toBe(0);
     const w2 = st.recordWin(1, 'normal', 2);
-    expect(w2.incenseGained).toBe(1);
-    expect(totalIncenseEarned(st.data)).toBe(4);
-    expect(availableIncense(st.data)).toBe(4);
+    expect(w2.incenseGained).toBe(0);
+    expect(totalIncenseEarned(st.data)).toBe(20);
+    expect(availableIncense(st.data)).toBe(20);
 
     // Chưa mở bậc 1 không thể nhảy cóc mở bậc 2
     expect(st.canUnlockBlessing('tre_2').ok).toBe(false);
     expect(st.unlockBlessing('tre_1')).toBe(true); // tốn 2
-    expect(availableIncense(st.data)).toBe(2);
+    expect(availableIncense(st.data)).toBe(18);
 
-    // Đổi điểm miễn phí trả lại trọn vẹn 4 Hương khói
+    // Đổi điểm miễn phí trả lại trọn vẹn 20 Hương khói
     st.resetBlessings();
     expect(st.data.blessings).toEqual([]);
-    expect(availableIncense(st.data)).toBe(4);
+    expect(availableIncense(st.data)).toBe(20);
   });
 
   it('áp dụng đúng các nút Cây Phúc Làng vào Game (+Tre đầu trận, +máu Luỹ, giảm giá Cấp 3, +máu Đình)', () => {
@@ -235,7 +237,7 @@ describe('Cây Phúc Làng & Tương thích ngược Save 12 màn', () => {
     const st = new SaveStore(storage);
     expect(st.data.stars.normal).toHaveLength(LEVEL_COUNT);
     expect(st.data.unlocked).toBe(9);
-    expect(totalIncenseEarned(st.data)).toBe(18);
+    expect(totalIncenseEarned(st.data)).toBe(20);
     expect(st.unlockBlessing('tre_1')).toBe(true);
 
     const other = defaultSave();

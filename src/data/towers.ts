@@ -1,7 +1,7 @@
 import { FEATURES } from './features';
 
 export type TowerKind = 'archer' | 'catapult' | 'drum' | 'forge' | 'farm' | 'barracks';
-export type TrapKind = 'spike' | 'pit' | 'net';
+export type TrapKind = 'spike' | 'pit' | 'net' | 'flood';
 export type BuildKind = TowerKind | TrapKind | 'wall';
 
 export interface TowerLevelStats {
@@ -181,8 +181,17 @@ export const NET = {
   bossSlowSec: 2.5,
 };
 
+export const FLOOD = {
+  kind: 'flood' as const,
+  name: 'Ruộng ngập nước',
+  desc: 'Tháo bờ cho nước tràn qua đường: làm quái đi bộ lội bùn chậm 45% và dập ngay hiệu ứng Bỏng, tồn tại vĩnh viễn.',
+  cost: 45,
+  slowMul: 0.55,
+  waterEnemySlowMul: 0.85,
+};
+
 /** Thứ tự trên thanh xây dựng (giữ phím 1–9 cho công trình cũ, phím 0 cho mục thứ 10). */
-export const BUILD_ORDER: BuildKind[] = ['archer', 'catapult', 'drum', 'forge', 'spike', 'pit', 'wall', 'farm', 'barracks', 'net'];
+export const BUILD_ORDER: BuildKind[] = ['archer', 'catapult', 'drum', 'forge', 'spike', 'pit', 'wall', 'farm', 'barracks', 'net', 'flood'];
 
 /** Công trình đang bật theo cờ dữ liệu (Ruộng lúa phụ thuộc cờ `riceRepair`). */
 export function isBuildEnabled(kind: BuildKind): boolean {
@@ -204,10 +213,16 @@ export function isRegion3Build(kind: BuildKind): boolean {
   return kind === 'net';
 }
 
+/** Bẫy mở khoá từ Vùng 4 (Đình làng cổ, Màn 13+). */
+export function isRegion4Build(kind: BuildKind): boolean {
+  return kind === 'flood';
+}
+
 export function buildCost(kind: BuildKind): number {
   if (kind === 'spike') return SPIKE.cost;
   if (kind === 'pit') return PIT.cost;
   if (kind === 'net') return NET.cost;
+  if (kind === 'flood') return FLOOD.cost;
   if (kind === 'wall') return WALL.cost;
   return TOWERS[kind].cost;
 }
@@ -216,6 +231,7 @@ export function buildName(kind: BuildKind): string {
   if (kind === 'spike') return SPIKE.name;
   if (kind === 'pit') return PIT.name;
   if (kind === 'net') return NET.name;
+  if (kind === 'flood') return FLOOD.name;
   if (kind === 'wall') return WALL.name;
   return TOWERS[kind].name;
 }

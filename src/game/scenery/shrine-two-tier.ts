@@ -11,7 +11,7 @@ const TILE_DARK = '#5B4136';
 const TILE_SHADE = '#3E2A22';
 
 /** Mái cong: các đầu đao hếch lên ở hai mép. `y` = chân mái (mép dưới), `top` = nóc, `half` = nửa bề rộng. */
-function curvedRoof(ctx: Ctx, cx: number, top: number, y: number, topHalf: number, half: number): void {
+export function curvedRoof(ctx: Ctx, cx: number, top: number, y: number, topHalf: number, half: number): void {
   const lift = 9;
   ctx.beginPath();
   ctx.moveTo(cx - topHalf, top);
@@ -26,9 +26,26 @@ function curvedRoof(ctx: Ctx, cx: number, top: number, y: number, topHalf: numbe
   ctx.closePath();
 }
 
-function tiledRoof(ctx: Ctx, cx: number, top: number, y: number, topHalf: number, half: number): void {
+/** Roof tile colours: base fill, tile-row stroke and eave trim. */
+export interface RoofColors {
+  fill: string;
+  shade: string;
+  eave: string;
+}
+
+const DARK_ROOF: RoofColors = { fill: TILE_DARK, shade: TILE_SHADE, eave: PAL.woodLight };
+
+export function tiledRoof(
+  ctx: Ctx,
+  cx: number,
+  top: number,
+  y: number,
+  topHalf: number,
+  half: number,
+  colors: RoofColors = DARK_ROOF,
+): void {
   curvedRoof(ctx, cx, top, y, topHalf, half);
-  ctx.fillStyle = TILE_DARK;
+  ctx.fillStyle = colors.fill;
   ctx.fill();
   ctx.save();
   ctx.clip();
@@ -38,10 +55,10 @@ function tiledRoof(ctx: Ctx, cx: number, top: number, y: number, topHalf: number
     for (let k = -10; k <= 10; k++) {
       ctx.beginPath();
       ctx.arc(cx + k * 8 + (r % 2) * 4, yy, 4.2, 0, Math.PI);
-      ink(ctx, 1, TILE_SHADE);
+      ink(ctx, 1, colors.shade);
     }
   }
-  ctx.fillStyle = PAL.woodLight;
+  ctx.fillStyle = colors.eave;
   ctx.fillRect(cx - half - 6, y - 6, half * 2 + 12, 5);
   ctx.restore();
   curvedRoof(ctx, cx, top, y, topHalf, half);

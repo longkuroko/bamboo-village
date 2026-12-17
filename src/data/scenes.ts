@@ -6,6 +6,8 @@
 
 import { MOUNTAIN_SCENES } from './scenes-mountain';
 import { RIVER_SCENES } from './scenes-river';
+import { ANCIENT_SCENES } from './scenes-ancient';
+import { SECRET_LEVEL_ID, SECRET_SCENE } from './level-secret';
 
 /** Loại vật trang trí mới (mỗi loại một hàm vẽ trong `src/game/scenery/`). */
 export type DecorKind =
@@ -55,7 +57,7 @@ export interface DecorPlacement {
   variant?: number;
 }
 
-export type ShrineStyle = 'classic' | 'twoTier';
+export type ShrineStyle = 'classic' | 'twoTier' | 'palace';
 
 /** Loại vật động của cảnh (V1-SCN-09, Bảng S cột "Động"); chạy theo thời gian thực, chỉ là phần vẽ. */
 export type AmbientKind = 'stork' | 'ripple' | 'duck' | 'dust' | 'dryLeaf' | 'banyanLeaf' | 'cloud';
@@ -176,8 +178,10 @@ export const SCENES: SceneDef[] = [
   },
   ...MOUNTAIN_SCENES,
   ...RIVER_SCENES,
+  ...ANCIENT_SCENES,
 ];
 
 export function sceneFor(levelId: number): SceneDef | undefined {
+  if (levelId === SECRET_LEVEL_ID) return SECRET_SCENE;
   return SCENES.find((s) => s.levelId === levelId);
 }

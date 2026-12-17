@@ -72,16 +72,42 @@ function wobble(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, r: () 
   }
 }
 
-const FLOATING_DECO = new Set<Deco>(['tree', 'bamboo', 'house']);
+const FLOATING_DECO = new Set<Deco>(['tree', 'bamboo', 'house', 'wall']);
 
 /** Màu nền một ô theo bảng màu của màn (V1-SCN-01). */
-function tileFill(d: Deco, pal: ScenePalette): string {
-  if (d === 'water' || d === 'bridge') return PAL.water;
+function tileFill(d: Deco, pal: ScenePalette, isSecret = false): string {
+  if (d === 'water' || d === 'bridge') return isSecret ? '#1D3856' : PAL.water;
   if (d === 'paddy') return pal.paddy;
   if (d === 'dryfield') return pal.dryfield;
-  if (d === 'shrine') return pal.plaza;
+  if (d === 'shrine' || d === 'statue') return pal.plaza;
   if (ROADLIKE.has(d)) return pal.roadTile;
   return FLOATING_DECO.has(d) ? pal.blockGround : pal.buildTile;
+}
+
+/** Lát đá cổ kiểu sân đình cho Đêm Hội Ngọc Vực. */
+function drawSecretFlagstoneTile(ctx: Ctx, px: number, py: number, gx: number, gy: number, r: () => number): void {
+  const cols = 2;
+  const rows = 3;
+  const cw = T / cols;
+  const ch = T / rows;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(px, py, T, T);
+  ctx.clip();
+  for (let row = 0; row < rows; row++) {
+    const off = ((row + gy) % 2) * (cw * 0.45);
+    for (let col = -1; col <= cols; col++) {
+      const bx = px + col * cw + off;
+      const by = py + row * ch;
+      const shade = ((gx + gy + col + row) & 1) === 0 ? 'rgba(255,248,232,0.16)' : 'rgba(92,76,56,0.14)';
+      ctx.fillStyle = r() < 0.25 ? 'rgba(130,110,84,0.18)' : shade;
+      ctx.fillRect(bx + 1.5, by + 1.5, cw - 3, ch - 3);
+      ctx.strokeStyle = 'rgba(58,46,35,0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx + 1, by + 1, cw - 2, ch - 2);
+    }
+  }
+  ctx.restore();
 }
 
 /**
@@ -90,6 +116,7 @@ function tileFill(d: Deco, pal: ScenePalette): string {
  */
 export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): void {
   const pal = scene?.palette ?? MVP_PALETTE;
+  const isSecret = scene?.levelId === 17;
   const W = g.cols * T;
   const H = g.rows * T;
   const r = rng(seed * 7919 + 13);
@@ -99,7 +126,7 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
   // Lớp nền từng ô
   for (let y = 0; y < g.rows; y++) {
     for (let x = 0; x < g.cols; x++) {
-      ctx.fillStyle = tileFill(g.deco[idx(x, y)], pal);
+      ctx.fillStyle = tileFill(g.deco[idx(x, y)], pal, isSecret);
       ctx.fillRect(x * T, y * T, T + 0.5, T + 0.5);
     }
   }
@@ -114,10 +141,10 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
       if (d === 'grass') {
         ctx.beginPath();
         ctx.roundRect(px + 4, py + 4, T - 8, T - 8, 9);
-        ctx.fillStyle = 'rgba(255,250,220,0.22)';
+        ctx.fillStyle = isSecret ? 'rgba(242,227,198,0.1)' : 'rgba(255,250,220,0.22)';
         ctx.fill();
         ctx.lineWidth = 1.4;
-        ctx.strokeStyle = 'rgba(95,120,50,0.28)';
+        ctx.strokeStyle = isSecret ? 'rgba(42,60,34,0.34)' : 'rgba(95,120,50,0.28)';
         ctx.stroke();
       }
       for (let k = 0; k < 4; k++) {
@@ -195,25 +222,25 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
         ctx.strokeStyle = 'rgba(220,235,245,0.55)';
         ctx.stroke();
       }
-      if (d === 'water' && r() < 0.35) {
+      if (d === 'water' && r() < (isSecret ? 0.65 : 0.35)) {
         const lx = px + 14 + r() * 36;
         const ly = py + 14 + r() * 36;
         ctx.beginPath();
-        ctx.arc(lx, ly, 8, 0.3, Math.PI * 2 - 0.3);
+        ctx.arc(lx, ly, isSecret ? 9 : 8, 0.3, Math.PI * 2 - 0.3);
         ctx.lineTo(lx, ly);
         ctx.closePath();
-        ctx.fillStyle = PAL.green;
+        ctx.fillStyle = isSecret ? '#4E7D4A' : PAL.green;
         ctx.fill();
         ctx.lineWidth = 1.8;
         ctx.strokeStyle = PAL.ink;
         ctx.stroke();
-        if (r() < 0.4) {
+        if (r() < (isSecret ? 0.65 : 0.4)) {
           ctx.beginPath();
           for (let p = 0; p < 5; p++) {
             const a = -Math.PI / 2 + (p - 2) * 0.45;
             ctx.ellipse(lx + 10 + Math.cos(a) * 3, ly - 6 + Math.sin(a) * 3, 2.6, 4.5, a + Math.PI / 2, 0, Math.PI * 2);
           }
-          ctx.fillStyle = '#E8A3A8';
+          ctx.fillStyle = isSecret ? '#F29EB2' : '#E8A3A8';
           ctx.fill();
           ctx.lineWidth = 1.2;
           ctx.stroke();
@@ -222,13 +249,17 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
     }
   }
 
-  // Đường: vệt bánh xe & sỏi
+  // Đường: vệt bánh xe & sỏi (hoặc lát đá cổ ở Đêm Hội Ngọc Vực)
   for (let y = 0; y < g.rows; y++) {
     for (let x = 0; x < g.cols; x++) {
       const d = g.deco[idx(x, y)];
       if (d !== 'road' && d !== 'gate') continue;
       const px = x * T;
       const py = y * T;
+      if (isSecret) {
+        drawSecretFlagstoneTile(ctx, px, py, x, y, r);
+        continue;
+      }
       for (let k = 0; k < 5; k++) {
         ctx.beginPath();
         ctx.ellipse(px + 8 + r() * 48, py + 8 + r() * 48, 1.5 + r() * 2, 1 + r() * 1.5, r() * 3, 0, Math.PI * 2);
@@ -262,6 +293,29 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
       }
     }
     ctx.restore();
+    if (isSecret) {
+      // Lan can bát giác chạm khắc bao quanh sân Đình Ngọc Vực
+      const cx = sx + T;
+      const cy = sy + T;
+      const rad = T * 0.96;
+      ctx.save();
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4 + Math.PI / 8;
+        const vx = cx + Math.cos(a) * rad;
+        const vy = cy + Math.sin(a) * rad;
+        if (k === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = '#6E6050';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = PAL.ink;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Bờ: đường, nước, ruộng — viền mực lượn tay
@@ -326,7 +380,7 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
     }
   }
 
-  // Cầu gỗ
+  // Cầu gỗ (Màn Ẩn: cầu đá có lan can)
   for (let y = 0; y < g.rows; y++) {
     for (let x = 0; x < g.cols; x++) {
       if (g.deco[idx(x, y)] !== 'bridge') continue;
@@ -339,27 +393,8 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
         ctx.rotate(Math.PI / 2);
         ctx.translate(-(px + T / 2), -(py + T / 2));
       }
-      groundShadow(ctx, px + T / 2, py + T / 2 + 14, T / 2, 8, 0.25);
-      for (let k = 0; k < 8; k++) {
-        ctx.beginPath();
-        ctx.rect(px + k * 8, py + 8, 8, T - 16);
-        ctx.fillStyle = k % 2 ? PAL.woodLight : '#A3703C';
-        ctx.fill();
-        ctx.lineWidth = 1.4;
-        ctx.strokeStyle = PAL.ink;
-        ctx.stroke();
-      }
-      for (const yy of [py + 8, py + T - 8]) {
-        ctx.beginPath();
-        ctx.moveTo(px, yy);
-        ctx.lineTo(px + T, yy);
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = PAL.ink;
-        ctx.stroke();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = PAL.woodDark;
-        ctx.stroke();
-      }
+      if (isSecret) drawStoneBridgeTile(ctx, px, py, x + y);
+      else drawWoodBridgeTile(ctx, px, py);
       ctx.restore();
     }
   }
@@ -376,6 +411,7 @@ export function drawTerrain(ctx: Ctx, g: Grid, seed: number, scene?: SceneDef): 
       if (d === 'tree') floating.push({ y: (y + 1) * T, draw: () => drawTree(ctx, cx, cy, r, pal) });
       else if (d === 'bamboo') floating.push({ y: (y + 1) * T, draw: () => drawBambooClump(ctx, cx, cy + 4, 0, x * 31 + y * 17, { dark: true, count: 7 }) });
       else if (d === 'house') floating.push({ y: (y + 1) * T, draw: () => drawHouse(ctx, cx, cy, r) });
+      else if (d === 'wall') floating.push({ y: (y + 1) * T, draw: () => drawCitadelWall(ctx, x * T, y * T, g, x, y) });
     }
   }
   for (const item of sceneDrawItems(scene)) floating.push({ y: item.y, draw: () => item.draw(ctx) });
@@ -432,6 +468,144 @@ function drawTree(ctx: Ctx, x: number, y: number, r: () => number, pal: ScenePal
       ctx.fillStyle = PAL.red;
       ctx.fill();
     }
+  }
+}
+
+/** Wooden plank bridge tile, deck running left→right (callers rotate for vertical bridges). */
+function drawWoodBridgeTile(ctx: Ctx, px: number, py: number): void {
+  groundShadow(ctx, px + T / 2, py + T / 2 + 14, T / 2, 8, 0.25);
+  for (let k = 0; k < 8; k++) {
+    ctx.beginPath();
+    ctx.rect(px + k * 8, py + 8, 8, T - 16);
+    ctx.fillStyle = k % 2 ? PAL.woodLight : '#A3703C';
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = PAL.ink;
+    ctx.stroke();
+  }
+  for (const yy of [py + 8, py + T - 8]) {
+    ctx.beginPath();
+    ctx.moveTo(px, yy);
+    ctx.lineTo(px + T, yy);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = PAL.ink;
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = PAL.woodDark;
+    ctx.stroke();
+  }
+}
+
+/** Granite arch bridge tile with carved balustrades, deck running left→right. */
+function drawStoneBridgeTile(ctx: Ctx, px: number, py: number, variant: number): void {
+  // arch opening seen on the downstream face
+  ctx.beginPath();
+  ctx.ellipse(px + T / 2, py + T - 6, T * 0.32, 10, 0, Math.PI, 0);
+  ctx.fillStyle = 'rgba(10, 18, 34, 0.75)';
+  ctx.fill();
+  groundShadow(ctx, px + T / 2, py + T - 2, T / 2, 6, 0.3);
+  // deck of granite slabs
+  ctx.beginPath();
+  ctx.rect(px, py + 9, T, T - 18);
+  ctx.fillStyle = PAL.stoneLight;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = PAL.ink;
+  ctx.stroke();
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = PAL.stoneDark;
+  const slab = T / 4;
+  for (let k = 1; k < 4; k++) {
+    ctx.beginPath();
+    ctx.moveTo(px + k * slab, py + 10);
+    ctx.lineTo(px + k * slab, py + T - 10);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(px + ((variant % 2) + 0.5) * slab, py + T / 2);
+  ctx.lineTo(px + ((variant % 2) + 1.5) * slab, py + T / 2);
+  ctx.stroke();
+  // balustrades: rail + posts with lotus-bud finials on both edges
+  for (const ry of [py + 7, py + T - 9]) {
+    ctx.beginPath();
+    ctx.rect(px, ry - 2, T, 5);
+    ctx.fillStyle = PAL.stone;
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = PAL.ink;
+    ctx.stroke();
+    for (const k of [0, 0.5, 1]) {
+      const kx = px + k * T + (k === 0 ? 4 : k === 1 ? -4 : 0);
+      ctx.beginPath();
+      ctx.rect(kx - 3, ry - 7, 6, 9);
+      ctx.fillStyle = PAL.stoneLight;
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(kx, ry - 8.5, 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = '#E8B230';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.lineWidth = 1.8;
+    }
+  }
+}
+
+/** Vermilion citadel wall tile with a gold-capped crenellated top; neighbouring wall tiles merge seamlessly. */
+function drawCitadelWall(ctx: Ctx, px: number, py: number, g: Grid, gx: number, gy: number): void {
+  const top = py + 10;
+  ctx.beginPath();
+  ctx.rect(px, top, T, T - 10);
+  ctx.fillStyle = '#B5392B';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = PAL.ink;
+  ctx.stroke();
+  // brick courses
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(42, 31, 23, 0.55)';
+  for (let k = 1; k < 4; k++) {
+    const yy = top + (k * (T - 10)) / 4;
+    ctx.beginPath();
+    ctx.moveTo(px, yy);
+    ctx.lineTo(px + T, yy);
+    ctx.stroke();
+    const off = (k + gx + gy) % 2 ? T / 3 : (2 * T) / 3;
+    ctx.beginPath();
+    ctx.moveTo(px + off, yy - (T - 10) / 4);
+    ctx.lineTo(px + off, yy);
+    ctx.stroke();
+  }
+  // crenellations
+  const merlons = 3;
+  const mw = T / merlons - 6;
+  for (let m = 0; m < merlons; m++) {
+    const mx = px + 3 + m * (T / merlons);
+    ctx.beginPath();
+    ctx.rect(mx, py, mw, 12);
+    ctx.fillStyle = '#C9473A';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = PAL.ink;
+    ctx.stroke();
+  }
+  // gold coping line
+  ctx.beginPath();
+  ctx.moveTo(px, top);
+  ctx.lineTo(px + T, top);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#E8B230';
+  ctx.stroke();
+  // hanging lantern on wall tiles facing open ground to the south
+  if (inBounds(gx, gy + 1) && g.deco[idx(gx, gy + 1)] !== 'wall' && (gx + gy) % 3 === 0) {
+    ctx.beginPath();
+    ctx.ellipse(px + T / 2, py + T - 14, 5, 7, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#F3CB6B';
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = PAL.ink;
+    ctx.stroke();
   }
 }
 

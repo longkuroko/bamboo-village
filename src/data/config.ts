@@ -89,4 +89,8 @@ export const SPAWN_GAP: Record<string, number> = {
   'boss-alpha-bear': 2.0,
   shrimp: 0.9,
   'boss-catfish': 2.0,
+  'boss-ancient-tree': 2.0,
+  'boss-mask-white': 2.0,
+  'boss-mask-red': 2.0,
+  'boss-nine-tail': 2.2,
 };

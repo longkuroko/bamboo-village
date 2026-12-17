@@ -107,6 +107,24 @@ export class MilitiaSystem {
     }
   }
 
+  /** Hồi sinh toàn bộ Dân quân đã ngã xuống tại điểm tập kết (Phượng Hoàng). */
+  reviveAll(): number {
+    let n = 0;
+    for (const u of this.units) {
+      if (!u.dead) continue;
+      u.dead = false;
+      u.respawnT = 0;
+      u.hp = u.maxHp;
+      u.x = u.homeX;
+      u.y = u.homeY;
+      u.stunT = 0;
+      u.targetId = null;
+      this.ctx.fx.sparks(u.x, u.y - 0.1, 6, '#F3CB6B');
+      n++;
+    }
+    return n;
+  }
+
   aliveFor(barracksId: number): [number, number] {
     let alive = 0;
     let total = 0;

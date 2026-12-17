@@ -3,7 +3,7 @@ import { DIFFICULTIES, DIFFICULTY_ORDER, NIGHTMARE_LOCK_HINT } from './difficult
 import { ENEMIES, EnemyKind } from './enemies';
 import { ENEMY_INTROS } from './enemy-intros';
 import { FEATURES } from './features';
-import { NET, PIT, SPIKE, TOWERS, WALL, activeBuildOrder, isBuildEnabled } from './towers';
+import { FLOOD, NET, PIT, SPIKE, TOWERS, WALL, activeBuildOrder, isBuildEnabled } from './towers';
 
 /**
  * Nội dung màn "Cách chơi". Chữ nằm ở đây (sửa chữ không đụng code giao diện); số liệu tháp/quái/kỹ năng/độ khó
@@ -23,10 +23,11 @@ export interface HowToSection {
 
 /** Thứ tự các loại quái trong mục "Các loại quái": quái thường trước, sau đó đến Boss theo 3 bậc Yếu → Vừa → Mạnh. */
 export const HOWTO_ENEMY_ORDER: EnemyKind[] = [
-  'rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'snake', 'bear', 'wasp', 'shrimp',
+  'rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'snake', 'bear', 'wasp', 'shrimp', 'crab',
   'boss-rat-king', 'boss-water-snake', 'boss-rock-lizard', 'boss-wasp-scout',
   'boss-silver-boar', 'boss-great-wisp', 'boss-wasp-queen', 'boss-stone-bear',
-  'boss', 'boss-iron-tiger', 'boss-python', 'boss-alpha-bear', 'boss-tiger', 'boss-catfish',
+  'boss', 'boss-iron-tiger', 'boss-python', 'boss-alpha-bear', 'boss-tiger', 'boss-catfish', 'boss-dragon',
+  'boss-ancient-tree', 'boss-mask-white', 'boss-mask-red', 'boss-nine-tail',
 ];
 
 /** Mẹo cho loại quái không có thẻ giới thiệu. */
@@ -35,6 +36,7 @@ const EXTRA_ENEMY_TIPS: Partial<Record<EnemyKind, string>> = {
   boss: 'Trùm Đồng bằng (2 pha): dai máu, đẻ rắn con nhanh ở pha 2 — dùng Gọi trâu làm chậm và dồn tháp lan.',
   'boss-tiger': 'Trùm Núi rừng (2 pha): vồ vượt luỹ đơn và gầm choáng dân quân — đặt luỹ 2 lớp và nâng tháp cấp 3.',
   'boss-catfish': 'Trùm Sông nước (2 pha): Pha 1 da trơn giảm sát thương tên/cọc, Pha 2 quẫy bùn tạm tắt tháp 3 giây — ưu tiên Pháo đá hộc và Lò rèn.',
+  'boss-dragon': 'Trùm cuối Đình làng cổ (3 pha): gọi Tôm binh, làm lũ dâng đổi nhịp tiến và gầm choáng dân quân ở Pha 3 — giữ Mưa rào và dồn Pháo đá hộc.',
   'boss-rat-king': 'Tiểu trùm: tăng tốc đàn Chuột quanh mình và không chết ngay khi sập hố — dọn bằng Lò rèn hoặc Máy bắn đá.',
   'boss-water-snake': 'Tiểu trùm: luồn thẳng qua luỹ tre và đẻ rắn con — bố trí tháp dọc hành lang luỹ.',
   'boss-rock-lizard': 'Tiểu trùm: giáp dày 7 và miễn nhiễm cháy — ưu tiên Máy bắn đá và Hố chông xuyên giáp.',
@@ -46,6 +48,10 @@ const EXTRA_ENEMY_TIPS: Partial<Record<EnemyKind, string>> = {
   'boss-iron-tiger': 'Trùm cuối: vồ qua luỹ đơn và cào luỹ mạnh — xây luỹ 2 lớp và dùng Gọi trâu làm chậm.',
   'boss-python': 'Trùm cuối: thân dài luồn qua luỹ tre và gọi Rắn độc — rải hỏa lực đều dọc đường đi.',
   'boss-alpha-bear': 'Trùm cuối: tăng tốc quái đất xung quanh và gầm choáng dân quân — dồn Máy bắn đá cấp 3 + Gõ mõ.',
+  'boss-ancient-tree': 'Boss Đợt 5 (2 pha): bùn tắt tháp và pha 2 rung chấn phá luỹ tre gần mình — kích Kỳ Lân sớm.',
+  'boss-mask-white': 'Boss Đợt 10 Ngọ Môn Bắc (2 pha): gọi Ma Trơi và làm choáng dân quân — bố trí pháo lan gần đồn.',
+  'boss-mask-red': 'Boss Đợt 10 Ngọ Môn Nam (2 pha): tăng tốc đồng minh và pha 2 địa chấn — dùng Kim Quy vá luỹ khi cần.',
+  'boss-nine-tail': 'Trùm Đợt 15 (3 pha): hiệu triệu tăng tốc & giảm sát thương đồng minh, tắt tháp, gọi Ma Trơi — giữ Rồng Thần & Ấn Sơn Hà.',
 };
 
 /** Phím tắt trong trận (khớp xử lý ở GameScreen.key). */
@@ -57,7 +63,6 @@ export const HOWTO_HOTKEYS: ReadonlyArray<{ key: string; action: string }> = [
   ...(FEATURES.riceRepair
     ? [{ key: RICE.repairKey.toUpperCase(), action: `Sửa đình (+${RICE.repairHeal} máu · ${RICE.repairCost} lúa, từ Vùng 2)` }]
     : []),
-  { key: 'F', action: 'Tua nhanh x2 / về bình thường' },
   { key: 'P', action: 'Tạm dừng / tiếp tục' },
   { key: 'Esc', action: 'Bỏ chọn việc đang làm dở; không còn gì để bỏ thì Tạm dừng' },
 ];
@@ -73,7 +78,7 @@ function towerEntries(): HowToEntry[] {
     label: t.name,
     text: `${t.cost} tre. ${t.desc} ${TARGET_TEXT[t.targets]} Nâng cấp ${t.upgradeCost} tre.`,
   }));
-  const others = [SPIKE, PIT, NET, WALL].map((b): HowToEntry => ({ label: b.name, text: `${b.cost} tre. ${b.desc}` }));
+  const others = [SPIKE, PIT, NET, FLOOD, WALL].map((b): HowToEntry => ({ label: b.name, text: `${b.cost} tre. ${b.desc}` }));
   return [...towers, ...others];
 }
 
@@ -116,7 +121,7 @@ export function buildHowToPlay(): HowToSection[] {
         ...(FEATURES.riceRepair
           ? [{ text: `Từ Vùng 2 (Núi rừng): xây Ruộng lúa để thu hoạch Lúa cuối mỗi đợt, dùng ${RICE.repairCost} lúa (phím ${RICE.repairKey.toUpperCase()}) sửa lại +${RICE.repairHeal} máu đình.` }]
           : [{ text: 'Đình làng không tự hồi máu — mỗi con quái lọt vào đều là mất máu vĩnh viễn trong trận.' }]),
-        { text: 'Mỗi sao thắng màn thưởng Hương khói (chơi lại màn đã thắng vẫn được +1 Hương khói). Dùng Hương khói mở phúc lành vĩnh viễn trên Cây Phúc Làng và đổi điểm miễn phí bất cứ lúc nào.' },
+        { text: 'Cây Phúc Làng có sẵn 20 điểm Hương khói cố định (không cày kiếm thêm qua màn). Bạn có thể tự do phân bổ và đổi điểm miễn phí 100% trước mỗi màn để phù hợp địa hình.' },
       ],
     },
     {

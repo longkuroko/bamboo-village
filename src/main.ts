@@ -10,6 +10,7 @@ import { SyncStateStore } from './core/sync-state';
 import { DIFFICULTY_ORDER, Difficulty } from './data/difficulty';
 import { FEATURES } from './data/features';
 import { LEVELS, REGIONS, RegionId } from './data/levels';
+import { SECRET_LEVEL_ID } from './data/level-secret';
 import { art } from './art';
 import { EffectsGovernor } from './game/effects';
 import { paperTexture } from './game/terrain';
@@ -21,13 +22,18 @@ import { createDiffButton } from './ui/difficulty-ui';
 import { DebugPanel } from './ui/debug-panel';
 import { showDecorSheet } from './ui/decor-sheet';
 import { showBlessingModal } from './ui/blessing-modal';
+import { JADE_MINI_ICON_SVG, JADE_SEAL_TOTAL } from './data/jade-seal';
+import { showJadeClaimOverlay, showJadeSealModal } from './ui/jade-seal';
+import { showTuLinhPaintingModal } from './ui/secret-ending';
 import { showConfirmReset, showInfo, showPickDifficulty } from './ui/dialogs';
 import { GameScreen } from './ui/game-screen';
 import { showHowToPlay } from './ui/how-to-play';
 import { iconUrl } from './ui/icon-url';
 import { buildLevelMapView } from './ui/level-map';
 import { drawLevelThumb } from './ui/level-thumb';
-import { ENDING_CONTINUE_R3, ENDING_DIALOGUE, ENDING_DIALOGUE_R2, ENDING_DIALOGUE_R3, PAINTINGS } from './data/story';
+import {
+  ENDING_CONTINUE_R4, ENDING_DIALOGUE, ENDING_DIALOGUE_R2, ENDING_DIALOGUE_R3, ENDING_DIALOGUE_R4, PAINTINGS,
+} from './data/story';
 import { showDialogue, showEndingContinue, showPainting } from './ui/story-overlay';
 import { MenuBackdrop } from './ui/menu-backdrop';
 import { villageScene } from './ui/scene';
@@ -50,7 +56,11 @@ class App {
   private menuMuteBtn!: HTMLButtonElement;
   private menuReducedBtn!: HTMLButtonElement;
   private menuBlessingBadge!: HTMLElement;
+  private menuPaintingBtn: HTMLButtonElement | null = null;
   private levelsBlessingBadge!: HTMLElement;
+  private levelsJadeBadge!: HTMLElement;
+  private levelsJadeIcon!: HTMLElement;
+  private levelsJadeBtn!: HTMLButtonElement;
   private readonly effects = new EffectsGovernor({
     setting: () => this.save.data.reducedEffects,
     prefersReducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -87,8 +97,15 @@ class App {
         this.syncBlessingBadges();
         if (res.unlockedLevel) this.toast(`Đã mở khoá Màn ${res.unlockedLevel}`);
         if (res.unlockedNightmare && FEATURES.nightmareEnabled) this.toast('Đã mở độ khó Ác mộng');
-        if (res.incenseGained > 0) this.toast(`+${res.incenseGained} Hương khói (Cây Phúc Làng)`);
+        return res;
       },
+      jadeShards: () => this.save.data.jadeShards,
+      hasJadeShard: (id) => this.save.hasJadeShard(id),
+      claimJadeShard: (id) => {
+        this.save.claimJadeShard(id);
+        this.syncBlessingBadges();
+      },
+      recordSecretClear: (trueEnding) => this.save.recordSecretClear(trueEnding),
       recordLoss: (lvl, diff) => this.recordLoss(lvl, diff),
       playEasy: (lvl) => {
         this.save.setDifficulty('easy');
@@ -212,9 +229,17 @@ class App {
       this.show('levels');
       return;
     }
-    this.save.setStorySeen('ending3');
-    await showDialogue(this.root, ENDING_DIALOGUE_R3);
-    await showEndingContinue(this.root, ENDING_CONTINUE_R3);
+    if (levelId === 12) {
+      this.save.setStorySeen('ending3');
+      await showDialogue(this.root, ENDING_DIALOGUE_R3);
+      this.selectedRegion = 4;
+      this.toast('Đã mở Vùng 4 · Đình làng cổ!');
+      this.show('levels');
+      return;
+    }
+    this.save.setStorySeen('ending4');
+    await showDialogue(this.root, ENDING_DIALOGUE_R4);
+    await showEndingContinue(this.root, ENDING_CONTINUE_R4);
     this.show('menu');
   }
 
@@ -227,10 +252,48 @@ class App {
     });
   }
 
+  private openJadeSealModal(animatingShard: number | null = null): void {
+    audio.play('click');
+    showJadeSealModal(this.root, {
+      collected: this.save.data.jadeShards,
+      pending: this.save.data.pendingJadeShards,
+      animatingShard,
+      reduced: this.effects.profile.reduced,
+      secretUnlocked: this.save.data.secretUnlocked,
+      onClaimPending: (shardId) => {
+        this.save.claimJadeShard(shardId);
+        this.syncBlessingBadges();
+        showJadeClaimOverlay(this.root, {
+          shardId,
+          collected: this.save.data.jadeShards,
+          reduced: this.effects.profile.reduced,
+          onDone: () => this.openJadeSealModal(),
+        });
+      },
+      onEnterSecret: () => this.enterSecretLevel(),
+    });
+  }
+
+  private enterSecretLevel(): void {
+    this.save.unlockSecretLevel();
+    const diff = this.difficulty();
+    this.show('game', () => this.gameScreen.start(SECRET_LEVEL_ID, diff));
+  }
+
   private syncBlessingBadges(): void {
+    if (this.menuPaintingBtn) this.menuPaintingBtn.hidden = !this.save.data.secretTrueEnding;
     const avail = `${availableIncense(this.save.data)}`;
     if (this.menuBlessingBadge) this.menuBlessingBadge.textContent = avail;
     if (this.levelsBlessingBadge) this.levelsBlessingBadge.textContent = avail;
+    const jadeCount = this.save.data.jadeShards.length;
+    const pendingCount = this.save.data.pendingJadeShards.length;
+    if (this.levelsJadeBadge) {
+      this.levelsJadeBadge.textContent = pendingCount > 0
+        ? `${jadeCount}/${JADE_SEAL_TOTAL} (+${pendingCount})`
+        : `${jadeCount}/${JADE_SEAL_TOTAL}`;
+    }
+    if (this.levelsJadeIcon) this.levelsJadeIcon.classList.toggle('lit', jadeCount > 0);
+    if (this.levelsJadeBtn) this.levelsJadeBtn.classList.toggle('has-pending', pendingCount > 0);
   }
 
   /** Từ hộp thoại Cách chơi: vào Màn 1 và chạy lại hướng dẫn từng bước dù đã xem. */
@@ -307,10 +370,12 @@ class App {
       h('span', {}, 'Cây Phúc Làng'),
       this.menuBlessingBadge,
     );
+    this.menuPaintingBtn = button('<span>Tranh Tứ Linh Chầu Đình</span>', 'secondary painting-entry-btn', () => showTuLinhPaintingModal(this.root));
     const actions = h('div', { class: 'menu-actions' },
       button(`${ICON.play}<span>Chơi</span>`, 'primary big', () => this.startLevel(this.save.data.unlocked)),
       button(`${ICON.map}<span>Chọn màn</span>`, 'secondary', () => this.show('levels')),
       menuBlessingBtn,
+      this.menuPaintingBtn,
       h('div', { class: 'menu-tools' },
         button(`${ICON.help}<span>Cách chơi</span>`, 'tool', () => showHowToPlay(this.root, { onReplayTutorial: () => this.replayTutorial() })),
         button(`${ICON.info}<span>Thông tin</span>`, 'tool', () => showInfo(this.root)),
@@ -345,6 +410,14 @@ class App {
       h('span', {}, 'Cây Phúc Làng'),
       this.levelsBlessingBadge,
     );
+    this.levelsJadeBadge = h('span', { class: 'blessing-btn-badge' }, `0/${JADE_SEAL_TOTAL}`);
+    this.levelsJadeIcon = h('span', { class: 'jade-mini-icon', html: JADE_MINI_ICON_SVG });
+    this.levelsJadeBtn = button('', 'secondary small jade-entry-btn', () => this.openJadeSealModal());
+    this.levelsJadeBtn.append(
+      this.levelsJadeIcon,
+      h('span', {}, 'Ấn Ngọc Vực'),
+      this.levelsJadeBadge,
+    );
     return h('section', { class: 'screen screen-levels', 'aria-label': 'Chọn màn' },
       h('div', { class: 'scene dim', html: villageScene() }),
       h('div', { class: 'scene-paper' }),
@@ -353,6 +426,7 @@ class App {
           button(`${ICON.back}<span>Menu chính</span>`, 'secondary small', () => this.show('menu')),
           h('h2', { class: 'levels-title' }, 'Chọn màn'),
           h('div', { class: 'levels-head-right' },
+            this.levelsJadeBtn,
             levelsBlessingBtn,
             FEATURES.mapSelectPainting ? this.levelViewToggle : null,
           ),
@@ -445,9 +519,16 @@ class App {
       for (let k = 0; k < 3; k++) stars.append(h('span', { class: `star-slot${k < diffStars[L.id - 1] ? ' on' : ''}`, html: ICON.star }));
       const thumb = h('canvas', { class: 'level-thumb' });
       drawLevelThumb(thumb, L.id);
+      const hasShard = d.jadeShards.includes(L.id);
+      const shardBadge = h('span', {
+        class: `level-jade-badge${hasShard ? ' is-lit' : ''}`,
+        title: hasShard
+          ? 'Đã nhận Mảnh Ngọc Vực (3★ Thường+)'
+          : 'Đạt 3★ từ độ khó Thường trở lên để nhận Mảnh Ngọc Vực',
+      }, h('span', { class: `jade-mini-icon${hasShard ? ' lit' : ''}`, html: JADE_MINI_ICON_SVG }));
       const card = h('button', { type: 'button', class: `level-card panel${locked ? ' locked' : ''}`, 'aria-disabled': String(locked) },
         h('div', { class: 'level-no' }, `Màn ${L.id}`),
-        h('div', { class: 'thumb-wrap' }, thumb, locked ? h('div', { class: 'lock', html: ICON.lock }) : null),
+        h('div', { class: 'thumb-wrap' }, thumb, shardBadge, locked ? h('div', { class: 'lock', html: ICON.lock }) : null),
         h('div', { class: 'level-name' }, L.name),
         h('div', { class: 'level-sub' }, L.subtitle),
         stars,
@@ -628,9 +709,52 @@ class App {
       unlockNightmare: () => this.save.unlockNightmare(),
       setDifficulty: (d) => this.save.setDifficulty(d),
       resetSeenFlags: () => this.save.resetSeenFlags(),
-      addIncense: (n) => {
-        this.save.debugAddIncense(n);
+      debugGrantNextJadeShard: () => {
+        const res = this.save.debugGrantNextJadeShard();
         this.syncBlessingBadges();
+        if (this.current === 'levels') this.renderLevelCards();
+        if (!res) {
+          this.toast('Đã đủ 16/16 mảnh Ấn Ngọc Vực!');
+          this.openJadeSealModal();
+          return;
+        }
+        this.toast(`Ghép thử Mảnh Ngọc #${res.shard} (${res.total}/${JADE_SEAL_TOTAL})`);
+        showJadeClaimOverlay(this.root, {
+          shardId: res.shard,
+          collected: this.save.data.jadeShards,
+          reduced: this.effects.profile.reduced,
+        });
+      },
+      debugGrantAllJadeShards: () => {
+        this.save.debugGrantAllJadeShards();
+        this.syncBlessingBadges();
+        if (this.current === 'levels') this.renderLevelCards();
+        this.toast('Đã đủ 16/16 mảnh Ấn Ngọc Vực!');
+        this.openJadeSealModal();
+      },
+      debugReplaySecretIntro: () => {
+        if (this.current === 'game' && this.gameScreen.game?.level.id === SECRET_LEVEL_ID) {
+          this.gameScreen.replaySecretIntro();
+        } else {
+          this.enterSecretLevel();
+        }
+      },
+      debugCycleSecretGate: () => {
+        const label = this.gameScreen.cycleSecretPreviewGates();
+        if (!label) {
+          this.toast('Hãy vào Màn Ẩn Cuối trước để thử đổi cửa');
+          return;
+        }
+        this.toast(`Báo cửa kế: ${label}`);
+      },
+      debugUnlockAllTulinh: () => {
+        const g = this.gameScreen.game;
+        if (!g || g.level.id !== SECRET_LEVEL_ID) {
+          this.toast('Hãy vào Màn Ẩn Cuối trước');
+          return;
+        }
+        g.debugUnlockAllTulinh();
+        this.toast('Đã mở sẵn 4 Tứ Linh & Ấn Sơn Hà!');
       },
       refreshLevels: () => {
         if (this.current === 'levels') this.renderLevelCards();

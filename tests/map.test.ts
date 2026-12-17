@@ -85,12 +85,12 @@ function straightRuns(map: string[], min: number): number {
 describe('Màn 3 "Cánh đồng khô" (V1-MAP-02, 03)', () => {
   const lv = L(3);
 
-  it('lưới 20×12, 2 cửa rừng, 8 đợt (có 3 mốc Boss), tre 300, ×1.2', () => {
+  it('lưới 20×12, 2 cửa rừng, 8 đợt (có 3 mốc Boss), tre 300, ×1.02 (B1)', () => {
     const g = parseMap(lv.map);
     expect(g.gates.length).toBe(2);
     expect(lv.waves.length).toBe(8);
     expect(lv.startBamboo).toBe(300);
-    expect(lv.hpMul).toBe(1.2);
+    expect(lv.hpMul).toBe(1.02);
   });
 
   it('bản đồ khác 3 màn kia', () => {

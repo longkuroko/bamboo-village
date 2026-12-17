@@ -1106,21 +1106,6 @@ img {
   width: 24px;
   height: 24px;
 }
-.speed-btn {
-  width: auto;
-  padding: 0 12px;
-  gap: 4px;
-  --bg: var(--paper);
-  --fg: var(--ink);
-  background-image: var(--paper-tex);
-}
-.speed-btn span {
-  font: 800 17px var(--font-ui);
-}
-.speed-btn.on {
-  --bg: var(--gold);
-  box-shadow: 0 5px 0 var(--ink), 0 0 0 3px rgba(243, 203, 107, 0.6), inset 0 2px 0 rgba(255, 255, 255, 0.3);
-}
 .mo-btn {
   position: relative;
   width: 54px;
@@ -2096,10 +2081,6 @@ img {
     width: 40px;
     height: 40px;
   }
-  .speed-btn {
-    width: auto;
-    padding: 0 10px;
-  }
   .mo-btn img,
   .skill-svg svg {
     width: 28px;
@@ -2423,9 +2404,6 @@ img {
   .hud-btn {
     width: 44px;
     height: 44px;
-  }
-  .speed-btn {
-    width: auto;
   }
   .mo-btn {
     width: 46px;
@@ -3167,4 +3145,971 @@ img {
 .blessing-desc {
   font: 400 12.2px/1.35 var(--font-ui);
   color: var(--ink-soft);
+}
+
+/* ───────────────────────── Ấn Ngọc Vực (16 vết nứt) ───────────────────────── */
+.jade-mini-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: rgba(42, 31, 23, 0.28);
+  flex-shrink: 0;
+}
+.jade-mini-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.jade-mini-icon.lit {
+  color: #2ea89a;
+  filter: drop-shadow(0 0 4px rgba(140, 232, 216, 0.7));
+}
+
+.level-jade-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgba(242, 227, 198, 0.88);
+  border: 1.5px solid rgba(42, 31, 23, 0.45);
+  pointer-events: none;
+}
+.level-jade-badge.is-lit {
+  background: #17273b;
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(227, 167, 47, 0.55);
+}
+.level-jade-badge .jade-mini-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.jade-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.jade-entry-btn .jade-mini-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.jade-seal-wrap {
+  position: relative;
+  width: var(--jade-w, var(--jade-size, 156px));
+  height: var(--jade-h, var(--jade-size, 156px));
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+}
+.jade-seal-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.jade-seal-wrap.is-complete .jade-aura {
+  animation: jadeAuraPulse 2.8s ease-in-out infinite;
+}
+
+.jade-piece.is-snapping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jadeShardSnap 0.82s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.jade-piece.is-revealing {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jadeRevealAndFly 1.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.jade-pedestal-aura {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jadePedestalGlow 1.3s ease-out both;
+}
+.jade-pedestal-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jadePedestalRing 1.3s ease-out both;
+}
+.jade-snap-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jadeSnapRing 0.75s ease-out 0.62s both;
+}
+.jade-snap-flash {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jadeSnapFlash 0.55s ease-out 0.62s both;
+}
+.jade-snap-burst.is-staged .jade-snap-ring {
+  animation: jadeSnapRing 0.8s ease-out 1.48s both;
+}
+.jade-snap-burst.is-staged .jade-snap-flash {
+  animation: jadeSnapFlash 0.6s ease-out 1.48s both;
+}
+
+.jade-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.jade-sparks.is-staged {
+  top: 0;
+  bottom: auto;
+  height: 74%;
+}
+.jade-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f3cb6b;
+  box-shadow: 0 0 8px #e3a72f;
+  opacity: 0;
+  animation: jadeSparkFly 0.85s ease-out var(--sp-delay, 0.68s) both;
+}
+
+@keyframes jadeShardSnap {
+  0% {
+    opacity: 0;
+    transform: translate(var(--fly-x, 0px), var(--fly-y, 38px)) scale(0.55) rotate(-18deg);
+    filter: drop-shadow(0 0 12px rgba(140, 232, 216, 0.9));
+  }
+  65% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1.12) rotate(2deg);
+    filter: drop-shadow(0 0 16px rgba(243, 203, 107, 0.95));
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    filter: none;
+  }
+}
+
+@keyframes jadeSnapRing {
+  0% { opacity: 0; transform: scale(0.35); }
+  25% { opacity: 0.95; }
+  100% { opacity: 0; transform: scale(2.8); }
+}
+
+@keyframes jadeSnapFlash {
+  0% { opacity: 0; transform: scale(0.4); }
+  30% { opacity: 1; transform: scale(1.7); }
+  100% { opacity: 0; transform: scale(0.2); }
+}
+
+@keyframes jadeSparkFly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--sp-angle, 0deg)) translateY(0) scale(0.5);
+  }
+  25% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--sp-angle, 0deg)) translateY(-64px) scale(0.1);
+  }
+}
+
+@keyframes jadeAuraPulse {
+  0%, 100% { transform: scale(0.97); }
+  50% { transform: scale(1.04); }
+}
+
+.result-jade-card {
+  margin: 10px auto 6px;
+  padding: 12px 14px;
+  border: 2px solid var(--red);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(30, 51, 80, 0.1), rgba(227, 167, 47, 0.12));
+  box-shadow: inset 0 0 0 1px rgba(227, 167, 47, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.result-jade-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 13.5px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.result-jade-msg {
+  margin: 2px 0 0;
+  font: italic 600 13.5px/1.45 var(--font-ui);
+  color: var(--indigo-dark);
+  text-align: center;
+  max-width: 44ch;
+}
+.result-jade-msg.is-delayed {
+  animation: jadeMsgFade 0.55s ease-out 0.72s both;
+}
+@keyframes jadeMsgFade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.result-jade-pill {
+  margin: 6px auto 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(46, 168, 154, 0.6);
+  background: rgba(46, 168, 154, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 12.5px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.result-jade-pill.muted {
+  border-color: rgba(42, 31, 23, 0.25);
+  background: rgba(42, 31, 23, 0.05);
+  color: var(--ink-soft);
+}
+
+.jade-modal {
+  max-width: 560px;
+  width: min(94vw, 560px);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.jade-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.jade-modal-count {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--indigo-dark);
+  color: #8ce8d8;
+  border: 1.5px solid var(--gold);
+  font: 800 13.5px/1.2 var(--font-ui);
+}
+.jade-modal-sub {
+  margin: 4px 0 10px;
+  font: 500 13px/1.4 var(--font-ui);
+  color: var(--ink-soft);
+}
+.jade-modal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.jade-modal-msg {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(30, 51, 80, 0.08);
+  border: 1px dashed rgba(42, 31, 23, 0.35);
+  font: italic 600 13.5px/1.45 var(--font-ui);
+  color: var(--indigo-dark);
+  text-align: center;
+}
+.jade-regions-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.jade-region-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 248, 234, 0.55);
+  border: 1px solid rgba(42, 31, 23, 0.18);
+}
+.jade-region-label {
+  font: 700 12.5px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.jade-region-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.jade-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font: 600 11.5px/1.3 var(--font-ui);
+  color: var(--ink-soft);
+  background: rgba(42, 31, 23, 0.07);
+}
+.jade-slot-chip.is-got {
+  color: #134a43;
+  background: rgba(46, 168, 154, 0.2);
+  border: 1px solid rgba(46, 168, 154, 0.5);
+}
+.jade-slot-chip.is-soon {
+  opacity: 0.6;
+}
+.jade-slot-chip .jade-mini-icon {
+  width: 13px;
+  height: 13px;
+}
+
+@keyframes jadeRevealAndFly {
+  0% {
+    opacity: 0;
+    transform: translate(var(--start-x, 0px), var(--start-y, 120px)) scale(0.75) rotate(-14deg);
+    filter: brightness(0.25) saturate(0.2);
+  }
+  18% {
+    opacity: 0.92;
+    transform: translate(var(--start-x, 0px), var(--start-y, 120px)) scale(1.1) rotate(-6deg);
+    filter: brightness(0.45) saturate(0.4);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(var(--start-x, 0px), var(--start-y, 120px)) scale(1.45) rotate(3deg);
+    filter: brightness(1.35) drop-shadow(0 0 16px rgba(140, 232, 216, 0.95));
+  }
+  58% {
+    opacity: 1;
+    transform: translate(var(--start-x, 0px), calc(var(--start-y, 120px) - 10px)) scale(1.25) rotate(0deg);
+    filter: drop-shadow(0 0 12px rgba(243, 203, 107, 0.9));
+  }
+  86% {
+    opacity: 1;
+    transform: translate(0px, 0px) scale(1.08) rotate(0deg);
+    filter: drop-shadow(0 0 16px rgba(243, 203, 107, 1));
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0px, 0px) scale(1) rotate(0deg);
+    filter: none;
+  }
+}
+
+@keyframes jadePedestalGlow {
+  0% { opacity: 0; transform: scale(0.4); }
+  35% { opacity: 0.95; transform: scale(1.25); }
+  72% { opacity: 0.45; transform: scale(1.0); }
+  100% { opacity: 0; transform: scale(0.6); }
+}
+
+@keyframes jadePedestalRing {
+  0% { opacity: 0; transform: scale(0.5) rotate(0deg); }
+  35% { opacity: 0.9; transform: scale(1.15) rotate(45deg); }
+  100% { opacity: 0; transform: scale(0.75) rotate(110deg); }
+}
+
+.result-jade-claim-box {
+  margin: 10px auto 6px;
+  padding: 10px 14px;
+  border: 2px solid var(--red);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(30, 51, 80, 0.1), rgba(227, 167, 47, 0.16));
+  box-shadow: inset 0 0 0 1px rgba(227, 167, 47, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.result-jade-claim-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 800 13.5px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.btn-jade-claim {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: linear-gradient(180deg, #2ea89a, #1d7a6f);
+  border-color: #2a1f17;
+  color: #fff8ea;
+  box-shadow: 0 3px 0 #144d46, 0 0 12px rgba(46, 168, 154, 0.35);
+}
+.btn-jade-claim svg {
+  width: 18px;
+  height: 18px;
+  color: #f3cb6b;
+}
+
+.jade-claim-overlay {
+  background: rgba(15, 25, 42, 0.82);
+  z-index: 60;
+}
+.jade-claim-modal {
+  max-width: 440px;
+  width: min(92vw, 440px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border-color: var(--gold);
+}
+.jade-claim-kicker {
+  font: 800 11.5px/1.2 var(--font-ui);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--red);
+}
+.jade-claim-title {
+  margin: 0;
+}
+.jade-claim-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--indigo-dark);
+  color: #fff8ea;
+  border: 1.5px solid var(--gold);
+  font: 700 13px/1.3 var(--font-ui);
+}
+.jade-claim-status.is-animated {
+  animation: jadeMsgFade 0.45s ease-out 1.45s both;
+}
+.jade-claim-msg {
+  margin: 4px 0 6px;
+  font: italic 600 14px/1.5 var(--font-ui);
+  color: var(--indigo-dark);
+  max-width: 38ch;
+}
+.jade-claim-msg.is-delayed {
+  animation: jadeMsgFade 0.55s ease-out 1.68s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jade-piece.is-snapping,
+  .jade-piece.is-revealing,
+  .jade-pedestal-aura,
+  .jade-pedestal-ring,
+  .jade-snap-ring,
+  .jade-snap-flash,
+  .jade-spark,
+  .jade-seal-wrap.is-complete .jade-aura,
+  .result-jade-msg.is-delayed,
+  .jade-claim-status.is-animated,
+  .jade-claim-msg.is-delayed {
+    animation: none !important;
+  }
+}
+
+.result-jade-claim-hint {
+  font: 500 11.5px/1.3 var(--font-ui);
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.jade-entry-btn.has-pending {
+  border-color: #2ea89a;
+  box-shadow: 0 0 10px rgba(46, 168, 154, 0.35);
+}
+
+.jade-pending-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: rgba(46, 168, 154, 0.14);
+  border: 1.5px solid #2ea89a;
+}
+.jade-pending-text {
+  font: 700 12.5px/1.3 var(--font-ui);
+  color: #134a43;
+}
+
+.jade-mystery-note {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(179, 58, 43, 0.08), rgba(227, 167, 47, 0.12));
+  border: 1px solid rgba(179, 58, 43, 0.35);
+}
+.jade-mystery-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--red);
+  color: #fff8ea;
+  font: 800 10.5px/1.4 var(--font-ui);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.jade-mystery-text {
+  font: 500 12.5px/1.45 var(--font-ui);
+  color: var(--ink);
+}
+
+.jade-secret-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, #1b2a4a 0%, #13203b 100%);
+  border: 2px solid var(--gold);
+  box-shadow: 0 4px 16px rgba(27, 42, 74, 0.35), inset 0 0 0 1px rgba(140, 232, 216, 0.3);
+  text-align: center;
+}
+.jade-secret-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 800 13.5px/1.3 var(--font-ui);
+  color: var(--gold-light);
+}
+.jade-secret-desc {
+  margin: 0;
+  font: 500 12px/1.4 var(--font-ui);
+  color: #dbe8f5;
+}
+.btn-jade-secret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #d94a36 0%, #a92b1d 100%);
+  border-color: var(--gold-light);
+  color: #fff8ea;
+  box-shadow: 0 3px 0 #6b1910, 0 0 14px rgba(243, 203, 107, 0.45);
+}
+.btn-jade-secret svg {
+  width: 18px;
+  height: 18px;
+  color: #8ce8d8;
+}
+.jade-secret-box:not(.is-reduced) .btn-jade-secret {
+  animation: jadeSecretPulse 2.2s ease-in-out infinite;
+}
+@keyframes jadeSecretPulse {
+  0%, 100% { box-shadow: 0 3px 0 #6b1910, 0 0 10px rgba(243, 203, 107, 0.4); }
+  50% { box-shadow: 0 3px 0 #6b1910, 0 0 22px rgba(140, 232, 216, 0.72); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jade-secret-box .btn-jade-secret {
+    animation: none !important;
+  }
+}
+
+/* ───────────── Kỹ năng Tứ Linh trên thanh công cụ (Màn Ẩn Cuối) ───────────── */
+.tulinh-skills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 7px;
+  margin-left: 2px;
+  border-left: 2px solid rgba(243, 203, 107, 0.38);
+}
+.tulinh-skills.hidden {
+  display: none;
+}
+.tulinh-skill-btn {
+  --bg: #1c2c48;
+  --fg: #fff8ea;
+  background-image: linear-gradient(180deg, rgba(35, 55, 88, 0.96), rgba(19, 31, 52, 0.98));
+  border-color: rgba(243, 203, 107, 0.6);
+}
+.tulinh-skill-btn img {
+  object-fit: contain;
+}
+.tulinh-skill-btn.is-locked img {
+  filter: grayscale(0.78) brightness(0.75);
+  opacity: 0.62;
+}
+.tulinh-skill-btn.is-paid {
+  border-color: var(--gold-light);
+  background-image: linear-gradient(180deg, rgba(164, 48, 34, 0.9), rgba(66, 20, 18, 0.95));
+}
+.tulinh-skill-btn.ready {
+  border-color: #6ee7ce;
+  background-image: linear-gradient(180deg, rgba(38, 134, 128, 0.92), rgba(18, 56, 68, 0.98));
+}
+.tulinh-badge {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(16, 26, 46, 0.95);
+  border: 1.5px solid var(--gold-light);
+  color: var(--gold-light);
+  font: 800 9.5px/1.15 var(--font-ui);
+  pointer-events: none;
+  z-index: 2;
+}
+.tulinh-badge.hidden {
+  display: none;
+}
+.son-ha-btn.hidden {
+  display: none;
+}
+.son-ha-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f3cb6b, #d89b2d);
+  border: 2px solid #751f14;
+  color: #58140d;
+  font: 400 10px/1.05 var(--font-title);
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+.son-ha-btn.cooling .son-ha-emblem {
+  filter: grayscale(0.5);
+  opacity: 0.72;
+}
+@media (max-width: 1420px) {
+  .hud-top.is-secret .hud-level {
+    display: none;
+  }
+}
+@media (max-width: 1120px) {
+  .hud-top.is-secret {
+    height: auto;
+    min-height: 54px;
+    flex-wrap: wrap;
+    row-gap: 5px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .hud-top.is-secret .hud-right {
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+  .hud-top.is-secret .mo-btn,
+  .hud-top.is-secret .hud-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .hud-top.is-secret .mo-btn img,
+  .hud-top.is-secret .skill-svg svg {
+    width: 32px;
+    height: 32px;
+  }
+  .hud-top.is-secret .son-ha-emblem {
+    width: 30px;
+    height: 30px;
+    font-size: 8.5px;
+  }
+}
+
+/* ───────── Secret level ending: fireworks, lanterns and the Tứ Linh Chầu Đình painting ───────── */
+.secret-ending {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 30%, rgba(44, 62, 102, 0.94), rgba(10, 16, 32, 0.97));
+}
+.secret-ending-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.secret-ending-card {
+  position: relative;
+  max-width: 600px;
+  width: min(94vw, 600px);
+  max-height: 94vh;
+  overflow-y: auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-color: var(--gold);
+}
+.secret-ending-kicker {
+  font: 800 11.5px/1.2 var(--font-ui);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--red);
+}
+.secret-ending-title {
+  margin: 0;
+}
+.secret-ending-sub {
+  margin: 0;
+  opacity: 0.8;
+}
+.secret-verse {
+  margin: 6px 0 2px;
+  font-style: italic;
+  line-height: 1.55;
+}
+.secret-verse p {
+  margin: 0;
+}
+.secret-painting {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+@media (max-height: 560px) {
+  .secret-ending-card {
+    gap: 4px;
+  }
+  .secret-painting {
+    max-width: 380px;
+  }
+}
+.painting-entry-btn[hidden] {
+  display: none;
+}
+.secret-painting-modal {
+  max-width: 620px;
+  width: min(94vw, 620px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.secret-verse {
+  transition: opacity 0.9s ease;
+}
+.secret-verse.is-hidden {
+  opacity: 0;
+}
+.secret-painting-frame {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 3 / 2;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.secret-painting-frame .secret-painting {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.secret-painting-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+.secret-painting-photo.is-shown {
+  opacity: 1;
+}
+.secret-painting-photo.is-instant {
+  transition: none;
+}
+@media (max-height: 560px) {
+  .secret-painting-frame {
+    max-width: 380px;
+  }
+}
+
+/* ───────────── Điện thoại cầm ngang: HUD vừa một hàng, thanh xây 2 cột thấy đủ công trình, nút to đủ chạm ───────────── */
+@media (orientation: landscape) and (max-height: 480px) {
+  .hud-top {
+    height: 44px;
+    gap: 4px;
+    padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
+  }
+  .hud-group {
+    gap: 4px;
+    min-width: 0;
+  }
+  .hud-top > .hud-group:first-child {
+    flex: 1 1 auto;
+  }
+  .pill {
+    height: 36px;
+    padding: 0 7px 0 3px;
+    font-size: 14px;
+  }
+  .pill-icon {
+    width: 26px;
+    height: 26px;
+  }
+  .pill-wave {
+    min-width: 0;
+    padding: 0 7px;
+  }
+  .pill-wave .pill-value {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 24vw;
+  }
+  .pill-wave .pill-diff {
+    display: none;
+  }
+  .hud-btn,
+  .mo-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .mo-btn img,
+  .skill-svg svg {
+    width: 28px;
+    height: 28px;
+  }
+  .wave-btn {
+    height: 40px;
+    padding: 2px 5px 2px 8px;
+  }
+  .wave-icon {
+    width: 24px;
+    height: 24px;
+  }
+  .wave-icon img {
+    width: 20px;
+    height: 20px;
+  }
+  .wave-label {
+    font-size: 13px;
+  }
+
+  /* Thanh xây: lưới 2 cột để thấy hết công trình, không phải cuộn */
+  .buildbar {
+    width: calc(112px + env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(52px, 1fr);
+    align-content: stretch;
+    gap: 4px;
+    padding: 4px 4px max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  }
+  .build-item {
+    max-height: none;
+    min-height: 52px;
+  }
+  .build-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .board-frame {
+    box-shadow: 0 0 0 2px var(--ink), 0 6px 16px rgba(0, 0, 0, 0.6);
+  }
+}
+/* Điện thoại nhỏ cầm ngang (≈ 568×320): thu thêm một nấc */
+@media (orientation: landscape) and (max-height: 360px) {
+  .hud-top {
+    height: 38px;
+  }
+  .pill {
+    height: 32px;
+    padding: 0 5px 0 2px;
+    font-size: 13px;
+  }
+  .pill-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .pill-wave .pill-value {
+    max-width: 15vw;
+  }
+  .hud-btn,
+  .mo-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .mo-btn img,
+  .skill-svg svg {
+    width: 24px;
+    height: 24px;
+  }
+  .wave-btn {
+    height: 34px;
+    padding: 1px 4px 1px 6px;
+  }
+  .wave-label {
+    font-size: 12px;
+  }
+  .buildbar {
+    width: calc(100px + env(safe-area-inset-left));
+    grid-auto-rows: minmax(44px, 1fr);
+    gap: 3px;
+  }
+  .build-item {
+    min-height: 44px;
+  }
+  .build-icon {
+    width: 24px;
+    height: 24px;
+  }
+  .build-cost {
+    font-size: 11px;
+  }
+}
+
+/* Thẻ giới thiệu quái trên điện thoại ngang: gọn, chỉ tên + mẹo, không che vùng quái đi vào */
+@media (orientation: landscape) and (max-height: 480px) {
+  .enemy-card-layer {
+    width: min(220px, 34vw);
+    top: 4px;
+    right: 4px;
+  }
+  .enemy-card {
+    gap: 7px;
+    padding: 5px 8px;
+  }
+  .enemy-portrait {
+    width: 38px;
+    height: 38px;
+    border-width: 2px;
+  }
+  .enemy-portrait-img.icon {
+    padding: 4px;
+  }
+  .enemy-card-text {
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  .enemy-card-name {
+    font-size: 13px;
+    margin-bottom: 0;
+  }
+  .enemy-card-story {
+    display: none;
+  }
+  .enemy-card-text p {
+    margin: 0;
+  }
 }

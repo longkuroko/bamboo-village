@@ -80,7 +80,7 @@ export function showBlessingModal(root: HTMLElement, opts: BlessingModalOptions)
     const avail = availableIncense(save.data);
     const spent = spentIncense(save.data.blessings);
     budgetText.textContent = `${avail} Hương khói`;
-    subText.textContent = `(Đã dùng ${spent}/${total} · 1 sao = +1 Hương khói)`;
+    subText.textContent = `(Đã dùng ${spent}/${total} điểm cố định · Đổi miễn phí theo từng màn)`;
     respecBtn.setAttribute('aria-disabled', String(spent === 0));
 
     grid.innerHTML = '';

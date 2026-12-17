@@ -1,6 +1,6 @@
 import { GAME } from '../data/config';
 import {
-  BuildKind, NET, SPIKE, TOWERS, WALL, buildCost, isBuildEnabled, isRegion2Build, isRegion3Build, isTowerKind,
+  BuildKind, NET, SPIKE, TOWERS, WALL, buildCost, isBuildEnabled, isRegion2Build, isRegion3Build, isRegion4Build, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { idx } from './grid';
@@ -34,6 +34,7 @@ export class BuildingSystem {
     if (!isBuildEnabled(kind)) return { ok: false, reason: 'Công trình này chưa mở trong phiên bản hiện tại' };
     if (isRegion2Build(kind) && !this.ctx.hasEconomy) return { ok: false, reason: 'Mở khoá từ Vùng 2 (Núi rừng)' };
     if (isRegion3Build(kind) && this.ctx.level.region < 3) return { ok: false, reason: 'Mở khoá từ Vùng 3 (Sông nước)' };
+    if (isRegion4Build(kind) && this.ctx.level.region < 4) return { ok: false, reason: 'Mở khoá từ Vùng 4 (Đình làng cổ)' };
     if (isTowerKind(kind)) {
       if (k !== 'build') return { ok: false, reason: 'Tháp chỉ đặt trên ô Đất xây' };
     } else {
@@ -85,6 +86,22 @@ export class BuildingSystem {
     this.onStructureChange?.('placed', s);
     this.ctx.emit({ type: 'build', kind });
     return { ok: true };
+  }
+
+  /** Dựng lại 1 ô Luỹ tre miễn phí trên ô trống (Kim Quy vá luỹ; spent = 0 để không cày tre khi bán). */
+  placeFreeWall(i: number, x: number, y: number): boolean {
+    if (!this.checkPlace('wall', x, y, true).ok) return false;
+    const s: Structure = {
+      id: this.ctx.allocId(), kind: 'wall', i, x, y, level: 1, spent: 0, cd: 0, angle: Math.PI / 2,
+      fireT: 10, hp: 0, maxHp: 0, durability: 0, hitT: 10, drumBuff: 0, disabledT: 0, bornT: 0, beatT: 0,
+    };
+    s.hp = s.maxHp = Math.round(WALL.hp * this.ctx.blessings.wallHpMul);
+    this.ctx.structures.push(s);
+    this.ctx.structAt[i] = s;
+    this.ctx.fx.leaves(x + 0.5, y + 0.4, 6);
+    this.onWallsChanged();
+    this.onStructureChange?.('placed', s);
+    return true;
   }
 
   upgradeCost(s: Structure): number | null {

@@ -73,6 +73,13 @@ export function mergeSaves(base: SaveData, incoming: SaveData, opts: MergeOption
   out.easySuggested = orArr(base.easySuggested, incoming.easySuggested);
   out.bonusIncense = Math.min(BONUS_INCENSE_CAP, Math.max(base.bonusIncense, incoming.bonusIncense));
   out.blessings = sanitizeBlessings([...base.blessings, ...incoming.blessings], totalIncenseEarned(out));
+  out.jadeShards = [...new Set([...base.jadeShards, ...incoming.jadeShards])].sort((a, b) => a - b);
+  out.pendingJadeShards = [...new Set(base.pendingJadeShards)]
+    .filter((id) => out.jadeShards.includes(id))
+    .sort((a, b) => a - b);
+  out.secretUnlocked = base.secretUnlocked || incoming.secretUnlocked;
+  out.secretCleared = base.secretCleared || incoming.secretCleared;
+  out.secretTrueEnding = base.secretTrueEnding || incoming.secretTrueEnding;
 
   const pref = opts.settingsFromIncoming ? incoming : base;
   const other = opts.settingsFromIncoming ? base : incoming;

@@ -1,4 +1,5 @@
 import { SKILL_MO } from '../data/config';
+import { KY_LAN_BUFF_BONUS } from '../data/tulinh-balance';
 import { TOWERS, TowerDef, TowerKind } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { turnToward } from './geometry';
@@ -85,7 +86,8 @@ export class Combat {
       this.ctx.fx.smoke(s.x + 0.67, s.y + 0.5, 0.5 + (s.level > 1 ? 0.02 : 0));
     }
     s.drumBuff = this.drumBuffAt(s);
-    const buff = s.drumBuff + (this.boost.moActive > 0 ? SKILL_MO.attackSpeedBonus : 0);
+    const qilinBonus = (this.ctx.qilinBuffT ?? 0) > 0 ? KY_LAN_BUFF_BONUS : 0;
+    const buff = s.drumBuff + (this.boost.moActive > 0 ? SKILL_MO.attackSpeedBonus : 0) + qilinBonus;
     s.cd = Math.max(0, s.cd - dt * (1 + buff));
     const target = this.findTarget(s, def, st.range);
     if (!target) return;
@@ -96,7 +98,8 @@ export class Combat {
     if (s.cd > 0) return;
     s.cd = 1 / st.rate;
     s.fireT = 0;
-    const dmg = Math.round(st.damage * this.ctx.blessings.towerDamageMul);
+    const qilinDmgMul = (this.ctx.qilinBuffT ?? 0) > 0 ? 1 + KY_LAN_BUFF_BONUS : 1;
+    const dmg = Math.round(st.damage * this.ctx.blessings.towerDamageMul * qilinDmgMul);
     if (kind === 'archer') {
       this.projectiles.push({
         kind: 'arrow', x: cx, y: cy - 0.1, sx: cx, sy: cy - 0.1, ex: target.x, ey: target.y, t: 0, dur: 0,

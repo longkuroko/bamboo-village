@@ -1,6 +1,6 @@
 import { SKILL_RAIN, SKILL_TRAU } from '../data/config';
 import { BOAR, isUnstoppableBoss } from '../data/enemies';
-import { NET, PIT, SPIKE } from '../data/towers';
+import { FLOOD, NET, PIT, SPIKE } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import {
   bossAuraSpeedMul,
@@ -27,14 +27,20 @@ export class EnemyMovement {
     private readonly factory: EnemyFactory,
   ) {}
 
-  /** Hệ số tốc trong ô i (Tôm binh lội nước ×0.78; Rắn độc trong ô luỹ còn máu ×0.5). */
+  /** Hệ số tốc trong ô i (Tôm binh/Cua lội nước; Ruộng ngập nước / Lũ dâng; Rắn độc luồn luỹ). */
   private tileSpeedMul(e: Enemy, i: number): number {
+    let mul = 1;
     if (e.def.waterSpeedMul !== undefined && this.ctx.grid.deco[i] === 'water') {
-      return e.def.waterSpeedMul;
+      mul *= e.def.waterSpeedMul;
     }
-    if (e.def.wallSpeedMul === undefined) return 1;
     const s = this.ctx.structAt[i];
-    return s && s.kind === 'wall' && s.hp > 0 ? e.def.wallSpeedMul : 1;
+    if (!e.def.flying && ((s && s.kind === 'flood') || this.ctx.floodTimers.has(i))) {
+      mul *= e.def.waterSpeedMul !== undefined ? FLOOD.waterEnemySlowMul : FLOOD.slowMul;
+    }
+    if (e.def.wallSpeedMul !== undefined && s && s.kind === 'wall' && s.hp > 0) {
+      mul *= e.def.wallSpeedMul;
+    }
+    return mul;
   }
 
   /** Quái vừa bước vào ô i: chạm đình thì trừ máu đình, chạm bẫy thì kích hoạt. */
@@ -45,6 +51,9 @@ export class EnemyMovement {
     }
     if (e.def.flying) return; // quái bay lơ lửng qua bẫy, không kích hoạt
     const s = this.ctx.structAt[i];
+    if (((s && s.kind === 'flood') || this.ctx.floodTimers.has(i)) && e.burnT > 0) {
+      e.burnT = 0;
+    }
     if (!s) return;
     if (s.kind === 'spike') {
       s.durability--;
@@ -132,6 +141,7 @@ export class EnemyMovement {
       return;
     }
     if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
+    if (e.rallyT > 0) e.rallyT = Math.max(0, e.rallyT - dt);
     if (e.engagedBy !== null && !isUnstoppableBoss(e.def)) {
       e.attackT += dt;
       return;
@@ -161,11 +171,12 @@ export class EnemyMovement {
       slowMul = Math.min(slowMul, SKILL_RAIN.groundSlowMul);
     }
     const ramAb = getRamBreakAbility(e);
+    const rallyMul = e.rallyT > 0 ? 1.2 : 1;
     let time = dt;
     let guard = 0;
     while (time > DT_EPS && !e.dead && guard++ < 8) {
       const chargeMul = e.charging ? (ramAb ? ramAb.chargeMul : e.kind === 'boar' ? BOAR.chargeMul : 1) : 1;
-      const base = e.speed * phaseMul * auraMul * slowMul * chargeMul;
+      const base = e.speed * phaseMul * auraMul * slowMul * chargeMul * rallyMul;
       // nửa đầu đoạn: đang ở ô from; nửa sau: đã vào ô to (tốc có thể khác — Rắn độc trong ô luỹ)
       const v = base * this.tileSpeedMul(e, e.t < 0.5 ? e.from : e.to);
       const boundary = e.t < 0.5 ? 0.5 : 1;

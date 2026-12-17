@@ -1,4 +1,5 @@
 import type { EnemyDef, EnemyKind } from '../data/enemies';
+import type { GuardianId } from '../data/level-secret';
 import type { BuildKind } from '../data/towers';
 
 export type Phase = 'day' | 'night' | 'dawn' | 'won' | 'lost';
@@ -79,6 +80,8 @@ export interface Enemy {
   charging: boolean;
   /** thời gian khựng lại ở khúc cua (giây) */
   stumbleT: number;
+  /** hiệu ứng Hồ Yêu Hiệu Triệu còn lại (giây): +20% tốc chạy & -20% sát thương nhận */
+  rallyT: number;
   /** id Dân quân đang chặn đánh cận chiến (null = không bị chặn) */
   engagedBy: number | null;
 }
@@ -141,6 +144,9 @@ export type GameEvent =
   | { type: 'trau'; x: number; y: number; hits: number }
   | { type: 'boss'; kind: EnemyKind }
   | { type: 'bossPhase2'; kind: EnemyKind }
+  | { type: 'bossPhase3'; kind: EnemyKind }
+  | { type: 'bossClimax'; kind: EnemyKind }
+  | { type: 'floodSurge'; count: number }
   | { type: 'wallBreak' }
   | { type: 'trap' }
   | { type: 'dawn' }
@@ -151,7 +157,11 @@ export type GameEvent =
   | { type: 'repair'; heal: number }
   | { type: 'militiaHit' }
   | { type: 'rain' }
-  | { type: 'mudTower'; x: number; y: number };
+  | { type: 'mudTower'; x: number; y: number }
+  | { type: 'tulinhUnlock'; id: GuardianId; paid?: boolean }
+  | { type: 'tulinhSummon'; id: GuardianId | 'sonHa' }
+  | { type: 'tulinhConvergence' }
+  | { type: 'bossRally'; kind: EnemyKind; count: number };
 
 export interface PlaceCheck {
   ok: boolean;

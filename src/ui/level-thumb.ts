@@ -1,7 +1,7 @@
 import { LEVELS } from '../data/levels';
 import { sceneFor } from '../data/scenes';
 import { parseMap } from '../game/grid';
-import { drawShrineTwoTier } from '../game/scenery/shrine-two-tier';
+import { shrinePainter } from '../game/scenery/shrine-painter';
 import { drawTerrain } from '../game/terrain';
 import { iconUrl } from './icon-url';
 
@@ -23,8 +23,8 @@ export function drawLevelThumb(c: HTMLCanvasElement, levelId: number): void {
   const grid = parseMap(level.map);
   const scene = sceneFor(levelId);
   drawTerrain(ctx, grid, level.terrainSeed, scene);
-  if (scene?.shrineStyle === 'twoTier') {
-    drawShrineTwoTier(ctx, grid.shrine.x * TILE_PX, grid.shrine.y * TILE_PX, 0, 9);
+  if (scene?.shrineStyle && scene.shrineStyle !== 'classic') {
+    shrinePainter(scene.shrineStyle)(ctx, grid.shrine.x * TILE_PX, grid.shrine.y * TILE_PX, 0, 9);
     return;
   }
   const img = new Image();

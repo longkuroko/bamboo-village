@@ -4,14 +4,15 @@
  * Không phụ thuộc DOM: kho lưu được truyền vào (localStorage trên trình duyệt, kho giả trong Vitest).
  */
 import {
-  BLESSING_BY_ID, BONUS_INCENSE_CAP, BlessingId, isBlessingId, sanitizeBlessings, spentIncense,
+  BLESSING_BY_ID, BONUS_INCENSE_CAP, BlessingId, FIXED_BLESSING_BUDGET, isBlessingId, sanitizeBlessings, spentIncense,
 } from '../data/blessings';
 import { DIFFICULTY_ORDER, Difficulty, isDifficulty } from '../data/difficulty';
+import { JADE_SEAL_TOTAL, isJadeEligibleDifficulty } from '../data/jade-seal';
 import type { ReducedSetting } from '../game/effects';
 
 export const SAVE_KEY = 'thu-thanh-lang-tre:save:v2';
 export const SAVE_KEY_V1 = 'thu-thanh-lang-tre:save:v1';
-export const LEVEL_COUNT = 12;
+export const LEVEL_COUNT = 16;
 const MIN_V2_LEVEL_COUNT = 4;
 const V1_LEVEL_COUNT = 3;
 
@@ -21,12 +22,13 @@ export const STORY_KEYS = [
   'level1', 'level2', 'level3', 'level4', 'ending',
   'level5', 'level6', 'level7', 'level8', 'ending2',
   'level9', 'level10', 'level11', 'level12', 'ending3',
+  'level13', 'level14', 'level15', 'level16', 'ending4',
 ] as const;
 export type StoryKey = (typeof STORY_KEYS)[number];
 export const HINT_KEYS = ['trau', 'boss', 'rain'] as const;
 export type HintKey = (typeof HINT_KEYS)[number];
 /** Loại quái có thẻ giới thiệu lần đầu (V1-ENM-04); boss có giới thiệu riêng. */
-export const ENEMY_CARD_KEYS = ['rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'bear', 'wasp', 'shrimp'] as const;
+export const ENEMY_CARD_KEYS = ['rat', 'wisp', 'tiger', 'lizard', 'venom', 'boar', 'bear', 'wasp', 'shrimp', 'crab'] as const;
 export type EnemyCardKey = (typeof ENEMY_CARD_KEYS)[number];
 export const isEnemyCardKey = (k: string): k is EnemyCardKey => (ENEMY_CARD_KEYS as readonly string[]).includes(k);
 
@@ -58,6 +60,16 @@ export interface SaveData {
   bonusIncense: number;
   /** Các nút đã mở trên Cây Phúc Làng (đổi điểm miễn phí 100%) */
   blessings: BlessingId[];
+  /** Các mảnh Ấn Ngọc Vực đã nhận (ID màn 1..16 đạt ≥3 sao từ độ khó Thường trở lên) */
+  jadeShards: number[];
+  /** Các mảnh đã tự động vào kho nhưng người chơi chưa bấm hiệu ứng ghép */
+  pendingJadeShards: number[];
+  /** Đã mở cổng Màn Ẩn Cuối (Đêm Hội Ngọc Vực) từ Ấn Ngọc Vực 16/16 */
+  secretUnlocked: boolean;
+  /** Đã phá đảo Màn Ẩn Cuối ít nhất một lần */
+  secretCleared: boolean;
+  /** Đã đạt True Ending "Tứ Linh Chầu Đình" (thắng khi đủ 4/4 nhiệm vụ Tứ Linh) */
+  secretTrueEnding: boolean;
 }
 
 export interface SaveDataV1 {
@@ -95,21 +107,22 @@ export function defaultSave(): SaveData {
     easySuggested: new Array<boolean>(LEVEL_COUNT).fill(false),
     bonusIncense: 0,
     blessings: [],
+    jadeShards: [],
+    pendingJadeShards: [],
+    secretUnlocked: false,
+    secretCleared: false,
+    secretTrueEnding: false,
   };
 }
 
-/** Tổng Hương khói đã tích luỹ = tổng sao mọi độ khó + Hương khói thưởng chơi lại. */
-export function totalIncenseEarned(save: Pick<SaveData, 'stars' | 'bonusIncense'>): number {
-  let starsSum = 0;
-  for (const k of DIFFICULTY_ORDER) {
-    for (const s of save.stars[k]) starsSum += s;
-  }
-  return starsSum + save.bonusIncense;
+/** Ngân sách Hương khói cố định cho Cây Phúc Làng (không cày kiếm thêm qua màn). */
+export function totalIncenseEarned(_save?: Pick<SaveData, 'stars' | 'bonusIncense'>): number {
+  return FIXED_BLESSING_BUDGET;
 }
 
 /** Hương khói còn dư để nâng Cây Phúc Làng. */
-export function availableIncense(save: Pick<SaveData, 'stars' | 'bonusIncense' | 'blessings'>): number {
-  return Math.max(0, totalIncenseEarned(save) - spentIncense(save.blessings));
+export function availableIncense(save: Pick<SaveData, 'blessings'>): number {
+  return Math.max(0, FIXED_BLESSING_BUDGET - spentIncense(save.blessings));
 }
 
 function isInt(v: unknown, min: number, max: number): v is number {
@@ -212,8 +225,34 @@ export function validateV2(raw: unknown): SaveData | null {
     }
     if (raw.blessings !== undefined) {
       if (!Array.isArray(raw.blessings) || !raw.blessings.every(isBlessingId)) throw new Invalid();
-      d.blessings = sanitizeBlessings(raw.blessings, totalIncenseEarned(d));
+      d.blessings = sanitizeBlessings(raw.blessings, FIXED_BLESSING_BUDGET);
     }
+    const shardSet = new Set<number>();
+    if (raw.jadeShards !== undefined) {
+      if (!Array.isArray(raw.jadeShards) || !raw.jadeShards.every((n) => isInt(n, 1, JADE_SEAL_TOTAL))) {
+        throw new Invalid();
+      }
+      for (const n of raw.jadeShards as number[]) shardSet.add(n);
+    }
+    // Tương thích ngược: màn nào đã đạt 3 sao ở Thường hoặc Ác mộng thì tự động cấp mảnh tương ứng
+    for (let i = 0; i < LEVEL_COUNT; i++) {
+      if (d.stars.normal[i] >= 3 || d.stars.nightmare[i] >= 3) shardSet.add(i + 1);
+    }
+    d.jadeShards = [...shardSet].sort((a, b) => a - b);
+    if (raw.pendingJadeShards !== undefined) {
+      if (!Array.isArray(raw.pendingJadeShards) || !raw.pendingJadeShards.every((n) => isInt(n, 1, JADE_SEAL_TOTAL))) {
+        throw new Invalid();
+      }
+      d.pendingJadeShards = [...new Set(raw.pendingJadeShards as number[])]
+        .filter((n) => shardSet.has(n))
+        .sort((a, b) => a - b);
+    }
+    d.secretUnlocked = bool(raw.secretUnlocked, d.secretUnlocked);
+    d.secretCleared = bool(raw.secretCleared, d.secretCleared);
+    d.secretTrueEnding = bool(raw.secretTrueEnding, d.secretTrueEnding);
+    // A true ending is also a clear, and a clear implies the gate was opened.
+    if (d.secretTrueEnding) d.secretCleared = true;
+    if (d.secretCleared) d.secretUnlocked = true;
   } catch (e) {
     if (e instanceof Invalid) return null;
     throw e;
@@ -256,6 +295,10 @@ export interface WinResult {
   unlockedNightmare: boolean;
   /** Hương khói vừa nhận được từ trận thắng này */
   incenseGained: number;
+  /** ID màn vừa nhận được Mảnh Ngọc Vực (null nếu chưa đủ điều kiện hoặc đã sở hữu) */
+  jadeShardGained: number | null;
+  /** Tổng số mảnh Ấn Ngọc Vực hiện có (0..16) */
+  jadeTotal: number;
 }
 
 export class SaveStore {
@@ -321,13 +364,19 @@ export class SaveStore {
     const arr = s.stars[d];
     const prev = arr[level - 1] ?? 0;
     arr[level - 1] = Math.max(prev, stars);
-    let incenseGained = Math.max(0, arr[level - 1] - prev);
-    // Chơi lại màn đã có sao đủ (hoặc không vượt kỷ lục sao cũ) vẫn thưởng +1 Hương khói khích lệ chơi lại
-    if (incenseGained === 0 && stars > 0 && s.bonusIncense < BONUS_INCENSE_CAP) {
-      s.bonusIncense++;
-      incenseGained = 1;
+    let jadeShardGained: number | null = null;
+    if (stars >= 3 && isJadeEligibleDifficulty(d) && !s.jadeShards.includes(level)) {
+      s.jadeShards = [...s.jadeShards, level].sort((a, b) => a - b);
+      s.pendingJadeShards = [...new Set([...s.pendingJadeShards, level])].sort((a, b) => a - b);
+      jadeShardGained = level;
     }
-    const res: WinResult = { unlockedLevel: null, unlockedNightmare: false, incenseGained };
+    const res: WinResult = {
+      unlockedLevel: null,
+      unlockedNightmare: false,
+      incenseGained: 0,
+      jadeShardGained,
+      jadeTotal: s.jadeShards.length,
+    };
     if (level < LEVEL_COUNT && s.unlocked < level + 1) {
       s.unlocked = level + 1;
       res.unlockedLevel = level + 1;
@@ -357,7 +406,7 @@ export class SaveStore {
   /** Mở 1 nút trên Cây Phúc Làng bằng Hương khói. */
   unlockBlessing(id: BlessingId): boolean {
     if (!this.canUnlockBlessing(id).ok) return false;
-    this.data.blessings = sanitizeBlessings([...this.data.blessings, id], totalIncenseEarned(this.data));
+    this.data.blessings = sanitizeBlessings([...this.data.blessings, id], FIXED_BLESSING_BUDGET);
     this.persist();
     return true;
   }
@@ -367,6 +416,30 @@ export class SaveStore {
     if (!this.data.blessings.length) return;
     this.data.blessings = [];
     this.persist();
+  }
+
+  hasJadeShard(levelId: number): boolean {
+    return this.data.jadeShards.includes(levelId);
+  }
+
+  /** Đánh dấu mảnh đã được người chơi bấm ghép hiệu ứng (vẫn giữ nguyên trong kho `jadeShards`). */
+  claimJadeShard(shardId: number): boolean {
+    if (!this.data.pendingJadeShards.includes(shardId)) return false;
+    this.data.pendingJadeShards = this.data.pendingJadeShards.filter((id) => id !== shardId);
+    this.persist();
+    return true;
+  }
+
+  /** Debug: cấp mảnh Ấn Ngọc Vực tiếp theo chưa sở hữu (1..16) để test hiệu ứng & 16 thông điệp. */
+  debugGrantNextJadeShard(): { shard: number; total: number } | null {
+    for (let id = 1; id <= JADE_SEAL_TOTAL; id++) {
+      if (!this.data.jadeShards.includes(id)) {
+        this.data.jadeShards = [...this.data.jadeShards, id].sort((a, b) => a - b);
+        this.persist();
+        return { shard: id, total: this.data.jadeShards.length };
+      }
+    }
+    return null;
   }
 
   debugAddIncense(n: number): void {
@@ -432,6 +505,36 @@ export class SaveStore {
     this.data.enemyCardsSeen = d.enemyCardsSeen;
     this.data.easySuggested = d.easySuggested;
     this.persist();
+  }
+
+  /** Debug: cấp đủ 16/16 mảnh Ấn Ngọc Vực ngay để mở thử Màn Ẩn Cuối. */
+  debugGrantAllJadeShards(): void {
+    this.data.jadeShards = Array.from({ length: JADE_SEAL_TOTAL }, (_, i) => i + 1);
+    this.data.pendingJadeShards = [];
+    this.data.unlocked = LEVEL_COUNT;
+    this.persist();
+  }
+
+  /** Ghi nhận người chơi đã bấm nút mở cổng Đêm Hội Ngọc Vực. */
+  unlockSecretLevel(): void {
+    if (this.data.secretUnlocked) return;
+    this.data.secretUnlocked = true;
+    this.persist();
+  }
+
+  /**
+   * Records a win on the secret level. `trueEnding` = all four guardian missions were completed in that run.
+   * Returns which milestones are reached for the first time so the caller can show the matching scene.
+   */
+  recordSecretClear(trueEnding: boolean): { firstClear: boolean; firstTrueEnding: boolean } {
+    const firstClear = !this.data.secretCleared;
+    const firstTrueEnding = trueEnding && !this.data.secretTrueEnding;
+    if (!firstClear && !firstTrueEnding) return { firstClear, firstTrueEnding };
+    this.data.secretUnlocked = true;
+    this.data.secretCleared = true;
+    if (trueEnding) this.data.secretTrueEnding = true;
+    this.persist();
+    return { firstClear, firstTrueEnding };
   }
 
   unlockAll(): void {

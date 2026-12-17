@@ -30,6 +30,9 @@ export interface BattleContext {
   readonly hasEconomy: boolean;
   readonly blessings: BlessingModifiers;
   readonly rainActive: number;
+  readonly floodTimers: Map<number, number>;
+  readonly qilinBuffT?: number;
+  readonly bossDamageMul?: number;
   bamboo: number;
   rice: number;
   allocId(): number;

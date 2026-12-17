@@ -1,6 +1,7 @@
 import { GAME } from '../data/config';
 import type { ResultSummary } from '../game/result-summary';
 import { ICON, button, h } from './dom';
+import { ResultJadeInfo, buildResultJadeCard } from './jade-seal';
 
 export interface ResultView {
   won: boolean;
@@ -19,6 +20,8 @@ export interface ResultView {
   suggestEasy?: boolean;
   /** câu ca dao "Lời làng" hiện ở màn Thua (V1-STORY-11) */
   loiLang?: string | null;
+  /** Thông tin Ấn Ngọc Vực (16 mảnh) ở màn thắng */
+  jade?: ResultJadeInfo | null;
 }
 
 export interface ResultActions {
@@ -28,6 +31,7 @@ export interface ResultActions {
   goLevels(): void;
   playEasy(): void;
   playEnding?(): void;
+  claimJade?(shardId: number): void;
 }
 
 /** Chữ gợi ý Dễ (V1-GPL-06); chủ nhân duyệt cùng file truyện. */
@@ -67,6 +71,7 @@ export function buildResultModal(v: ResultView, a: ResultActions): HTMLElement {
       v.summary?.starReason
         ? h('p', { class: 'modal-sub' }, v.summary.starReason)
         : h('p', { class: 'modal-sub' }, 'Máu đình còn lại: ', h('b', {}, `${v.shrineHp}/${GAME.shrineHp}`)),
+      ...(v.jade ? [buildResultJadeCard(v.jade, a.claimJade)] : []),
       ...(v.summary ? [summaryBlock(v.summary)] : []),
       h('div', { class: 'modal-actions' },
         button(`${ICON.replay}<span>Chơi lại</span>`, 'secondary', () => a.restart()),

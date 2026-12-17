@@ -3,12 +3,13 @@ import { GAME, RICE } from '../data/config';
 import { DIFFICULTIES, Difficulty, DifficultyDef, startBambooFor } from '../data/difficulty';
 import { BOSS_PHASE2, EnemyKind, bossTierOf } from '../data/enemies';
 import { FEATURES } from '../data/features';
+import { GuardianId, MoonPhaseInfo, secretMoonPhaseForWave } from '../data/level-secret';
 import { LevelDef } from '../data/levels';
 import {
   BuildKind, TOWERS, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
-import { effectiveArmor, onBossDefeated, onBossPhaseAdvanced } from './boss-abilities';
+import { crabArmorBonus, effectiveArmor, onBossDefeated, onBossPhaseAdvanced } from './boss-abilities';
 import { BuildingSystem } from './building';
 import { Combat } from './combat';
 import { EnemyFactory } from './enemy-factory';
@@ -18,6 +19,7 @@ export { turnToward } from './geometry';
 import { MilitiaSystem } from './militia';
 import { Navigator } from './navigator';
 import { SkillSystem } from './skills';
+import { TulinhSystem } from './tulinh-system';
 import { SpawnOrder, WaveSpawner } from './wave-spawner';
 import type { Enemy, GameEvent, MilitiaUnit, Phase, PlaceCheck, Projectile, Structure } from './types';
 import { Grid, isWalkable, parseMap } from './grid';
@@ -43,6 +45,7 @@ export class Game implements BattleContext {
   private readonly factory: EnemyFactory;
   private readonly movement: EnemyMovement;
   private readonly militiaSystem: MilitiaSystem;
+  readonly tulinh: TulinhSystem;
 
   phase: Phase = 'day';
   time = 0;
@@ -61,13 +64,16 @@ export class Game implements BattleContext {
   stars = 0;
   shrineHitT = 10;
   bossAnnounced = false;
+  private bossDragonClimaxFired = false;
   private readonly announcedBossIds = new Set<number>();
 
+  readonly floodTimers = new Map<number, number>();
   structures: Structure[] = [];
   structAt: (Structure | undefined)[];
   enemies: Enemy[] = [];
 
   private readonly spawner = new WaveSpawner();
+  private previewGatesOverride: readonly number[] | null = null;
 
   /** Giữ tên cũ: tests/difficulty.test.ts đẩy lệnh thẳng vào hàng đợi debug. */
   get debugQueue(): SpawnOrder[] {
@@ -91,19 +97,53 @@ export class Game implements BattleContext {
     this.maxShrineHp = GAME.shrineHp + this.blessings.bonusShrineHp;
     this.shrineHp = this.maxShrineHp;
     this.grid = parseMap(level.map);
+    if (level.gateNames?.length && level.waves.length === 0) {
+      this.previewGatesOverride = [0];
+    }
     this.bamboo = startBambooFor(level.startBamboo, difficulty) + this.blessings.bonusStartBamboo;
     this.rice = this.hasRiceRepair ? RICE.startRice : 0;
     this.structAt = new Array(GAME.cols * GAME.rows).fill(undefined);
     this.navigator = new Navigator(this);
     this.combat = new Combat(this, this.navigator, this.skills);
     this.militiaSystem = new MilitiaSystem(this, this.skills, (s) => this.combat.drumBuffAt(s));
+    this.tulinh = new TulinhSystem(this, {
+      healShrine: (amt) => {
+        this.shrineHp = Math.min(this.maxShrineHp, this.shrineHp + amt);
+      },
+      healAndRebuildWalls: (cells) => {
+        let count = 0;
+        for (const s of this.structures) {
+          if (s.kind === 'wall' && s.hp < s.maxHp) {
+            s.hp = s.maxHp;
+            this.fx.sparks(s.x + 0.5, s.y + 0.3, 6, '#8CE8D8');
+            count++;
+          }
+        }
+        for (const cell of cells) {
+          if (this.building.placeFreeWall(cell, cell % GAME.cols, Math.floor(cell / GAME.cols))) count++;
+        }
+        return count;
+      },
+      reviveMilitia: () => this.militiaSystem.reviveAll(),
+      halveCooldowns: () => {
+        this.moCd *= 0.5;
+        this.trauCd *= 0.5;
+        this.rainCd *= 0.5;
+      },
+      maxShrineHp: () => this.maxShrineHp,
+    });
     this.building = new BuildingSystem(
       this,
       () => this.navigator.onWallsChanged(),
       (ev, s) => {
         if (ev === 'placed') this.militiaSystem.onPlaced(s);
-        else if (ev === 'upgraded') this.militiaSystem.onUpgraded(s);
-        else this.militiaSystem.onRemoved(s);
+        else if (ev === 'upgraded') {
+          this.militiaSystem.onUpgraded(s);
+          this.tulinh.onStructureUpgraded(this.structures);
+        } else {
+          this.militiaSystem.onRemoved(s);
+          if (s.kind === 'wall' && s.hp <= 0) this.tulinh.onWallDestroyed(s.i);
+        }
       },
     );
     this.factory = new EnemyFactory(this, this.navigator);
@@ -235,7 +275,7 @@ export class Game implements BattleContext {
   // ───────────────────────── Đợt quái ─────────────────────────
 
   canStartWave(): boolean {
-    if (this.isOver || this.phase === 'dawn') return false;
+    if (this.totalWaves === 0 || this.isOver || this.phase === 'dawn') return false;
     if (this.phase === 'day') return this.waveIndex === 0;
     return this.intermission !== null;
   }
@@ -254,13 +294,74 @@ export class Game implements BattleContext {
     return true;
   }
 
+  /** Danh sách chỉ số cửa mở ở đợt `waveIdx` (0-based). */
+  gatesForWave(waveIdx: number): number[] {
+    const spec = this.level.waveGates?.[waveIdx];
+    const total = this.grid.gates.length;
+    if (spec && spec.length > 0) {
+      const valid = spec.filter((g) => Number.isInteger(g) && g >= 0 && g < total);
+      if (valid.length > 0) return valid;
+    }
+    return Array.from({ length: total }, (_, i) => i);
+  }
+
+  /** Các cửa được báo trước cho đợt kế tiếp (hoặc chế độ thử bàn cờ). Null nếu màn thường không bật báo cửa. */
+  upcomingGates(): number[] | null {
+    if (!this.level.gateNames?.length && !this.level.waveGates?.length) return null;
+    if (this.previewGatesOverride !== null) return [...this.previewGatesOverride];
+    const nw = this.nextWaveIndex;
+    if (nw === null) return null;
+    return this.gatesForWave(nw);
+  }
+
+  /** Tên dễ đọc của cửa đợt kế (vd "Ngọ Môn Bắc", "Song Môn Ngọ Môn"). */
+  upcomingGateLabel(): string | null {
+    const gates = this.upcomingGates();
+    if (!gates || gates.length === 0) return null;
+    return this.upcomingGateLabelFor(gates);
+  }
+
+  /** Label for an explicit gate list; every gate open at once uses `level.gateAllName`. */
+  upcomingGateLabelFor(gates: readonly number[]): string {
+    const total = this.grid.gates.length;
+    if (total > 1 && gates.length >= total) return this.level.gateAllName ?? 'Tứ Môn hội tụ';
+    const names = this.level.gateNames;
+    return gates.map((i) => names?.[i] ?? `Cửa ${i + 1}`).join(' · ');
+  }
+
+  moonPhase(): MoonPhaseInfo | null {
+    return secretMoonPhaseForWave(this.level.id, Math.max(1, this.waveIndex));
+  }
+
+  /** Cửa hiển thị trên bản đồ: nếu đang trong đợt quái thì giữ cửa đang đánh; lúc nghỉ/ngày thì hiện cửa sắp tới. */
+  boardGates(): number[] | null {
+    if (this.previewGatesOverride !== null) return [...this.previewGatesOverride];
+    if (this.waveActive && this.waveIndex > 0 && (this.level.gateNames?.length || this.level.waveGates?.length)) {
+      return this.gatesForWave(this.waveIndex - 1);
+    }
+    return this.upcomingGates();
+  }
+
+  /** Đổi cửa báo trước trong chế độ thử bàn cờ (null = trở lại mặc định theo waveGates). */
+  setPreviewGates(gates: readonly number[] | null): void {
+    if (gates === null) {
+      this.previewGatesOverride = null;
+      return;
+    }
+    const total = this.grid.gates.length;
+    this.previewGatesOverride = gates.filter((g) => Number.isInteger(g) && g >= 0 && g < total);
+  }
+
   private startWave(): void {
     if (this.phase === 'day') this.phase = 'night';
-    const def = this.level.waves[this.waveIndex];
+    this.previewGatesOverride = null;
+    const idxWave = this.waveIndex;
+    const def = this.level.waves[idxWave];
+    const activeGates = this.gatesForWave(idxWave);
     this.waveIndex++;
     this.waveActive = true;
     this.intermission = null;
-    this.spawner.begin(def, this.grid.gates.length);
+    this.spawner.begin(def, this.grid.gates.length, activeGates);
     this.emit({ type: 'waveStart', wave: this.waveIndex });
   }
 
@@ -283,6 +384,22 @@ export class Game implements BattleContext {
   get moCooldownMax(): number { return this.skills.moCooldownMax; }
   get trauCooldownMax(): number { return this.skills.trauCooldownMax; }
   get rainCooldownMax(): number { return this.skills.rainCooldownMax; }
+  get qilinBuffT(): number { return this.tulinh.qilinBuffT; }
+  get bossDamageMul(): number { return this.tulinh.bossDamageMul; }
+
+  summonTulinh(id: GuardianId): { ok: boolean; reason?: string } {
+    if (this.isOver) return { ok: false };
+    return this.tulinh.summon(id);
+  }
+
+  summonSonHa(): { ok: boolean; reason?: string } {
+    if (this.isOver) return { ok: false };
+    return this.tulinh.summonSonHa();
+  }
+
+  debugUnlockAllTulinh(): void {
+    this.tulinh.debugUnlockAll();
+  }
 
   canUseMo(): boolean { return this.skills.canUseMo(); }
   useMo(): boolean { return this.skills.useMo(); }
@@ -325,7 +442,11 @@ export class Game implements BattleContext {
 
   damage(e: Enemy, raw: number, opts: { ignoreArmor?: boolean; silent?: boolean } = {}): void {
     if (e.dead) return;
-    const dealt = opts.ignoreArmor ? raw : Math.max(1, raw - effectiveArmor(e));
+    const armor = effectiveArmor(e) + crabArmorBonus(this, e);
+    const bossMul = e.def.isBoss ? this.bossDamageMul : 1;
+    const rallyMul = e.rallyT > 0 ? 0.8 : 1;
+    const scaledRaw = raw * bossMul * rallyMul;
+    const dealt = opts.ignoreArmor ? scaledRaw : Math.max(1, scaledRaw - armor);
     e.hp -= dealt;
     e.flashT = HIT_FLASH_SEC;
     if (!opts.silent) this.fx.text(e.x + e.ox, e.y + e.oy - 0.35, `${Math.round(dealt)}`, '#FFF8EA', 13, 0.6);
@@ -338,13 +459,18 @@ export class Game implements BattleContext {
     if (!FEATURES.bossPhase2 || !e.def.isBoss || e.dead) return;
     const phases = e.def.boss?.phases;
     if (phases) {
+      if (e.kind === 'boss-dragon' && !this.bossDragonClimaxFired && e.hp <= e.maxHp * 0.1) {
+        this.bossDragonClimaxFired = true;
+        this.emit({ type: 'bossClimax', kind: e.kind });
+      }
       const next = phases[e.bossPhase - 1];
       if (!next || e.hp > e.maxHp * next.hpRatio) return;
       e.bossPhase = (e.bossPhase + 1) as 1 | 2 | 3;
       onBossPhaseAdvanced(e);
+      this.tulinh.onBossPhase2(e, this.shrineHp);
       this.fx.ring(e.x, e.y, 0.3, 2.2, 0.65, 'rgba(179,58,43,0.92)', 5, 'rgba(179,58,43,0.18)');
       for (let k = 0; k < 4; k++) this.fx.smoke(e.x, e.y, 0.3);
-      this.emit({ type: 'bossPhase2', kind: e.kind });
+      this.emit(e.bossPhase >= 3 ? { type: 'bossPhase3', kind: e.kind } : { type: 'bossPhase2', kind: e.kind });
       return;
     }
     if (e.bossPhase >= 2 || e.hp > e.maxHp * BOSS_PHASE2.hpRatio) return;
@@ -363,7 +489,8 @@ export class Game implements BattleContext {
     const x = e.x + e.ox;
     const y = e.y + e.oy;
     if (reward) {
-      const gain = Math.max(1, Math.round(e.def.reward * this.diff.rewardMul * this.blessings.killRewardMul));
+      const moonRewardMul = secretMoonPhaseForWave(this.level.id, this.waveIndex)?.rewardMul ?? 1;
+      const gain = Math.max(1, Math.round(e.def.reward * this.diff.rewardMul * this.blessings.killRewardMul * moonRewardMul));
       this.bamboo += gain;
       this.fx.text(x, y - 0.5, `+${gain}`, '#F3CB6B', e.def.isBoss ? 26 : 18, 1.1, true);
     }
@@ -371,18 +498,27 @@ export class Game implements BattleContext {
     else this.fx.ink(x, y, e.def.isBoss ? 18 : 7);
     this.fx.dust(x, y, e.def.isBoss ? 16 : 4, 'rgba(200,180,140,0.9)', 0.4);
     if (e.def.isBoss) onBossDefeated(this.factory, e);
+    this.tulinh.onEnemyKilled(e);
     this.emit({ type: 'kill', kind: e.kind });
   }
 
   reachShrine(e: Enemy): void {
     e.dead = true;
     e.deathT = 0.45; // biến mất ngay, không hoạt ảnh chết
+    this.tulinh.onEnemyReachedShrine(e);
+    if (this.tulinh.shrineShieldT > 0) {
+      const c = this.grid.shrineCenter;
+      this.fx.ring(c.x, c.y, 0.4, 2.2, 0.5, 'rgba(88,214,184,0.95)', 4);
+      this.fx.text(c.x, c.y - 1.1, 'Kim Quy hộ thể!', '#8CE8D8', 18, 0.9, true);
+      return;
+    }
     let dmg = e.def.shrineDamage;
     if (this.blessings.firstShrineHitHalf && !this.firstShrineHitUsed) {
       this.firstShrineHitUsed = true;
       dmg = Math.max(1, Math.floor(dmg / 2));
     }
     this.shrineHp = Math.max(0, this.shrineHp - dmg);
+    this.tulinh.onShrineDamaged(dmg, this.waveIndex);
     this.shrineHitT = 0;
     const c = this.grid.shrineCenter;
     this.fx.ink(c.x, c.y, 6, '#B33A2B');
@@ -419,6 +555,12 @@ export class Game implements BattleContext {
     this.time += dt;
     this.shrineHitT += dt;
     if (this.repairCd > 0) this.repairCd = Math.max(0, this.repairCd - dt);
+    if (this.floodTimers.size > 0) {
+      for (const [cell, rem] of this.floodTimers) {
+        if (rem - dt <= 0) this.floodTimers.delete(cell);
+        else this.floodTimers.set(cell, rem - dt);
+      }
+    }
     this.skills.advanceClock(dt);
     if (this.phase === 'night') this.night = Math.min(1, this.night + dt / GAME.dayToNightSec);
     if (this.phase === 'dawn') {
@@ -468,13 +610,15 @@ export class Game implements BattleContext {
     this.combat.updateProjectiles(dt);
     this.militiaSystem.tick(dt);
 
-    // Kỹ năng
+    // Kỹ năng & Tứ Linh
     this.skills.tick(dt);
+    this.tulinh.tick(dt);
 
     // Đợt
     if (this.phase === 'night') {
       if (this.waveActive && !this.spawner.pending && this.aliveCount() === 0) {
         this.waveActive = false;
+        this.tulinh.onWaveCleared(this.waveIndex, this.shrineHp);
         if (this.waveIndex >= this.totalWaves) {
           this.phase = 'dawn';
           this.dawnT = 0;
@@ -509,6 +653,7 @@ export class Game implements BattleContext {
 
   debugResetCooldowns(): void {
     this.skills.debugResetCooldowns();
+    this.tulinh.debugResetCooldowns();
     this.repairCd = 0;
   }
 
@@ -534,6 +679,20 @@ export class Game implements BattleContext {
   debugKillAll(): void {
     this.spawner.clearDebug();
     for (const e of this.enemies) if (!e.dead) this.kill(e, true);
+  }
+
+  /** Debug: ép thắng ngay với tối đa máu đình (3 sao) để test màn Kết trận & Ấn Ngọc Vực. */
+  debugWinThreeStars(): boolean {
+    if (this.isOver) return false;
+    this.spawner.clearDebug();
+    this.enemies.length = 0;
+    this.shrineHp = this.maxShrineHp;
+    this.waveIndex = this.totalWaves;
+    this.waveActive = false;
+    this.stars = 3;
+    this.phase = 'won';
+    this.emit({ type: 'win', stars: 3 });
+    return true;
   }
 
   isWalkableTile(i: number): boolean {

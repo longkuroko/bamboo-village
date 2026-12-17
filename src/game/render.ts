@@ -26,19 +26,30 @@ import { drawBarracks, drawFarm, drawMilitiaUnit, drawRiceIcon } from './village
 import {
   drawBossCatfish, drawIncenseIcon, drawMudDisabledBadge, drawNetTrap, drawRainIcon, drawRainOverlay, drawShrimp,
 } from './river-sprites';
+import { drawBossDragon, drawCrab, drawFloodTile } from './ancient-sprites';
+import { isSecretBossKind } from './secret-boss-images';
+import {
+  drawBossAncientTree, drawBossMaskRed, drawBossMaskWhite, drawBossNineTail,
+} from './secret-boss-sprites';
 import { drawBoss, drawSnake } from './serpent-sprites';
 import { EffectsProfile, NORMAL_EFFECTS } from './effects';
 import { borderAlpha, shakeOffset } from './screen-feedback';
+import { tulinhShakeOffset } from './tulinh-fx';
 import { towerRecoilOffset } from './tower-recoil';
 import { NO_MOTION, enemyMotion } from './enemy-motion';
 import { drawWaterRipple } from './water-ripple';
 import { drawPathLabels } from './path-label-draw';
 import { FEATURES } from '../data/features';
+import { MoonPhaseId, SECRET_LEVEL_ID, SECRET_STATUES } from '../data/level-secret';
 import { sceneFor } from '../data/scenes';
+import {
+  SecretIntroController, drawFlyingGuardian, drawGateTelegraph, drawGlowingLotusCorners,
+  drawJadeShrineAura, drawSkyLanterns, drawTulinhPedestal, drawTulinhSummonFx,
+} from './tulinh-sprites';
 import { AmbientField, buildAmbientField } from './scenery/ambient-model';
 import { drawAmbientLayer } from './scenery/ambient-draw';
 import { sceneMetrics } from './scenery/scene-metrics';
-import { drawShrineTwoTier } from './scenery/shrine-two-tier';
+import { shrinePainter } from './scenery/shrine-painter';
 import { drawBuffaloCharging } from './scenery/mong-buffalo';
 import { drawTerrain } from './terrain';
 import type { PathHint } from '../ui/path-feedback';
@@ -72,6 +83,10 @@ export interface ViewState {
   pathHint?: PathHint | null;
   /** mức hiệu ứng (Bảng E); thiếu → bình thường */
   effects?: EffectsProfile;
+  /** trạng thái hoạt ảnh Tứ Linh mở màn trên Màn Ẩn Cuối */
+  secretIntro?: SecretIntroController | null;
+  /** các cửa sắp mở của đợt kế (lọc nét đường dự kiến & vẽ biển báo cửa) */
+  activeGates?: readonly number[] | null;
 }
 
 export class Renderer {
@@ -167,41 +182,76 @@ export class Renderer {
     this.bgFor = game;
   }
 
+  private applyWorldTransform(ctx: Ctx, cam: { cx: number; cy: number; zoom: number }): void {
+    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    if (cam.zoom > 1.0001) {
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.cx * T, -cam.cy * T);
+    }
+  }
+
   draw(game: Game, view: ViewState): void {
     const ctx = this.ctx;
     this.ensureBg(game);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.bg, 0, 0);
-    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    const isSecret = game.level.id === SECRET_LEVEL_ID;
+    const cam = isSecret && view.secretIntro?.active
+      ? view.secretIntro.cameraState()
+      : { cx: GAME.cols / 2, cy: GAME.rows / 2, zoom: 1 };
+    if (cam.zoom > 1.0001) {
+      this.applyWorldTransform(ctx, cam);
+      ctx.drawImage(this.bg, 0, 0, W, H);
+    } else {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.bg, 0, 0);
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    }
     const t = game.time;
     const rt = view.realTime;
     const fx = view.effects ?? NORMAL_EFFECTS;
+    const effectiveNight = isSecret ? Math.max(0.72, game.night) : game.night;
     this.rimAlpha = Math.min(1, game.night);
     this.rimOn = this.rimAlpha > 0.01;
     if (this.rimOn) this.rctx.clearRect(0, 0, this.rim.width, this.rim.height);
 
     // Lớp động cảnh quan: mặt đất dưới decal/bẫy/công trình, trên cao sau đạn + hạt (V1-SCN-07e, 09)
-    const ambient = this.ambient?.sample(rt, game.night, fx.reduced) ?? [];
+    const ambient = this.ambient?.sample(rt, effectiveNight, fx.reduced) ?? [];
     sceneMetrics.ambientActive = ambient.length;
     drawAmbientLayer(ctx, ambient, 'ground');
+    if (isSecret) {
+      drawGlowingLotusCorners(ctx, game.grid, rt);
+      const sc = game.grid.shrineCenter;
+      drawJadeShrineAura(
+        ctx,
+        sc.x * T,
+        sc.y * T,
+        rt,
+        view.secretIntro?.elapsed ?? 0,
+        Boolean(view.secretIntro?.active),
+      );
+    }
 
     this.drawDecals(game);
     this.drawAuras(game, rt);
 
-    // Bẫy (phẳng, dưới mọi thứ)
+    // Bẫy (phẳng, dưới mọi thứ) + Ô lũ dâng (Boss Thuồng luồng)
+    for (const [cell] of game.floodTimers) {
+      drawFloodTile(ctx, tx(cell) * T + T / 2, ty(cell) * T + T / 2, rt, true);
+    }
     for (const s of game.structures) {
       const cx = s.x * T + T / 2;
       const cy = s.y * T + T / 2;
       if (s.kind === 'spike') drawSpike(ctx, cx, cy, s.durability, SPIKE.durability, s.hitT);
       else if (s.kind === 'pit') drawPit(ctx, cx, cy, s.id);
       else if (s.kind === 'net') drawNetTrap(ctx, cx, cy, s.durability, NET.durability, s.hitT);
+      else if (s.kind === 'flood') drawFloodTile(ctx, cx, cy, rt, false);
     }
 
     // Cửa rừng
     for (const gte of game.grid.gates) {
       const dirX = gte.x === 0 ? 1 : gte.x === GAME.cols - 1 ? -1 : 0;
       const dirY = gte.y === 0 ? 1 : gte.y === GAME.rows - 1 ? -1 : 0;
-      drawGate(ctx, gte.x * T + T / 2, gte.y * T + T / 2, dirX, dirY, rt, game.night);
+      drawGate(ctx, gte.x * T + T / 2, gte.y * T + T / 2, dirX, dirY, rt, effectiveNight);
     }
 
     // Vật thể có chiều cao, xếp theo y
@@ -209,7 +259,7 @@ export class Renderer {
     const list: D[] = [];
     const inWall = venomsInWalls(game);
     for (const s of game.structures) {
-      if (s.kind === 'spike' || s.kind === 'pit' || s.kind === 'net') continue;
+      if (s.kind === 'spike' || s.kind === 'pit' || s.kind === 'net' || s.kind === 'flood') continue;
       const hidden = inWall.get(s);
       list.push({
         y: s.y * T + T * 0.8,
@@ -237,8 +287,16 @@ export class Renderer {
         fn: () => drawMilitiaUnit(ctx, u.x * T, u.y * T, u.facing, u.swingT, u.flashT > 0 ? 1 : 0, lvl),
       });
     }
+    if (isSecret) {
+      for (const st of SECRET_STATUES) {
+        const docked = view.secretIntro ? view.secretIntro.isGuardianDocked(st.id) : true;
+        const landingGlow = view.secretIntro ? view.secretIntro.landingFlash(st.id) : 0;
+        const status = view.secretIntro?.active ? undefined : game.tulinh.displayStatus(st.id);
+        list.push({ y: (st.y + 1) * T, fn: () => drawTulinhPedestal(ctx, st, rt, docked, landingGlow, status) });
+      }
+    }
     const sh = game.grid.shrine;
-    const paintShrine = sceneFor(game.level.id)?.shrineStyle === 'twoTier' ? drawShrineTwoTier : drawShrine;
+    const paintShrine = shrinePainter(sceneFor(game.level.id)?.shrineStyle);
     list.push({ y: (sh.y + 2) * T - 18, fn: () => paintShrine(ctx, sh.x * T, sh.y * T, rt, game.shrineHitT) });
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.fn();
@@ -250,23 +308,42 @@ export class Renderer {
     this.drawParticles(game);
     if (game.rainActive > 0) drawRainOverlay(ctx, W, H, rt, game.rainActive, fx.reduced);
     drawAmbientLayer(ctx, ambient, 'high');
-    this.drawLighting(game, rt);
+    this.drawLighting(game, rt, effectiveNight, view.secretIntro ?? null);
     if (this.rimOn) {
       // viền vẽ sau lớp ánh sáng để không bị làm tối
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = this.rimAlpha;
       ctx.drawImage(this.rim, 0, 0);
       ctx.globalAlpha = 1;
-      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+      this.applyWorldTransform(ctx, cam);
+    }
+    if (isSecret) {
+      drawSkyLanterns(ctx, W, H, rt, fx.reduced);
+      drawTulinhSummonFx(ctx, game.tulinh.activeFx, game.grid, rt, game.tulinh.shrineShieldT, fx);
+      if (view.secretIntro?.active) {
+        for (const st of SECRET_STATUES) {
+          const sample = view.secretIntro.guardianFlightSample(st);
+          if (sample) drawFlyingGuardian(ctx, st, sample, rt);
+        }
+      }
     }
 
     // Lớp giao diện trên canvas (luôn rõ cả ban đêm)
-    if (view.paths) this.drawPaths(view.paths, rt, game.night);
+    const showGateTelegraph = Boolean(game.level.gateNames?.length && view.activeGates && !(isSecret && view.secretIntro?.active));
+    if (showGateTelegraph) {
+      drawGateTelegraph(ctx, game.grid, game.level.gateNames!, view.activeGates!, rt);
+    }
+    const filterPaths = (paths: number[][]): number[][] => (
+      view.activeGates && view.activeGates.length > 0
+        ? paths.filter((_, i) => view.activeGates!.includes(i))
+        : paths
+    );
+    if (view.paths) this.drawPaths(filterPaths(view.paths), rt, effectiveNight);
     const hint = view.pathHint;
     if (hint) {
       if (hint.paths && !view.paths) {
         ctx.globalAlpha = hint.alpha;
-        this.drawPaths(hint.paths, rt, game.night);
+        this.drawPaths(filterPaths(hint.paths), rt, effectiveNight);
         ctx.globalAlpha = 1;
       }
       drawPathLabels(ctx, hint.labels, hint.alpha, this.cssW / W);
@@ -277,12 +354,16 @@ export class Renderer {
     if (view.selected) this.drawSelection(game, view.selected, rt);
     if (view.tutorialTile) this.drawTutorialTile(view.tutorialTile, rt);
     this.drawTexts(game);
+    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     this.drawShrineAlarm(game, view.effects ?? NORMAL_EFFECTS);
   }
 
   /** V1-VIS-03: rung khung trận (CSS transform — HUD HTML không rung) + viền đỏ son khi đình mất máu. */
   private drawShrineAlarm(game: Game, fx: EffectsProfile): void {
-    const [dx, dy] = shakeOffset(game.shrineHitT, fx);
+    const [hx, hy] = shakeOffset(game.shrineHitT, fx);
+    const [tx, ty] = tulinhShakeOffset(game.tulinh.activeFx, fx);
+    const dx = hx + tx;
+    const dy = hy + ty;
     this.canvas.style.transform = dx || dy ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` : '';
     const a = borderAlpha(game.shrineHitT, fx);
     if (a <= 0.01) return;
@@ -386,7 +467,7 @@ export class Renderer {
         c.scale(sc, sc);
         c.translate(-x, -y);
       }
-      if (e.kind === 'boss' || e.kind === 'boss-water-snake' || e.kind === 'boss-catfish' || e.kind === 'shrimp') {
+      if (e.kind === 'boss' || e.kind === 'boss-water-snake' || e.kind === 'boss-catfish' || e.kind === 'boss-dragon' || e.kind === 'shrimp' || e.kind === 'crab') {
         drawWaterRipple(c, x, y, t);
       }
       const bob = Math.abs(Math.sin(e.walk * 2)) * 1.5;
@@ -398,8 +479,10 @@ export class Renderer {
         case 'bear': drawBear(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
         case 'wasp': drawWasp(c, x, y, e.angle, t + e.id, flash); break;
         case 'shrimp': drawShrimp(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
+        case 'crab': drawCrab(c, x, y - bob * 0.4, e.angle, e.walk, flash); break;
         case 'boss-tiger': drawBossTiger(c, x, y - bob * 0.7, e.angle, e.walk, flash, e.bossPhase >= 2); break;
         case 'boss-catfish': drawBossCatfish(c, x, y - bob * 0.4, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-dragon': drawBossDragon(c, e.trail, T, t, flash, e.bossPhase); break;
         case 'boss-rat-king': drawBossRatKing(c, x, y - bob, e.angle, e.walk, flash); break;
         case 'boss-water-snake': drawBossWaterSnake(c, e.trail, T, t + e.id, flash); break;
         case 'boss-rock-lizard': drawBossRockLizard(c, x, y - bob * 0.5, e.angle, e.walk, flash); break;
@@ -411,10 +494,21 @@ export class Renderer {
         case 'boss-iron-tiger': drawBossIronTiger(c, x, y - bob * 0.7, e.angle, e.walk, flash, e.bossPhase >= 2); break;
         case 'boss-python': drawBossPython(c, e.trail, T, t + e.id, flash, e.bossPhase >= 2); break;
         case 'boss-alpha-bear': drawBossAlphaBear(c, x, y - bob * 0.5, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-ancient-tree': drawBossAncientTree(c, x, y - bob * 0.4, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-mask-white': drawBossMaskWhite(c, x, y - bob * 0.5, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-mask-red': drawBossMaskRed(c, x, y - bob * 0.5, e.angle, e.walk, flash, e.bossPhase >= 2); break;
+        case 'boss-nine-tail': drawBossNineTail(c, x, y - bob * 0.5, e.angle, e.walk, flash, e.bossPhase); break;
         case 'wisp': drawWisp(c, x, y, t + e.id, flash, glow ? this.glowWisp : null); break;
         case 'venom': drawVenom(c, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
         case 'snake': drawSnake(c, e.trail, T, t + e.id, flash, e.ox, e.oy); break;
         case 'boss': drawBoss(c, e.trail, T, t, flash, e.bossPhase >= 2); break;
+      }
+      if (e.rallyT > 0 && !e.dead) {
+        c.strokeStyle = 'rgba(243, 203, 107, 0.85)';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.arc(x, y + 6, 20, 0, TAU);
+        c.stroke();
       }
       if (e.burnT > 0 && !e.def.burnImmune && !e.dead) this.drawBurn(c, x, y, t + e.id);
       c.restore();
@@ -446,7 +540,13 @@ export class Renderer {
       ctx.drawImage(this.spr, 0, 0, w, hgt, dx0, dy0, w, hgt);
       ctx.setTransform(k, 0, 0, k, 0, 0);
     }
-    this.rctx.drawImage(this.outline.render(this.spr, w, hgt, rimPx, haloPx), 0, 0, w, hgt, dx0, dy0, w, hgt);
+    // Enemies are painted back to front: erase rims already laid down by enemies behind this one wherever this
+    // body covers them, otherwise a crowd turns into a tangle of rim lines drawn across neighbouring bodies.
+    const rc = this.rctx;
+    rc.globalCompositeOperation = 'destination-out';
+    rc.drawImage(this.spr, 0, 0, w, hgt, dx0, dy0, w, hgt);
+    rc.globalCompositeOperation = 'source-over';
+    rc.drawImage(this.outline.render(this.spr, w, hgt, rimPx, haloPx), 0, 0, w, hgt, dx0, dy0, w, hgt);
   }
 
   /** Khung bao (toạ độ thế giới, px) của hình quái — để cắt canvas phụ khi dựng viền. */
@@ -475,6 +575,9 @@ export class Renderer {
       margin = e.def.isBoss ? 44 : e.kind === 'venom' ? 22 : 18;
     } else if (e.kind === 'wisp' || e.kind === 'boss-great-wisp') {
       y0 -= 26;
+    } else if (isSecretBossKind(e.kind)) {
+      margin = 64;
+      y0 -= 16;
     }
     // co giãn quanh (x, y) như lúc vẽ
     return [
@@ -779,9 +882,15 @@ export class Renderer {
 
   // ───────────────────────── Ánh sáng ngày/đêm ─────────────────────────
 
-  private drawLighting(game: Game, rt: number): void {
+  private drawLighting(
+    game: Game,
+    rt: number,
+    nightVal = game.night,
+    secretIntro: SecretIntroController | null = null,
+  ): void {
     const ctx = this.ctx;
-    const night = game.night;
+    const night = nightVal;
+    const isSecret = game.level.id === SECRET_LEVEL_ID;
     const dawn = game.phase === 'dawn' || game.phase === 'won';
     if (night <= 0.001) {
       ctx.fillStyle = dawn ? 'rgba(255,150,110,0.14)' : 'rgba(255,214,150,0.07)';
@@ -810,7 +919,20 @@ export class Renderer {
       lights.push([cx, cy, st.kind === 'forge' ? 120 : 95, flick(st.id)]);
     }
     const sh = game.grid.shrine;
-    lights.push([(sh.x + 1) * T, (sh.y + 1.3) * T, 190, flick(1)]);
+    lights.push([(sh.x + 1) * T, (sh.y + 1.3) * T, isSecret ? 260 : 190, flick(1)]);
+    if (isSecret) {
+      for (const st of SECRET_STATUES) {
+        const docked = secretIntro ? secretIntro.isGuardianDocked(st.id) : true;
+        lights.push([st.x * T + T / 2, st.y * T + T / 2, docked ? 115 : 80, flick(st.x * 7 + st.y)]);
+        if (secretIntro?.active) {
+          const sample = secretIntro.guardianFlightSample(st);
+          if (sample) lights.push([sample.x * T, sample.y * T - sample.altitude * 20, 155, sample.alpha]);
+        }
+      }
+      for (const [lx, ly] of [[1, 0.5], [18.5, 0.5], [1, 11.5], [18.5, 11.5]] as [number, number][]) {
+        lights.push([lx * T, ly * T, 95, 0.72]);
+      }
+    }
     for (const e of game.enemies) {
       if (e.kind === 'wisp' && !e.dead) lights.push([(e.x + e.ox) * T, (e.y + e.oy) * T - 16, 90, 0.9]);
     }
@@ -843,8 +965,13 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
 
-    // trăng tròn góc trời
-    this.drawMoon(night, rt);
+    // trăng tròn góc trời + sắc thái 3 Pha Trăng
+    const moonPhase = game.moonPhase()?.id ?? null;
+    if (moonPhase === 'blood' && !dawn) {
+      ctx.fillStyle = `rgba(168, 36, 28, ${(0.14 * night).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    this.drawMoon(night, rt, moonPhase);
     if (dawn) {
       const k = game.phase === 'won' ? 1 : Math.min(1, game.dawnT / GAME.dawnSec);
       const g = ctx.createLinearGradient(W, 0, 0, H);
@@ -855,22 +982,23 @@ export class Renderer {
     }
   }
 
-  private drawMoon(night: number, rt: number): void {
+  private drawMoon(night: number, rt: number, moonPhase: MoonPhaseId | null = null): void {
     const ctx = this.ctx;
     const mx = W - 58;
     const my = 56;
     ctx.globalAlpha = night;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(this.glowCyan, mx - 110, my - 110, 220, 220);
+    const halo = moonPhase === 'full' || moonPhase === 'blood' ? this.glowWarm : this.glowCyan;
+    ctx.drawImage(halo, mx - 110, my - 110, 220, 220);
     ctx.globalCompositeOperation = 'source-over';
     ctx.beginPath();
     ctx.arc(mx, my, 34, 0, TAU);
-    ctx.fillStyle = '#F4F1DC';
+    ctx.fillStyle = moonPhase === 'blood' ? '#DF5242' : moonPhase === 'full' ? '#FFF2B8' : '#F4F1DC';
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = PAL.ink;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(169,198,232,0.55)';
+    ctx.fillStyle = moonPhase === 'blood' ? 'rgba(110,24,18,0.55)' : 'rgba(169,198,232,0.55)';
     for (const [cx, cy, r] of [[-10, -6, 7], [9, 8, 5], [6, -12, 3.5], [-6, 12, 3]] as [number, number, number][]) {
       ctx.beginPath();
       ctx.arc(mx + cx, my + cy, r, 0, TAU);
@@ -886,7 +1014,7 @@ export class Renderer {
     ctx.bezierCurveTo(cx - 2, cy - 14, cx + 18, cy - 12, cx + 18, cy);
     ctx.bezierCurveTo(cx + 30, cy - 4, cx + 36, cy + 6, cx + 28, cy + 6);
     ctx.closePath();
-    ctx.fillStyle = '#C9D6EA';
+    ctx.fillStyle = moonPhase === 'blood' ? '#E5B5AD' : '#C9D6EA';
     ctx.fill();
     ctx.lineWidth = 2.2;
     ctx.stroke();
@@ -1172,6 +1300,7 @@ export function renderIcon(
     case 'spike': ctx.translate(0, 6); drawSpike(ctx, cx, cy, SPIKE.durability, SPIKE.durability, 9); break;
     case 'pit': drawPit(ctx, cx, cy, 3); break;
     case 'net': ctx.translate(0, 2); drawNetTrap(ctx, cx, cy, NET.durability, NET.durability, 9); break;
+    case 'flood': drawFloodTile(ctx, cx, cy, 0, false); break;
     case 'wall': ctx.translate(0, 12); ctx.scale(0.85, 0.85); ctx.translate(5, 0); drawBambooClump(ctx, cx, cy, 0, 11, {}); break;
     case 'rat': drawRat(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'tiger': ctx.scale(0.72, 0.72); ctx.translate(14, 12); drawTiger(ctx, cx - 4, cy, 0, 0, 0); break;
@@ -1180,8 +1309,17 @@ export function renderIcon(
     case 'bear': ctx.scale(0.75, 0.75); ctx.translate(10, 10); drawBear(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'wasp': ctx.translate(0, 14); drawWasp(ctx, cx, cy, 0, 0, 0); break;
     case 'shrimp': ctx.scale(0.88, 0.88); ctx.translate(4, 5); drawShrimp(ctx, cx - 2, cy, 0, 0, 0); break;
+    case 'crab': ctx.scale(0.8, 0.8); ctx.translate(8, 8); drawCrab(ctx, cx, cy, 0, 0, 0); break;
     case 'boss-tiger': ctx.scale(0.54, 0.54); ctx.translate(27, 26); drawBossTiger(ctx, cx - 4, cy, 0, 0, 0); break;
     case 'boss-catfish': ctx.scale(0.56, 0.56); ctx.translate(25, 25); drawBossCatfish(ctx, cx, cy, 0, 0, 0, false); break;
+    case 'boss-dragon': {
+      const tr: number[] = [];
+      for (let k = 0; k < 24; k++) tr.push((44 - k * 1.6) / 64, (32 + Math.sin(k * 0.5) * 6) / 64);
+      ctx.scale(0.75, 0.75);
+      ctx.translate(8, 10);
+      drawBossDragon(ctx, tr, 64, 0, 0, 1);
+      break;
+    }
     case 'boss-rat-king': ctx.scale(0.74, 0.74); ctx.translate(10, 10); drawBossRatKing(ctx, cx - 2, cy, 0, 0, 0); break;
     case 'boss-rock-lizard': ctx.scale(0.62, 0.62); ctx.translate(18, 18); drawBossRockLizard(ctx, cx, cy, 0, 0, 0); break;
     case 'boss-wasp-scout': ctx.scale(0.76, 0.76); ctx.translate(10, 18); drawBossWaspScout(ctx, cx, cy, 0, 0, 0); break;
@@ -1191,6 +1329,10 @@ export function renderIcon(
     case 'boss-stone-bear': ctx.scale(0.58, 0.58); ctx.translate(22, 22); drawBossStoneBear(ctx, cx - 2, cy, 0, 0, 0, false); break;
     case 'boss-iron-tiger': ctx.scale(0.56, 0.56); ctx.translate(24, 24); drawBossIronTiger(ctx, cx - 4, cy, 0, 0, 0, false); break;
     case 'boss-alpha-bear': ctx.scale(0.54, 0.54); ctx.translate(26, 26); drawBossAlphaBear(ctx, cx - 2, cy, 0, 0, 0, false); break;
+    case 'boss-ancient-tree': ctx.scale(0.58, 0.58); ctx.translate(23, 25); drawBossAncientTree(ctx, cx, cy, 0, 0, false); break;
+    case 'boss-mask-white': ctx.scale(0.6, 0.6); ctx.translate(21, 22); drawBossMaskWhite(ctx, cx, cy, 0, 0, 0, false); break;
+    case 'boss-mask-red': ctx.scale(0.6, 0.6); ctx.translate(21, 22); drawBossMaskRed(ctx, cx, cy, 0, 0, 0, false); break;
+    case 'boss-nine-tail': ctx.scale(0.56, 0.56); ctx.translate(26, 25); drawBossNineTail(ctx, cx - 2, cy, 0, 0, 0, 1); break;
     case 'boss-water-snake': {
       const tr: number[] = [];
       for (let k = 0; k < 16; k++) tr.push((46 - k * 2.2) / 64, (32 + Math.sin(k * 0.55) * 5) / 64);

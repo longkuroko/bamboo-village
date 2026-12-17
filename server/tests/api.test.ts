@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSave } from '../../src/core/save';
+import { LEVEL_COUNT, defaultSave } from '../../src/core/save';
 import { HasherBusyError } from '../src/auth/password-hasher';
 import { MemoryRateLimiter, TestRig, makeRig } from './support/memory';
 
@@ -31,6 +31,9 @@ const withStars = (normal: number[], extra: Record<string, unknown> = {}) => {
   d.stars.normal = normal;
   return { ...d, ...extra };
 };
+
+/** Pads a per-level array with zeros up to LEVEL_COUNT, as the server does for older saves. */
+const padLevels = (a: number[]): number[] => [...a, ...Array<number>(Math.max(0, LEVEL_COUNT - a.length)).fill(0)];
 
 describe('đăng ký / đăng nhập / đăng xuất', () => {
   it('đăng ký tạo phiên: cookie HttpOnly + SameSite=Lax, /me trả email', async () => {
@@ -354,9 +357,9 @@ describe('tiến trình: GET/PUT/reset', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.rev).toBe(1);
-    expect(body.data.stars.normal).toEqual([3, 1, 0, 0]);
+    expect(body.data.stars.normal).toEqual(padLevels([3, 1, 0, 0]));
     const again = await (await rig.app.request('/api/v1/progress', { headers: { cookie } })).json();
-    expect(again.data.stars.normal).toEqual([3, 1, 0, 0]);
+    expect(again.data.stars.normal).toEqual(padLevels([3, 1, 0, 0]));
   });
 
   it('T1: hai thiết bị gửi sao khác nhau → server giữ max và trả bản đã gộp', async () => {
@@ -364,7 +367,7 @@ describe('tiến trình: GET/PUT/reset', () => {
     const cookie = await signUp(rig);
     await putProgress(rig, cookie, { schemaVersion: 2, epoch: 0, settingsDirty: false, data: withStars([3, 1, 0, 0]) });
     const res = await putProgress(rig, cookie, { schemaVersion: 2, epoch: 0, settingsDirty: false, data: withStars([1, 3, 2, 0]) });
-    expect((await res.json()).data.stars.normal).toEqual([3, 3, 2, 0]);
+    expect((await res.json()).data.stars.normal).toEqual(padLevels([3, 3, 2, 0]));
   });
 
   it('T3: tuỳ chọn chỉ đổi khi settingsDirty', async () => {
@@ -383,7 +386,7 @@ describe('tiến trình: GET/PUT/reset', () => {
     expect(reset.status).toBe(200);
     const r = await reset.json();
     expect(r.epoch).toBe(1);
-    expect(r.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(r.data.stars.normal).toEqual(padLevels([0, 0, 0, 0]));
     expect(r.data.unlocked).toBe(1);
     expect(r.data.muted).toBe(true);
     expect([...rig.progress.rows.values()][0].prevProgress).toBeTruthy();
@@ -393,7 +396,7 @@ describe('tiến trình: GET/PUT/reset', () => {
     const s = await stale.json();
     expect(s.error).toBe('stale_epoch');
     expect(s.epoch).toBe(1);
-    expect(s.data.stars.normal).toEqual([0, 0, 0, 0]);
+    expect(s.data.stars.normal).toEqual(padLevels([0, 0, 0, 0]));
     expect((await post(rig, '/api/v1/progress/reset', { epoch: 0 }, cookie)).status).toBe(409);
   });
 
@@ -407,7 +410,7 @@ describe('tiến trình: GET/PUT/reset', () => {
     expect([a.status, b.status]).toEqual([200, 200]);
     const final = await (await rig.app.request('/api/v1/progress', { headers: { cookie } })).json();
     expect(final.rev).toBe(2);
-    expect(final.data.stars.normal).toEqual([3, 2, 0, 0]);
+    expect(final.data.stars.normal).toEqual(padLevels([3, 2, 0, 0]));
   });
 
   it('T6: gửi lại cùng một save nhiều lần không đổi kết quả', async () => {
@@ -416,7 +419,7 @@ describe('tiến trình: GET/PUT/reset', () => {
     const body = { schemaVersion: 2, epoch: 0, settingsDirty: false, data: { ...withStars([2, 0, 0, 0], { unlocked: 2 }), attempts: { easy: [0, 0, 0, 0], normal: [4, 0, 0, 0], nightmare: [0, 0, 0, 0] } } };
     await putProgress(rig, cookie, body);
     const second = await (await putProgress(rig, cookie, body)).json();
-    expect(second.data.attempts.normal).toEqual([4, 0, 0, 0]);
+    expect(second.data.attempts.normal).toEqual(padLevels([4, 0, 0, 0]));
   });
 
   it('T7: dữ liệu sai → 422, quá 8 KB → 413, JSON lạ → bỏ trường lạ; không ghi gì', async () => {

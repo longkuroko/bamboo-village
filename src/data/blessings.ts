@@ -131,7 +131,10 @@ export const BLESSING_BY_ID: Readonly<Record<BlessingId, BlessingNodeDef>> = Obj
   BLESSING_NODES.map((n) => [n.id, n]),
 ) as Record<BlessingId, BlessingNodeDef>;
 
-/** Trần Hương khói thưởng thêm từ chơi lại màn (chặn số rác). */
+/** Ngân sách điểm cố định của Cây Phúc Làng (20 điểm = vừa đủ mở trọn 1 nhánh 2+3+4+5+6, đổi miễn phí theo từng màn). */
+export const FIXED_BLESSING_BUDGET = 20;
+
+/** Trần Hương khói thưởng thêm từ chơi lại màn (giữ để tương thích save cũ). */
 export const BONUS_INCENSE_CAP = 500;
 
 /** Tổng Hương khói đã tiêu cho danh sách nút đã mở. */

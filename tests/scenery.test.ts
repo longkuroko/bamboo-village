@@ -26,6 +26,10 @@ const SIGNATURE: Record<number, DecorKind[]> = {
   10: ['ferryPier', 'reeds', 'waterJar'],
   11: ['reeds', 'pondLotus', 'fishNet'],
   12: ['pondLotus', 'reeds', 'flagPole'],
+  13: ['reeds', 'pondLotus', 'bambooGrove'],
+  14: ['ferryPier', 'reeds', 'waterJar'],
+  15: ['flagPole', 'pondLotus', 'reeds'],
+  16: ['banyan', 'pondLotus', 'flagPole'],
 };
 
 describe('Dữ liệu cảnh (V1-SCN-01)', () => {

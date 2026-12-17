@@ -56,4 +56,9 @@ export const ENEMY_INTROS: Record<EnemyCardKey, EnemyIntro> = {
     story: 'Tôm sông khoác vỏ giáp lội ngược dòng, cắt ngang ao nước vào sân đình.',
     tip: 'Lội tắt qua nước — đón đầu bằng Lưới đánh cá và Máy bắn đá.',
   },
+  crab: {
+    name: 'Cua tướng',
+    story: 'Càng to như cái cuốc, giơ càng che chở làm tăng giáp cho cả đàn Tôm binh quanh mình.',
+    tip: 'Giáp dày — dùng Máy bắn đá, Lò rèn hoặc Hố chông để hạ sớm.',
+  },
 };
