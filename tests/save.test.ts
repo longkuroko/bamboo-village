@@ -136,7 +136,7 @@ describe('Save hỏng (V1-SAVE-03)', () => {
     expect(st.data.difficulty).toBeNull();
     expect(st.data.storySeen.intro).toBe(true);
     expect(st.data.storySeen.level1).toBe(false);
-    expect(st.data.hintsSeen).toEqual({ trau: false, boss: false });
+    expect(st.data.hintsSeen).toEqual(defaultSave().hintsSeen);
     expect(st.data.attempts.normal).toEqual(pad([]));
     expect('unknownFutureField' in st.data).toBe(false);
   });

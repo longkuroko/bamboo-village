@@ -1,7 +1,7 @@
 import { GAME } from '../data/config';
 
 export type TileKind = 'build' | 'road' | 'block' | 'gate' | 'shrine';
-export type Deco = 'grass' | 'road' | 'bridge' | 'gate' | 'shrine' | 'tree' | 'bamboo' | 'water' | 'paddy' | 'house' | 'dryfield';
+export type Deco = 'grass' | 'road' | 'bridge' | 'gate' | 'shrine' | 'tree' | 'bamboo' | 'water' | 'paddy' | 'house' | 'dryfield' | 'statue' | 'wall';
 
 export interface Pt {
   x: number;
@@ -51,6 +51,8 @@ export function parseMap(map: string[]): Grid {
         case 'R': kind.push('block'); deco.push('paddy'); break;
         case 'H': kind.push('block'); deco.push('house'); break;
         case 'K': kind.push('block'); deco.push('dryfield'); break;
+        case 'S': kind.push('block'); deco.push('statue'); break;
+        case 'X': kind.push('block'); deco.push('wall'); break;
         default: throw new Error(`Ký hiệu bản đồ lạ: ${c}`);
       }
     }

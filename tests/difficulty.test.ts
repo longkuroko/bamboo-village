@@ -28,11 +28,12 @@ describe('Hệ số độ khó (V1-DIFF-01, Bảng D)', () => {
     expect(new Game(L(1), 'nightmare').bamboo).toBe(startBambooFor(200, 'nightmare'));
   });
 
-  it('máu quái = gốc × hệ số màn × hệ số độ khó; boss/Rắn con chỉ nhân độ khó', () => {
+  it('máu quái = gốc × hệ số màn (× hệ số Ác mộng riêng của màn) × hệ số độ khó; boss/Rắn con chỉ nhân độ khó', () => {
     for (const d of ['easy', 'normal', 'nightmare'] as const) {
       const g = new Game(L(4), d);
       const rat = spawnOne(g, 'rat');
-      expect(rat.maxHp).toBe(Math.round(ENEMIES.rat.hp * L(4).hpMul * DIFFICULTIES[d].hpMul));
+      const levelMul = L(4).hpMul * (d === 'nightmare' ? L(4).nightmareHpMul ?? 1 : 1);
+      expect(rat.maxHp).toBe(Math.round(ENEMIES.rat.hp * levelMul * DIFFICULTIES[d].hpMul));
       const boss = spawnOne(g, 'boss');
       expect(boss.maxHp).toBe(Math.round(ENEMIES.boss.hp * DIFFICULTIES[d].hpMul));
       const snake = spawnOne(g, 'snake');
@@ -57,7 +58,7 @@ describe('Hệ số độ khó (V1-DIFF-01, Bảng D)', () => {
     g.waveIndex = 6;
     const w6 = spawnOne(g, 'tiger');
     expect(w6.maxHp).toBeGreaterThan(w1.maxHp);
-    expect(w6.maxHp).toBe(Math.round(ENEMIES.tiger.hp * L(4).hpMul * DIFFICULTIES.nightmare.hpMul * (1 + 5 * DIFFICULTIES.nightmare.waveHpStep)));
+    expect(w6.maxHp).toBe(Math.round(ENEMIES.tiger.hp * L(4).hpMul * (L(4).nightmareHpMul ?? 1) * DIFFICULTIES.nightmare.hpMul * (1 + 5 * DIFFICULTIES.nightmare.waveHpStep)));
 
     const before = g.bamboo;
     g.kill(w1, true);
@@ -88,10 +89,11 @@ describe('Cắt C3 bằng cờ (V1-DIFF-07)', () => {
 describe('Vùng Đồng bằng 4 màn (V1-MAP-01)', () => {
   it('đúng Bảng M (đã mở rộng nhịp đợt cho hệ thống phân bổ Boss đều)', () => {
     expect(LEVELS.filter((l) => l.region === 1).map((l) => [l.id, l.waves.length, l.startBamboo, l.hpMul])).toEqual([
+      // hpMul Màn 2–4 hạ ở B1 (15/12/2026) để bot Khá ≥ 90%, bot Ngây thơ ≥ 60% ở Thường
       [1, 6, 200, 1.0],
-      [2, 7, 250, 1.2],
-      [3, 8, 300, 1.2],
-      [4, 9, 350, 1.25],
+      [2, 7, 250, 0.91],
+      [3, 8, 300, 1.02],
+      [4, 9, 350, 0.98],
     ]);
     expect(L(4).name).toBe('Gò đình');
     expect(L(4).waves[L(4).waves.length - 1].some((g) => g.kind === 'boss')).toBe(true);

@@ -6,7 +6,8 @@
 export type Sfx =
   | 'click' | 'build' | 'upgrade' | 'sell' | 'deny' | 'arrow' | 'launch' | 'boom' | 'forge' | 'hit'
   | 'kill' | 'shrine' | 'wave' | 'clear' | 'mo' | 'trau' | 'boss' | 'wallBreak' | 'trap' | 'win' | 'lose' | 'coin'
-  | 'harvest' | 'repair' | 'militiaHit';
+  | 'harvest' | 'repair' | 'militiaHit' | 'rain' | 'mud' | 'jade'
+  | 'kimQuy' | 'kyLan' | 'phuongHoang' | 'rongThan' | 'sonHa';
 
 // Ngũ cung (hò xự xang xê cống) quanh Rê
 const SCALE = [293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0];
@@ -244,6 +245,97 @@ export class Audio {
           this.tone(240, 0.05, 'triangle', 0.12, { slideTo: 140 });
         }
         break;
+      case 'rain':
+        if (this.ok(name, 0.5)) {
+          this.noise(1.1, 0.34, 'bandpass', 1900, { q: 0.8, slideTo: 1200 });
+          this.noise(0.85, 0.22, 'highpass', 2800, { delay: 0.15 });
+          [6, 4, 2].forEach((k, i) => this.tone(SCALE[k], 0.22, 'sine', 0.16, { delay: i * 0.09 }));
+        }
+        break;
+      case 'mud':
+        if (this.ok(name, 0.25)) {
+          this.noise(0.24, 0.35, 'lowpass', 520, { slideTo: 180 });
+          this.tone(135, 0.22, 'sine', 0.35, { slideTo: 65 });
+        }
+        break;
+      case 'jade':
+        this.playJadeChime(8);
+        break;
+      case 'kimQuy':
+        // Temple bell with a warm shimmer: the shell shield rising around the palace
+        if (this.ok(name, 0.5)) {
+          this.tone(SCALE[0] / 2, 1.6, 'sine', 0.4, { attack: 0.01 });
+          this.tone(SCALE[0], 1.3, 'triangle', 0.2, { delay: 0.02 });
+          this.tone(SCALE[4], 1.1, 'sine', 0.16, { delay: 0.12 });
+          [2, 4, 5, 7].forEach((k, i) => this.tone(SCALE[k], 0.5, 'sine', 0.14, { delay: 0.3 + i * 0.09 }));
+          this.noise(0.9, 0.12, 'bandpass', 900, { q: 2, slideTo: 2400, delay: 0.1 });
+        }
+        break;
+      case 'kyLan':
+        // Bright rising pentatonic run with bell overtones: auspicious blessing
+        if (this.ok(name, 0.5)) {
+          [0, 2, 3, 5, 6, 8].forEach((k, i) => {
+            this.tone(SCALE[k], 0.38, 'triangle', 0.22, { delay: i * 0.07 });
+            this.tone(SCALE[k] * 2, 0.3, 'sine', 0.09, { delay: i * 0.07 });
+          });
+          this.tone(SCALE[8] * 1.5, 0.9, 'sine', 0.14, { delay: 0.45 });
+          this.noise(0.5, 0.08, 'highpass', 5200, { delay: 0.35 });
+        }
+        break;
+      case 'phuongHoang':
+        // Rising screech, a fire whoosh and crackling embers
+        if (this.ok(name, 0.5)) {
+          this.tone(700, 0.55, 'sawtooth', 0.14, { slideTo: 2100, attack: 0.05 });
+          this.tone(1400, 0.45, 'triangle', 0.1, { slideTo: 3000, delay: 0.1 });
+          this.noise(1.3, 0.3, 'bandpass', 600, { q: 0.7, slideTo: 3200, delay: 0.05 });
+          for (let i = 0; i < 9; i++) {
+            this.noise(0.05, 0.22, 'highpass', 3000 + (i % 3) * 700, { delay: 0.3 + i * 0.09 });
+          }
+          this.tone(180, 0.9, 'sine', 0.22, { slideTo: 90, delay: 0.2 });
+        }
+        break;
+      case 'rongThan':
+        // Thunderclap: sky crack, deep roar and a rolling rumble
+        if (this.ok(name, 0.6)) {
+          this.noise(0.12, 0.7, 'highpass', 2500);
+          this.tone(1800, 0.1, 'square', 0.18, { slideTo: 200 });
+          this.tone(48, 1.8, 'sawtooth', 0.34, { slideTo: 30, attack: 0.02, delay: 0.05 });
+          this.tone(96, 1.4, 'sine', 0.5, { slideTo: 40, delay: 0.05 });
+          this.noise(1.6, 0.5, 'lowpass', 420, { slideTo: 90, delay: 0.08 });
+          this.tone(130, 1.2, 'sawtooth', 0.2, { slideTo: 70, attack: 0.15, delay: 0.1 });
+          for (let i = 0; i < 4; i++) {
+            this.noise(0.09, 0.45, 'highpass', 2200 - i * 300, { delay: 0.18 + i * 0.13 });
+          }
+        }
+        break;
+      case 'sonHa':
+        // Seal stamp: heavy drum strike under a gong
+        if (this.ok(name, 0.5)) {
+          this.tone(70, 0.7, 'sine', 0.6, { slideTo: 38 });
+          this.noise(0.18, 0.45, 'lowpass', 600);
+          this.tone(SCALE[1] / 2, 1.8, 'triangle', 0.26, { delay: 0.08 });
+          this.tone(SCALE[1] * 0.75, 1.5, 'sine', 0.18, { delay: 0.1 });
+          this.tone(SCALE[4], 1.1, 'sine', 0.12, { delay: 0.3 });
+        }
+        break;
+    }
+  }
+
+  /** Tiếng khánh ngọc ngũ cung khi ghép mảnh Ấn Ngọc Vực; cao độ tăng dần theo mốc 1..16. */
+  playJadeChime(count: number): void {
+    if (!this.ok('jade', 0.15)) return;
+    const n = Math.max(1, Math.min(16, Math.round(count)));
+    const idx1 = Math.min(SCALE.length - 2, Math.floor(((n - 1) / 15) * (SCALE.length - 3)));
+    const f1 = SCALE[idx1];
+    const f2 = SCALE[Math.min(SCALE.length - 1, idx1 + 2)];
+    this.tone(f1, 0.55, 'triangle', 0.24, { attack: 0.004 });
+    this.tone(f1 * 2, 0.42, 'sine', 0.11, { attack: 0.004 });
+    this.tone(f2, 0.72, 'sine', 0.26, { delay: 0.11, attack: 0.005 });
+    this.tone(f2 * 2, 0.5, 'triangle', 0.09, { delay: 0.11 });
+    if (n >= 16) {
+      // Mảnh cuối: thêm chuông đình ngân vang
+      this.tone(SCALE[0] / 2, 1.35, 'sine', 0.32, { delay: 0.22 });
+      this.tone(SCALE[4], 1.1, 'triangle', 0.22, { delay: 0.24 });
     }
   }
 

@@ -87,6 +87,18 @@ export function enemyMotion(kind: EnemyKind, t: number, angle: number, moving: b
       const k = Math.sin((Math.PI * phase) / TIGER_POUNCE_SEC);
       return { dx: Math.cos(angle) * 7 * k, dy: Math.sin(angle) * 7 * k - 2.5 * k, rot: 0, alpha: 1, scale: 1 + 0.1 * k };
     }
+    case 'shrimp':
+    case 'crab': {
+      if (!moving) return NO_MOTION;
+      const scuttle = Math.sin(t * 10);
+      return { dx: 0, dy: -Math.abs(scuttle) * 1.8, rot: scuttle * 0.05, alpha: 1, scale: 1 };
+    }
+    case 'boss-catfish':
+    case 'boss-dragon': {
+      if (!moving) return NO_MOTION;
+      const swim = Math.sin(t * 5.5);
+      return { dx: -Math.sin(angle) * swim * 3.2, dy: Math.cos(angle) * swim * 3.2, rot: swim * 0.06, alpha: 1, scale: 1 };
+    }
     default:
       return NO_MOTION;
   }

@@ -14,11 +14,22 @@ export interface Mover {
   breakRate: number;
   /** quái luồn qua luỹ: chi phí cố định của ô luỹ còn máu (Rắn độc = 2) */
   wallCost?: number;
+  /** quái lội nước (Tôm binh): chi phí bước qua ô Nước `W` */
+  waterCost?: number;
+}
+
+/** Kiểm tra ô i có đi qua được bởi loại quái m không (Tôm binh lội được qua ô Nước `W`). */
+export function isWalkableFor(g: Grid, m: Mover, i: number): boolean {
+  if (isWalkable(g, i)) return true;
+  return m.waterCost !== undefined && g.deco[i] === 'water';
 }
 
 /** Chi phí bước vào ô i (theo quy tắc tìm đường trong requirement). */
 export function enterCost(g: Grid, walls: WallInfo, m: Mover, i: number): number {
-  if (!isWalkable(g, i)) return Infinity;
+  if (!isWalkable(g, i)) {
+    if (m.waterCost !== undefined && g.deco[i] === 'water') return m.waterCost;
+    return Infinity;
+  }
   const hp = walls.hpAt(i);
   if (hp === undefined) return 1;
   if (m.wallCost !== undefined) return m.wallCost;
@@ -41,7 +52,7 @@ export function costField(g: Grid, walls: WallInfo, m: Mover): Float64Array {
     const c = enterCost(g, walls, m, v);
     if (!isFinite(c)) continue;
     for (const u of neighbors(v, nb)) {
-      if (!isWalkable(g, u)) continue;
+      if (!isWalkableFor(g, m, u)) continue;
       const nd = d + c;
       if (nd < dist[u]) {
         dist[u] = nd;
@@ -52,8 +63,8 @@ export function costField(g: Grid, walls: WallInfo, m: Mover): Float64Array {
   return dist;
 }
 
-/** Số bước tới đình, bỏ qua luỹ (dùng để xếp ưu tiên mục tiêu). */
-export function stepField(g: Grid): Float64Array {
+/** Số bước tới đình, bỏ qua luỹ (dùng để xếp ưu tiên mục tiêu; allowWater = true cho quái lội nước). */
+export function stepField(g: Grid, allowWater = false): Float64Array {
   const dist = new Float64Array(N).fill(Infinity);
   const q: number[] = [];
   for (const s of g.shrineTiles) {
@@ -63,7 +74,8 @@ export function stepField(g: Grid): Float64Array {
   for (let h = 0; h < q.length; h++) {
     const v = q[h];
     for (const u of neighbors(v, nb)) {
-      if (!isWalkable(g, u) || dist[u] !== Infinity) continue;
+      const ok = isWalkable(g, u) || (allowWater && g.deco[u] === 'water');
+      if (!ok || dist[u] !== Infinity) continue;
       dist[u] = dist[v] + 1;
       q.push(u);
     }

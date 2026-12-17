@@ -51,6 +51,18 @@ export const SKILL_TRAU = {
   cooldownSec: 40,
 } as const;
 
+/** Kỹ năng Mưa rào (v1.5 Sông nước — PRD §3.2): chậm quái đất, sát thương quái bay, dập Bỏng. */
+export const SKILL_RAIN = {
+  name: 'Mưa rào',
+  key: 'r',
+  durationSec: 7,
+  cooldownSec: 42,
+  /** hệ số tốc độ quái đất trên toàn bản đồ (0.6 = chậm 40%) */
+  groundSlowMul: 0.6,
+  /** sát thương xuyên giáp mỗi giây lên mọi quái bay (Ma trơi, Ong vò vẽ) */
+  airDps: 16,
+} as const;
+
 /** Khoảng cách giữa hai con quái cùng nhóm khi xuất hiện (giây). */
 export const SPAWN_GAP: Record<string, number> = {
   rat: 0.5,
@@ -75,4 +87,10 @@ export const SPAWN_GAP: Record<string, number> = {
   'boss-iron-tiger': 2.0,
   'boss-python': 2.0,
   'boss-alpha-bear': 2.0,
+  shrimp: 0.9,
+  'boss-catfish': 2.0,
+  'boss-ancient-tree': 2.0,
+  'boss-mask-white': 2.0,
+  'boss-mask-red': 2.0,
+  'boss-nine-tail': 2.2,
 };

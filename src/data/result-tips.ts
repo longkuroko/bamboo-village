@@ -27,4 +27,12 @@ export const LOSS_TIPS: Record<EnemyKind, string> = {
   'boss-iron-tiger': 'Cọp Rừng Chúa vồ qua luỹ đơn — dùng Gọi trâu và luỹ dày.',
   'boss-python': 'Mãng Xà luồn qua luỹ tre — rải tháp mạnh dọc toàn tuyến đường.',
   'boss-alpha-bear': 'Hắc Hùng tăng tốc cả bầy — kích Gõ mõ dồn sát thương sớm.',
+  shrimp: 'Tôm binh lội tắt qua vũng nước — rải Lưới đánh cá và tháp đón bờ.',
+  'boss-catfish': 'Cá Trê Tinh da trơn kháng tên và quẫy bùn tắt tháp — dùng Pháo đá hộc và Lò rèn.',
+  crab: 'Cua tướng tăng giáp cho Tôm binh quanh mình — hạ Cua tướng trước bằng Pháo đá hộc hoặc Hố chông.',
+  'boss-dragon': 'Thuồng luồng 3 pha gọi lũ dâng — giữ Mưa rào, Ruộng ngập nước và dồn Pháo đá hộc + Trống hội.',
+  'boss-ancient-tree': 'Mộc Tinh pha 2 chấn động phá luỹ — đặt Lò rèn bảo vệ luỹ tre và dồn sát thương sớm.',
+  'boss-mask-white': 'Bạch Diện Ma Tuồng triệu hồi Ma Trơi & làm choáng dân — kẹp pháo lan cạnh Đồn dân quân.',
+  'boss-mask-red': 'Hồng Diện Ma Tuồng tăng tốc bầy & đập vỡ luỹ — kích Gõ mõ giữ nhịp phòng tuyến.',
+  'boss-nine-tail': 'Cửu Vĩ Yêu Hồ 3 pha hiệu triệu yêu quái — tích Tứ Linh và dồn sát thương vào Pha 2–3.',
 };

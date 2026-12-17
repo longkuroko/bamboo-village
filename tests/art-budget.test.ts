@@ -9,7 +9,7 @@ const KB = 1024;
 const pub = (p: string): string => join(process.cwd(), 'public', p);
 
 /** Trần theo Bảng G của requirement v1.0 — viết cứng ở đây để ai nới hằng số trong src/data/art.ts cũng bị bắt. */
-const CEILING_KB: Record<string, number> = { menu: 250, story: 220, enemy: 30, tower: 30, map: 250, og: 300 };
+const CEILING_KB: Record<string, number> = { menu: 250, story: 220, enemy: 30, tower: 30, map: 250, og: 300, tulinh: 30, ending: 220 };
 const BOSS_CEILING_KB = 60;
 
 describe('Ngân sách ảnh độc lập với hằng số trong mã (V1-ART-05, 06)', () => {

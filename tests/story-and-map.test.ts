@@ -40,8 +40,21 @@ describe('Cốt truyện, Tranh Đông Hồ và Lời làng (V1-STORY-01, 07, 11
     }
   });
 
-  it('ngân sách chữ truyện + lời đề + màn Còn tiếp + Lời làng ≤ 600 từ (V1-STORY-07)', () => {
-    const chunks: string[] = [
+  it('ngân sách chữ Vùng 1 ≤ 600 từ (V1-STORY-07) và toàn chiến dịch ≤ 3.000 từ (story.md §6)', () => {
+    const r1Chunks: string[] = [
+      ...Object.values(PAINTINGS).flatMap((p) => [p.title, ...p.couplet]),
+      ...[1, 2, 3, 4].flatMap((id) => LEVEL_DIALOGUES[id]).map((l) => l.text),
+      ...ENDING_DIALOGUE.map((l) => l.text),
+      ENDING_CONTINUE.title,
+      ENDING_CONTINUE.body,
+      BATTLE_CALLOUTS.trauIntro.text,
+      BATTLE_CALLOUTS.bossPhase2.text,
+      ...LOI_LANG,
+    ];
+    const r1Words = r1Chunks.map((s) => resolveStoryText(s)).join(' ').trim().split(/\s+/).length;
+    expect(r1Words).toBeLessThanOrEqual(600);
+
+    const allChunks: string[] = [
       ...Object.values(PAINTINGS).flatMap((p) => [p.title, ...p.couplet]),
       ...Object.values(LEVEL_DIALOGUES).flat().map((l) => l.text),
       ...ENDING_DIALOGUE.map((l) => l.text),
@@ -50,8 +63,8 @@ describe('Cốt truyện, Tranh Đông Hồ và Lời làng (V1-STORY-01, 07, 11
       ...Object.values(BATTLE_CALLOUTS).map((c) => c.text),
       ...LOI_LANG,
     ];
-    const words = chunks.map((s) => resolveStoryText(s)).join(' ').trim().split(/\s+/).length;
-    expect(words).toBeLessThanOrEqual(600);
+    const allWords = allChunks.map((s) => resolveStoryText(s)).join(' ').trim().split(/\s+/).length;
+    expect(allWords).toBeLessThanOrEqual(3000);
   });
 
   it('Lời làng có 8–12 câu và không lặp 2 lần liên tiếp (V1-STORY-11)', () => {

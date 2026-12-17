@@ -1,5 +1,6 @@
 import { GAME } from '../data/config';
 import { ENEMIES, EnemyKind } from '../data/enemies';
+import { secretMoonPhaseForWave } from '../data/level-secret';
 import type { BattleContext } from './battle-context';
 import { initBossAbilityCds } from './boss-abilities';
 import { idx, tx, ty } from './grid';
@@ -22,19 +23,23 @@ export class EnemyFactory {
 
   private makeEnemy(kind: EnemyKind, tile: number, hpScale = 1): Enemy {
     const def = ENEMIES[kind];
-    // máu = gốc × hệ số màn (trừ boss cốt truyện, Rắn con) × hệ số mốc boss × hệ số độ khó × độ dốc theo đợt
+    // máu = gốc × hệ số màn (trừ boss cốt truyện, Rắn con; ở Ác mộng nhân thêm hệ số riêng của màn)
+    //       × hệ số mốc boss × hệ số độ khó × độ dốc theo đợt
     const waveMul = 1 + Math.max(0, this.ctx.waveIndex - 1) * this.ctx.diff.waveHpStep;
-    const hp = Math.max(1, Math.round(def.hp * (def.scaleHp ? this.ctx.level.hpMul : 1) * hpScale * this.ctx.diff.hpMul * waveMul));
+    const lv = this.ctx.level;
+    const moon = secretMoonPhaseForWave(lv.id, this.ctx.waveIndex);
+    const levelMul = def.scaleHp ? lv.hpMul * (this.ctx.diff.id === 'nightmare' ? lv.nightmareHpMul ?? 1 : 1) : 1;
+    const hp = Math.max(1, Math.round(def.hp * levelMul * hpScale * this.ctx.diff.hpMul * waveMul * (moon?.hpMul ?? 1)));
     const jitter = def.isBoss ? 0 : 0.15;
     const e: Enemy = {
-      id: this.ctx.allocId(), kind, def, hp, maxHp: hp, speed: def.speed * this.ctx.diff.speedMul,
+      id: this.ctx.allocId(), kind, def, hp, maxHp: hp, speed: def.speed * this.ctx.diff.speedMul * (moon?.speedMul ?? 1),
       x: tx(tile) + 0.5, y: ty(tile) + 0.5,
       ox: (Math.random() * 2 - 1) * jitter, oy: (Math.random() * 2 - 1) * jitter,
       from: tile, to: tile, t: 0, entered: true, state: 'move', wall: -1,
       angle: 0, walk: Math.random() * 10, flashT: 0, burnT: 0, burnDps: 0,
       dead: false, deathT: 0, spawnT: 0, broodT: GAME.bossSpawnIntervalSec, attackT: 0, trail: [], gate: 0,
       hist: [tile], slide: [], stunT: 0, slowT: 0, bossPhase: 1, abilityCds: [],
-      dirX: 0, dirY: 0, straightCount: 0, charging: false, stumbleT: 0, engagedBy: null,
+      dirX: 0, dirY: 0, straightCount: 0, charging: false, stumbleT: 0, rallyT: 0, engagedBy: null,
     };
     e.abilityCds = initBossAbilityCds(e);
     this.navigator.chooseNext(e);

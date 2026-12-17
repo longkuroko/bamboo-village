@@ -37,16 +37,20 @@ export class WaveSpawner {
    * Lập hàng đợi cho một đợt: mọi quái thường xuất trước, sau đó nghỉ một nhịp rồi mới xuất Boss
    * để Boss luôn đi sau các quái khác (áp dụng chung cho mọi màn có Boss).
    */
-  begin(def: readonly WaveGroup[], gateCount: number): void {
+  begin(def: readonly WaveGroup[], gateCount: number, activeGates?: readonly number[]): void {
     this.clock = 0;
     this.queue.length = 0;
     const regular = def.filter((g) => !ENEMIES[g.kind].isBoss);
     const bosses = def.filter((g) => !!ENEMIES[g.kind].isBoss);
+    const pool = activeGates && activeGates.length > 0
+      ? activeGates.filter((g) => g >= 0 && g < gateCount)
+      : null;
     let at = 0;
     let n = 0;
     const pushGroup = (group: WaveGroup): void => {
       for (let i = 0; i < group.count; i++) {
-        this.queue.push({ kind: group.kind, at, gate: n % gateCount, hpScale: group.hpScale });
+        const gate = pool && pool.length > 0 ? pool[n % pool.length] : n % gateCount;
+        this.queue.push({ kind: group.kind, at, gate, hpScale: group.hpScale });
         at += SPAWN_GAP[group.kind] ?? 1;
         n++;
       }

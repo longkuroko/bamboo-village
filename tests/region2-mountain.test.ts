@@ -99,9 +99,9 @@ describe('Quái Vùng 2 & Boss Cọp Ba Móng (tái cấu trúc isBoss chung)', 
 });
 
 describe('Bản đồ Vùng 2 — Núi rừng (Màn 5–8)', () => {
-  it('có đúng 2 vùng, 8 màn tổng cộng (Màn 5–8 thuộc Vùng 2)', () => {
-    expect(REGIONS.map((r) => r.id)).toEqual([1, 2]);
-    expect(LEVELS).toHaveLength(8);
+  it('bao gồm Vùng 1–2 và đủ Màn 5–8 thuộc Vùng 2 (Cọp Ba Móng ghim ở Màn 8)', () => {
+    expect(REGIONS.map((r) => r.id)).toEqual(expect.arrayContaining([1, 2]));
+    expect(LEVELS).toHaveLength(LEVEL_COUNT);
     expect(LEVELS.filter((l) => l.region === 2).map((l) => l.id)).toEqual([5, 6, 7, 8]);
     expect(L(8).waves[L(8).waves.length - 1].some((grp) => grp.kind === 'boss-tiger')).toBe(true);
   });
@@ -152,10 +152,12 @@ describe('Save v2 mở rộng 8 màn — tương thích ngược bản 4 màn', 
       nightmareUnlocked: true,
     }));
     const st = new SaveStore(storage);
+    const padN = (a: number[]): number[] => [...a, ...new Array<number>(LEVEL_COUNT - a.length).fill(0)];
+    const padB = (a: boolean[]): boolean[] => [...a, ...new Array<boolean>(LEVEL_COUNT - a.length).fill(false)];
     expect(st.source).toBe('v2');
     expect(st.data.stars.normal).toHaveLength(LEVEL_COUNT);
-    expect(st.data.stars.normal).toEqual([3, 2, 2, 1, 0, 0, 0, 0]);
-    expect(st.data.easySuggested).toEqual([false, false, false, true, false, false, false, false]);
+    expect(st.data.stars.normal).toEqual(padN([3, 2, 2, 1]));
+    expect(st.data.easySuggested).toEqual(padB([false, false, false, true]));
     expect(st.data.unlocked).toBe(5);
     expect(st.data.storySeen.level5).toBe(false);
     expect(st.data.enemyCardsSeen.bear).toBe(false);

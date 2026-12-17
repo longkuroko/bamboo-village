@@ -1,9 +1,10 @@
 import { GAME } from '../data/config';
 import { BOSS_PHASE2, BossAbility, BossPhaseDef } from '../data/enemies';
+import { isTowerKind } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import type { EnemyFactory } from './enemy-factory';
 import { idx, inBounds, isWalkable, tx, ty } from './grid';
-import type { Enemy, MilitiaUnit } from './types';
+import type { Enemy, MilitiaUnit, Structure } from './types';
 
 /** Lấy cấu hình pha hiện tại của boss (nếu đã qua pha 1). */
 export function activeBossPhaseDef(e: Enemy): BossPhaseDef | null {
@@ -36,6 +37,21 @@ export function bossAbilityCdMul(e: Enemy): number {
   const ph = activeBossPhaseDef(e);
   if (ph?.abilityCdMul !== undefined) return ph.abilityCdMul;
   return e.bossPhase >= 2 ? 0.5 : 1;
+}
+
+/** Hào quang Cua tướng: tăng giáp cho Tôm binh đứng trong bán kính che chắn. */
+export function crabArmorBonus(ctx: BattleContext, target: Enemy): number {
+  if (target.def.flying || target.kind !== 'shrimp') return 0;
+  let bonus = 0;
+  for (const ally of ctx.enemies) {
+    if (ally.dead || ally === target || !ally.def.shieldAuraRadius || !ally.def.shieldArmorBonus) continue;
+    const dx = target.x - ally.x;
+    const dy = target.y - ally.y;
+    if (dx * dx + dy * dy <= ally.def.shieldAuraRadius * ally.def.shieldAuraRadius) {
+      bonus = Math.max(bonus, ally.def.shieldArmorBonus);
+    }
+  }
+  return bonus;
 }
 
 /** Hệ số tăng tốc từ hào quang Boss (vd Chuột Chúa Kho Thóc buff Chuột đồng, Sơn Lâm Hắc Hùng buff quái đất). */
@@ -74,6 +90,10 @@ export function initBossAbilityCds(e: Enemy): number[] {
       case 'spawnBrood': return ab.intervalSec;
       case 'leapWall': return ab.cooldownSec * 0.45;
       case 'stunMilitia': return ab.cooldownSec * 0.5;
+      case 'mudDisableTower': return ab.cooldownSec * 0.4;
+      case 'floodSurge': return ab.cooldownSec * 0.45;
+      case 'quakeBreakWalls': return ab.cooldownSec * 0.4;
+      case 'rallyAllies': return ab.cooldownSec * 0.45;
       default: return 0;
     }
   });
@@ -89,7 +109,7 @@ export function onBossPhaseAdvanced(e: Enemy): void {
       const cap = ab.intervalSec * cdMul;
       e.abilityCds[i] = Math.min(e.abilityCds[i] ?? cap, cap);
       e.broodT = Math.min(e.broodT, cap);
-    } else if (ab.type === 'leapWall' || ab.type === 'stunMilitia') {
+    } else if (ab.type === 'leapWall' || ab.type === 'stunMilitia' || ab.type === 'mudDisableTower' || ab.type === 'floodSurge' || ab.type === 'quakeBreakWalls' || ab.type === 'rallyAllies') {
       const cap = ab.cooldownSec * cdMul;
       e.abilityCds[i] = Math.min(e.abilityCds[i] ?? cap, cap);
     }
@@ -156,6 +176,122 @@ function tryStunMilitia(ctx: BattleContext, militia: readonly MilitiaUnit[], e: 
   return false;
 }
 
+/** Quẫy bùn (Cá Trê Tinh Pha 2): phủ bùn tạm tắt 1 tháp tấn công gần nhất trong bán kính. */
+function tryMudDisableTower(ctx: BattleContext, e: Enemy, radius: number, disableSec: number): boolean {
+  const r2 = radius * radius;
+  let best: Structure | null = null;
+  let bestD2 = Infinity;
+  for (const s of ctx.structures) {
+    if (!isTowerKind(s.kind) || s.kind === 'drum' || s.kind === 'farm') continue;
+    if ((s.disabledT ?? 0) > 0.2) continue;
+    const dx = s.x + 0.5 - e.x;
+    const dy = s.y + 0.5 - e.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= r2 && d2 < bestD2) {
+      bestD2 = d2;
+      best = s;
+    }
+  }
+  if (!best) return false;
+  best.disabledT = Math.max(best.disabledT ?? 0, disableSec);
+  ctx.fx.ring(e.x, e.y, 0.25, 1.4, 0.4, 'rgba(92,70,46,0.85)', 4);
+  ctx.fx.dust(best.x + 0.5, best.y + 0.4, 10, '#6B5238', 0.55);
+  ctx.fx.text(best.x + 0.5, best.y + 0.05, 'Bùn lấp!', '#E0B884', 15, 0.9, true);
+  ctx.emit({ type: 'mudTower', x: best.x, y: best.y });
+  return true;
+}
+
+/** Lũ dâng (Thuồng luồng Pha 2+): làm ngập tạm thời các ô Đường trống gần Boss để giảm tốc/dập lửa. */
+function tryFloodSurge(ctx: BattleContext, e: Enemy, tileCount: number, durationSec: number): boolean {
+  const candidates: { cell: number; d2: number }[] = [];
+  for (let i = 0; i < ctx.grid.kind.length; i++) {
+    if (ctx.grid.kind[i] !== 'road') continue;
+    const s = ctx.structAt[i];
+    if (s && s.kind === 'wall' && s.hp > 0) continue;
+    const dx = tx(i) + 0.5 - e.x;
+    const dy = ty(i) + 0.5 - e.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= 16) candidates.push({ cell: i, d2 });
+  }
+  if (!candidates.length) return false;
+  candidates.sort((a, b) => a.d2 - b.d2);
+  let applied = 0;
+  for (const c of candidates) {
+    if (applied >= tileCount) break;
+    ctx.floodTimers.set(c.cell, Math.max(ctx.floodTimers.get(c.cell) ?? 0, durationSec));
+    ctx.fx.ring(tx(c.cell) + 0.5, ty(c.cell) + 0.5, 0.1, 0.75, 0.5, 'rgba(47,75,110,0.85)', 3);
+    applied++;
+  }
+  if (applied > 0) {
+    ctx.fx.text(e.x, e.y - 0.6, 'Lũ dâng!', '#9FF6EA', 15, 0.9, true);
+    ctx.emit({ type: 'floodSurge', count: applied });
+  }
+  return applied > 0;
+}
+
+/** Địa chấn phá luỹ / Hồ Hoả: gây sát thương lên toàn bộ Luỹ tre trong bán kính + làm choáng nhẹ dân quân. */
+function tryQuakeBreakWalls(
+  ctx: BattleContext,
+  militia: readonly MilitiaUnit[],
+  e: Enemy,
+  radius: number,
+  wallDamage: number,
+  stunSec = 0,
+): boolean {
+  const r2 = radius * radius;
+  let hits = 0;
+  let militiaHits = 0;
+  for (let i = ctx.structures.length - 1; i >= 0; i--) {
+    const s = ctx.structures[i];
+    if (s.kind !== 'wall') continue;
+    const dx = s.x + 0.5 - e.x;
+    const dy = s.y + 0.5 - e.y;
+    if (dx * dx + dy * dy > r2) continue;
+    s.hp -= wallDamage;
+    s.hitT = 0;
+    hits++;
+    if (s.hp <= 0) {
+      ctx.fx.decal('collapse', s.x + 0.5, s.y + 0.5, 0.9);
+      ctx.fx.leaves(s.x + 0.5, s.y + 0.4, 10);
+      ctx.fx.dust(s.x + 0.5, s.y + 0.6, 10);
+      ctx.removeStructure(s);
+      ctx.emit({ type: 'wallBreak' });
+    }
+  }
+  if (stunSec > 0) {
+    for (const u of militia) {
+      if (u.dead) continue;
+      const dx = u.x - e.x;
+      const dy = u.y - e.y;
+      if (dx * dx + dy * dy <= r2) {
+        u.stunT = Math.max(u.stunT, stunSec);
+        militiaHits++;
+      }
+    }
+  }
+  if (hits === 0 && militiaHits === 0) return false;
+  ctx.fx.ring(e.x, e.y, 0.2, radius, 0.55, 'rgba(179,58,43,0.9)', 4, 'rgba(179,58,43,0.16)');
+  ctx.fx.dust(e.x, e.y, 12, '#8B5A2B', 0.6);
+  ctx.fx.text(e.x, e.y - 0.65, e.kind === 'boss-nine-tail' ? 'Hồ Hoả!' : 'Địa chấn!', '#FF8A65', 15, 0.9, true);
+  return true;
+}
+
+/** Hồ Yêu Hiệu Triệu (Cửu Vĩ Yêu Hồ): cường hoá toàn bộ đàn quái đang có trên sân. */
+function tryRallyAllies(ctx: BattleContext, e: Enemy, durationSec: number): boolean {
+  let count = 0;
+  for (const ally of ctx.enemies) {
+    if (ally.dead) continue;
+    ally.rallyT = Math.max(ally.rallyT, durationSec);
+    count++;
+  }
+  if (count === 0) return false;
+  ctx.fx.ring(e.x, e.y, 0.3, 2.8, 0.65, 'rgba(200,62,43,0.95)', 4, 'rgba(243,203,107,0.2)');
+  ctx.fx.sparks(e.x, e.y, 14, '#F3CB6B');
+  ctx.fx.text(e.x, e.y - 0.75, 'Hồ Yêu Hiệu Triệu!', '#F3CB6B', 16, 1.1, true);
+  ctx.emit({ type: 'bossRally', kind: e.kind, count });
+  return true;
+}
+
 /** Cập nhật toàn bộ kỹ năng định kỳ của boss trong khung hình dt. */
 export function tickBossAbilities(
   ctx: BattleContext,
@@ -202,6 +338,34 @@ export function tickBossAbilities(
       const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
       e.abilityCds[i] = cur;
       if (cur <= 0 && tryStunMilitia(ctx, militia, e, ab.radius, ab.stunSec)) {
+        e.abilityCds[i] = ab.cooldownSec * cdMul;
+      }
+    } else if (ab.type === 'mudDisableTower') {
+      if (ab.minPhase && e.bossPhase < ab.minPhase) continue;
+      const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
+      e.abilityCds[i] = cur;
+      if (cur <= 0 && tryMudDisableTower(ctx, e, ab.radius, ab.disableSec)) {
+        e.abilityCds[i] = ab.cooldownSec * cdMul;
+      }
+    } else if (ab.type === 'floodSurge') {
+      if (ab.minPhase && e.bossPhase < ab.minPhase) continue;
+      const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
+      e.abilityCds[i] = cur;
+      if (cur <= 0 && tryFloodSurge(ctx, e, ab.tileCount, ab.durationSec)) {
+        e.abilityCds[i] = ab.cooldownSec * cdMul;
+      }
+    } else if (ab.type === 'quakeBreakWalls') {
+      if (ab.minPhase && e.bossPhase < ab.minPhase) continue;
+      const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
+      e.abilityCds[i] = cur;
+      if (cur <= 0 && tryQuakeBreakWalls(ctx, militia, e, ab.radius, ab.wallDamage, ab.stunSec)) {
+        e.abilityCds[i] = ab.cooldownSec * cdMul;
+      }
+    } else if (ab.type === 'rallyAllies') {
+      if (ab.minPhase && e.bossPhase < ab.minPhase) continue;
+      const cur = Math.max(0, (e.abilityCds[i] ?? 0) - dt);
+      e.abilityCds[i] = cur;
+      if (cur <= 0 && tryRallyAllies(ctx, e, ab.durationSec)) {
         e.abilityCds[i] = ab.cooldownSec * cdMul;
       }
     }

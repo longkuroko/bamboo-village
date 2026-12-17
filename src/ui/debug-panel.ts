@@ -11,6 +11,16 @@ export interface DebugHost {
   unlockNightmare(): void;
   setDifficulty(d: Difficulty): void;
   resetSeenFlags(): void;
+  /** cấp mảnh Ấn Ngọc Vực kế tiếp (1..16) và mở hộp thoại xem hiệu ứng */
+  debugGrantNextJadeShard?(): void;
+  /** cấp đủ 16/16 mảnh Ấn Ngọc Vực và mở Ấn Ngọc Vực */
+  debugGrantAllJadeShards?(): void;
+  /** vào Màn Ẩn Cuối hoặc phát lại hiệu ứng 4 linh vật bay nhập Tứ Trụ */
+  debugReplaySecretIntro?(): void;
+  /** đổi cửa báo trước trong Đêm Hội Ngọc Vực (Ngọ Môn Bắc / Nam / Song Môn) */
+  debugCycleSecretGate?(): void;
+  /** mở sẵn 4 Tứ Linh + Ấn Sơn Hà trong Màn Ẩn Cuối */
+  debugUnlockAllTulinh?(): void;
   /** vẽ lại thẻ Chọn màn nếu đang ở màn đó */
   refreshLevels(): void;
   toast(msg: string): void;
@@ -70,7 +80,11 @@ export class DebugPanel {
       btn('Sinh 10 Rắn độc', () => g()?.debugSpawn('venom', 10)),
       btn('Sinh 5 Lợn lòi', () => g()?.debugSpawn('boar', 5)),
       btn('Sinh 3 Gấu + 8 Ong', () => { g()?.debugSpawn('bear', 3); g()?.debugSpawn('wasp', 8); }),
+      btn('Sinh 8 Tôm binh', () => g()?.debugSpawn('shrimp', 8)),
+      btn('Sinh Cua tướng', () => g()?.debugSpawn('crab', 3)),
       btn('Sinh Cọp Ba Móng', () => g()?.debugSpawn('boss-tiger', 1)),
+      btn('Sinh Cá Trê Tinh', () => g()?.debugSpawn('boss-catfish', 1)),
+      btn('Sinh Thuồng luồng (Trùm cuối)', () => g()?.debugSpawn('boss-dragon', 1)),
       btn('Sinh Chuột Chúa (Yếu)', () => g()?.debugSpawn('boss-rat-king', 1)),
       btn('Sinh Chúa Ong (Vừa)', () => g()?.debugSpawn('boss-wasp-queen', 1)),
       btn('Sinh Heo Nanh Bạc (Vừa)', () => g()?.debugSpawn('boss-silver-boar', 1)),
@@ -80,6 +94,28 @@ export class DebugPanel {
         else host.toast('Chưa có boss đang sống ở pha 1');
       }),
       btn('Hạ toàn bộ quái', () => g()?.debugKillAll()),
+      btn('Thắng 3 sao ngay', () => {
+        const game = g();
+        if (!game) {
+          host.toast('Hãy vào một màn chơi trước');
+          return;
+        }
+        if (!game.debugWinThreeStars()) {
+          host.toast('Trận đấu đã kết thúc');
+          return;
+        }
+        if (game.difficulty === 'easy') {
+          host.toast('Đang ở độ Dễ — hãy thử Thường/Ác mộng để nhận Mảnh Ngọc Vực');
+        }
+      }),
+      btn('Thử ghép +1 mảnh Ngọc', () => host.debugGrantNextJadeShard?.()),
+      btn('Đủ 16/16 mảnh Ngọc', () => host.debugGrantAllJadeShards?.()),
+      btn('Phát lại hiệu ứng Tứ Linh', () => host.debugReplaySecretIntro?.()),
+      btn('Đổi cửa báo thử (Ngọ Môn Bắc/Nam/Song Môn)', () => host.debugCycleSecretGate?.()),
+      btn('Mở sẵn 4 Tứ Linh', () => host.debugUnlockAllTulinh?.()),
+      btn('Sinh Mộc Tinh Cổ Thụ', () => g()?.debugSpawn('boss-ancient-tree', 1)),
+      btn('Sinh Song Diện Ma Tuồng', () => { g()?.debugSpawn('boss-mask-white', 1); g()?.debugSpawn('boss-mask-red', 1); }),
+      btn('Sinh Cửu Vĩ Yêu Hồ', () => g()?.debugSpawn('boss-nine-tail', 1)),
     );
     title.addEventListener('click', () => {
       const collapsed = this.el.classList.toggle('collapsed');

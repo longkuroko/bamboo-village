@@ -1,6 +1,6 @@
 import { GAME } from '../data/config';
 import {
-  BuildKind, SPIKE, TOWERS, WALL, buildCost, isBuildEnabled, isRegion2Build, isTowerKind,
+  BuildKind, NET, SPIKE, TOWERS, WALL, buildCost, isBuildEnabled, isRegion2Build, isRegion3Build, isRegion4Build, isTowerKind,
 } from '../data/towers';
 import type { BattleContext } from './battle-context';
 import { idx } from './grid';
@@ -33,6 +33,8 @@ export class BuildingSystem {
     if (this.ctx.structAt[i]) return { ok: false, reason: 'Ô này đã có công trình' };
     if (!isBuildEnabled(kind)) return { ok: false, reason: 'Công trình này chưa mở trong phiên bản hiện tại' };
     if (isRegion2Build(kind) && !this.ctx.hasEconomy) return { ok: false, reason: 'Mở khoá từ Vùng 2 (Núi rừng)' };
+    if (isRegion3Build(kind) && this.ctx.level.region < 3) return { ok: false, reason: 'Mở khoá từ Vùng 3 (Sông nước)' };
+    if (isRegion4Build(kind) && this.ctx.level.region < 4) return { ok: false, reason: 'Mở khoá từ Vùng 4 (Đình làng cổ)' };
     if (isTowerKind(kind)) {
       if (k !== 'build') return { ok: false, reason: 'Tháp chỉ đặt trên ô Đất xây' };
     } else {
@@ -64,12 +66,15 @@ export class BuildingSystem {
     this.ctx.bamboo -= cost;
     const s: Structure = {
       id: this.ctx.allocId(), kind, i, x, y, level: 1, spent: cost, cd: 0, angle: Math.PI / 2,
-      fireT: 10, hp: 0, maxHp: 0, durability: 0, hitT: 10, drumBuff: 0, bornT: 0, beatT: Math.random(),
+      fireT: 10, hp: 0, maxHp: 0, durability: 0, hitT: 10, drumBuff: 0, disabledT: 0, bornT: 0, beatT: Math.random(),
     };
+    const bl = this.ctx.blessings;
     if (kind === 'wall') {
-      s.hp = s.maxHp = WALL.hp;
+      s.hp = s.maxHp = Math.round(WALL.hp * bl.wallHpMul);
     } else if (kind === 'spike') {
-      s.durability = SPIKE.durability;
+      s.durability = SPIKE.durability + bl.trapBonusDurability;
+    } else if (kind === 'net') {
+      s.durability = NET.durability + bl.trapBonusDurability;
     }
     this.ctx.structures.push(s);
     this.ctx.structAt[i] = s;
@@ -83,10 +88,27 @@ export class BuildingSystem {
     return { ok: true };
   }
 
+  /** Dựng lại 1 ô Luỹ tre miễn phí trên ô trống (Kim Quy vá luỹ; spent = 0 để không cày tre khi bán). */
+  placeFreeWall(i: number, x: number, y: number): boolean {
+    if (!this.checkPlace('wall', x, y, true).ok) return false;
+    const s: Structure = {
+      id: this.ctx.allocId(), kind: 'wall', i, x, y, level: 1, spent: 0, cd: 0, angle: Math.PI / 2,
+      fireT: 10, hp: 0, maxHp: 0, durability: 0, hitT: 10, drumBuff: 0, disabledT: 0, bornT: 0, beatT: 0,
+    };
+    s.hp = s.maxHp = Math.round(WALL.hp * this.ctx.blessings.wallHpMul);
+    this.ctx.structures.push(s);
+    this.ctx.structAt[i] = s;
+    this.ctx.fx.leaves(x + 0.5, y + 0.4, 6);
+    this.onWallsChanged();
+    this.onStructureChange?.('placed', s);
+    return true;
+  }
+
   upgradeCost(s: Structure): number | null {
     if (!isTowerKind(s.kind) || s.level >= 3) return null;
     const def = TOWERS[s.kind];
-    return s.level === 1 ? def.upgradeCost : def.upgradeCost3;
+    if (s.level === 1) return def.upgradeCost;
+    return Math.round(def.upgradeCost3 * this.ctx.blessings.tier3CostMul);
   }
 
   upgrade(s: Structure): PlaceCheck {
@@ -107,7 +129,8 @@ export class BuildingSystem {
 
   sellValue(s: Structure): number {
     if (this.ctx.phase === 'day' && this.ctx.waveIndex === 0) return s.spent;
-    return Math.floor(s.spent * GAME.sellRefund);
+    const rate = this.ctx.blessings.nightSellRefund ?? GAME.sellRefund;
+    return Math.floor(s.spent * rate);
   }
 
   sell(s: Structure): number {

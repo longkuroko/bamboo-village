@@ -22,6 +22,14 @@ const SIGNATURE: Record<number, DecorKind[]> = {
   6: ['mountainRock', 'stoneCairn', 'pineTree'],
   7: ['reeds', 'mountainRock', 'stoneCairn'],
   8: ['mountainRock', 'stoneCairn', 'pineTree'],
+  9: ['reeds', 'pondLotus', 'fishNet'],
+  10: ['ferryPier', 'reeds', 'waterJar'],
+  11: ['reeds', 'pondLotus', 'fishNet'],
+  12: ['pondLotus', 'reeds', 'flagPole'],
+  13: ['reeds', 'pondLotus', 'bambooGrove'],
+  14: ['ferryPier', 'reeds', 'waterJar'],
+  15: ['flagPole', 'pondLotus', 'reeds'],
+  16: ['banyan', 'pondLotus', 'flagPole'],
 };
 
 describe('Dữ liệu cảnh (V1-SCN-01)', () => {

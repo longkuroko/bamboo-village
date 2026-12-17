@@ -8,7 +8,6 @@ export interface TutorialAnchors {
   buildItem(kind: BuildKind): HTMLElement;
   waveBtn: HTMLElement;
   moBtn: HTMLElement;
-  speedBtn: HTMLElement;
 }
 
 export interface TutorialTiles {
@@ -16,7 +15,7 @@ export interface TutorialTiles {
   wallTile: [number, number];
 }
 
-/** Các bước hướng dẫn Màn 1 (GP-17, GP-18): dựng chòi → luỹ → đêm → Gõ mõ → tua nhanh. Chữ nằm ở đây. */
+/** Các bước hướng dẫn Màn 1 (GP-17, GP-18): dựng chòi → luỹ → đêm → Gõ mõ. Chữ nằm ở đây. */
 export function buildLevel1Steps(tt: TutorialTiles, a: TutorialAnchors): TutorialStep[] {
   return [
     {
@@ -48,13 +47,8 @@ export function buildLevel1Steps(tt: TutorialTiles, a: TutorialAnchors): Tutoria
     },
     {
       title: 'Gõ mõ báo động',
-      text: 'Khi nguy cấp, bấm <b>Gõ mõ</b> (phím Q): mọi tháp đánh nhanh hơn 50% trong 10 giây, hồi chiêu 45 giây.',
-      target: a.element(a.moBtn), freeze: true,
-    },
-    {
-      title: 'Tua nhanh',
-      text: 'Bấm <b>Tua nhanh</b> (phím F) để trận chạy gấp đôi, bấm lại để về bình thường. Chúc trưởng làng giữ vững đình!',
-      target: a.element(a.speedBtn), freeze: true, nextLabel: 'Vào trận',
+      text: 'Khi nguy cấp, bấm <b>Gõ mõ</b> (phím Q): mọi tháp đánh nhanh hơn 50% trong 10 giây, hồi chiêu 45 giây. Chúc trưởng làng giữ vững đình!',
+      target: a.element(a.moBtn), freeze: true, nextLabel: 'Vào trận',
     },
   ];
 }

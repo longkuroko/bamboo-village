@@ -5,6 +5,7 @@
  * với Math.random được thay bằng bộ sinh số có hạt giống. Kết quả phải GIỐNG HỆT từng con số qua mọi lần tách/refactor.
  * Nếu test này đỏ sau một refactor "không đổi hành vi" → refactor đã đổi hành vi.
  * Chỉ cập nhật số mong đợi khi CỐ Ý đổi luật/cân bằng (ghi vào status.md), không cập nhật để cho test xanh.
+ * Cập nhật 15/12/2026 (B1 cân bằng): Màn 2–4 đổi hpMul, Ác mộng thêm nightmareHpMul theo màn — docs/it/balance/.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEVELS } from '../src/data/levels';
@@ -111,12 +112,12 @@ function play(levelId: number, difficulty: 'easy' | 'normal' | 'nightmare'): Sum
 
 const EXPECTED: Record<string, Summary> = {
   '1-normal': { phase: "won", stars: 2, shrineHp: 15, bamboo: 47, frames: 6008, kills: 87, trauHits: 0, structures: 15, wallHp: 150 },
-  '2-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 46, frames: 4921, kills: 20, trauHits: 0, structures: 7, wallHp: 150 },
-  '3-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 63, frames: 6052, kills: 19, trauHits: 2, structures: 8, wallHp: 147 },
-  '4-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 21, frames: 8675, kills: 69, trauHits: 6, structures: 12, wallHp: 150 },
+  '2-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 60, frames: 4831, kills: 23, trauHits: 0, structures: 8, wallHp: 150 },
+  '3-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 74, frames: 5456, kills: 20, trauHits: 1, structures: 8, wallHp: 146 },
+  '4-normal': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 234, frames: 12996, kills: 120, trauHits: 8, structures: 16, wallHp: 150 },
   '1-easy': { phase: "won", stars: 3, shrineHp: 20, bamboo: 46, frames: 4511, kills: 92, trauHits: 0, structures: 17, wallHp: 150 },
   '2-easy': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 30, frames: 4903, kills: 22, trauHits: 0, structures: 9, wallHp: 150 },
-  '4-nightmare': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 2, frames: 8103, kills: 65, trauHits: 3, structures: 13, wallHp: 150 },
+  '4-nightmare': { phase: "lost", stars: 0, shrineHp: 0, bamboo: 248, frames: 13132, kills: 111, trauHits: 7, structures: 16, wallHp: 150 },
 };
 
 afterEach(() => vi.restoreAllMocks());
